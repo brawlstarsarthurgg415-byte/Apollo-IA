@@ -37,6 +37,8 @@ class TeamTests(unittest.TestCase):
             self.assertTrue(all(task["executor_state"] == "blocked_no_model_or_safe_executor" for task in tasks))
     def test_router_is_explicitly_rule_based(self):
         self.assertIn("modeling_3d", suggest_roles("Criar um robô 3D"))
+        self.assertNotIn("ai_creation", suggest_roles("Criar um robô 3D"))
+        self.assertIn("ai_creation", suggest_roles("Criar uma IA de programação"))
     def test_unknown_role_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             team = AgentCatalog(Path(temp))

@@ -31,6 +31,24 @@ class OrchestratorTests(unittest.IsolatedAsyncioTestCase):
         gate.require("read_files","src/main.py",details,request_id)
         with self.assertRaises(PermissionError): gate.require("read_files","src/main.py",details,request_id)
 
+    async def test_worker_semaphore_queues_tasks_above_parallel_limit(self):
+        active = 0
+        peak = 0
+        async def runner(task, report):
+            nonlocal active, peak
+            active += 1
+            peak = max(peak, active)
+            await asyncio.sleep(0.01)
+            active -= 1
+            return task.task_id
+        tasks = [AgentTask(str(index), "tester", {}) for index in range(12)]
+        orchestrator = AgentOrchestrator(3, max_parallel=3)
+        result = await orchestrator.run(tasks, runner)
+        self.assertLessEqual(peak, 3)
+        self.assertGreaterEqual(peak, 2)
+        self.assertTrue(all(task.status == "completed" for task in result))
+        self.assertEqual(orchestrator.last_summary["completed"], 12)
+
 
 if __name__ == "__main__":
     unittest.main()
