@@ -8,9 +8,7 @@ from train import load_texts
 
 def main():
  p=argparse.ArgumentParser(); p.add_argument("--data",default="data/corpus"); p.add_argument("--checkpoint",default="runs/apollo-small/checkpoint.pt"); a=p.parse_args(); dev="cuda" if torch.cuda.is_available() else "cpu"
- s=torch.load(a.checkpoint,map_location=dev,weights_only=False); cfg=ApolloConfig(**s["config"]); tok=ByteBPETokenizer.load(Path(a.checkpoint).parent/"tokenizer.json"); ids=[]
- for t in load_texts(a.data): ids.extend(tok.encode(t))
- val=ids[int(len(ids)*.95):]
+ s=torch.load(a.checkpoint,map_location=dev,weights_only=False); cfg=ApolloConfig(**s["config"]); tok=ByteBPETokenizer.load(Path(a.checkpoint).parent/"tokenizer.json"); corpus="\\n".join(load_texts(a.data)); val=tok.encode(corpus[int(len(corpus)*.95):],add_special_tokens=False)
  if len(val)<cfg.context+2: raise SystemExit("Insufficient held-out tokens")
  model=ApolloLM(cfg).to(dev); model.load_state_dict(s["model"]); model.eval(); losses=[]
  with torch.no_grad():

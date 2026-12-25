@@ -23,11 +23,10 @@ def main():
     p=argparse.ArgumentParser(); p.add_argument("--data",default="data/corpus"); p.add_argument("--out",default="runs/apollo-small"); p.add_argument("--steps",type=int,default=200); p.add_argument("--batch-size",type=int,default=8); p.add_argument("--context",type=int,default=128); p.add_argument("--width",type=int,default=128); p.add_argument("--layers",type=int,default=4); p.add_argument("--heads",type=int,default=4); p.add_argument("--vocab-size",type=int,default=512); p.add_argument("--lr",type=float,default=3e-4); p.add_argument("--checkpoint-every",type=int,default=50); p.add_argument("--resume",action="store_true"); a=p.parse_args()
     if min(a.steps,a.batch_size,a.context,a.width,a.layers,a.heads)<1: raise SystemExit("All sizes and steps must be positive")
     random.seed(42); torch.manual_seed(42); device="cuda" if torch.cuda.is_available() else "cpu"; out=Path(a.out); out.mkdir(parents=True,exist_ok=True)
-    texts=load_texts(a.data); tp=out/"tokenizer.json"
-    tok=ByteBPETokenizer.load(tp) if a.resume and tp.exists() else ByteBPETokenizer.train(texts,a.vocab_size)
-    tok.save(tp); ids=[]
-    for t in texts: ids.extend(tok.encode(t))
-    cut=max(a.context+2,int(len(ids)*.95)); train_ids=ids[:cut]; val_ids=ids[cut:] if len(ids)-cut>=a.context+2 else ids[-max(a.context*4,a.context+2):]
+    texts=load_texts(a.data); corpus="\\n".join(texts); cut=max(1,int(len(corpus)*.95)); train_text=corpus[:cut]; val_text=corpus[cut:]; tp=out/"tokenizer.json"
+    tok=ByteBPETokenizer.load(tp) if a.resume and tp.exists() else ByteBPETokenizer.train([train_text],a.vocab_size)
+    tok.save(tp); train_ids=tok.encode(train_text); val_ids=tok.encode(val_text) if val_text else []
+    if len(val_ids)<a.context+2: val_ids=train_ids[-max(a.context*4,a.context+2):]
     cfg=ApolloConfig(tok.vocab_size,a.context,a.width,a.layers,a.heads); model=ApolloLM(cfg).to(device); opt=torch.optim.AdamW(model.parameters(),lr=a.lr); step=0; history=[]; cp=out/"checkpoint.pt"
     if a.resume and cp.exists():
         s=torch.load(cp,map_location=device,weights_only=False)
