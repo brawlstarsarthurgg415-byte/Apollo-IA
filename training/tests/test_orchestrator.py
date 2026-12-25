@@ -1,16 +1,35 @@
-import asyncio,unittest
+import asyncio
+import unittest
 from apollo.orchestrator import AgentOrchestrator,AgentTask,ApprovalGate
+
+
 class OrchestratorTests(unittest.IsolatedAsyncioTestCase):
- async def test_progress_and_results_return_to_orchestrator(self):
-  async def runner(task,report): report("metade"); return {"answer":task.input["q"]}
-  tasks=[AgentTask("1","reviewer",{"q":"ok"}),AgentTask("2","tester",{"q":"pass"})]
-  result=await AgentOrchestrator(2).run(tasks,runner)
-  self.assertEqual([x.status for x in result],["completed","completed"]);self.assertEqual(result[0].result,{"answer":"ok"});self.assertTrue(any(x["message"]=="metade" for x in result[0].events))
- async def test_worker_limit_validation(self):
-  with self.assertRaises(ValueError): AgentOrchestrator(21)
- def test_protected_action_needs_one_time_approval(self):
-  gate=ApprovalGate()
-  with self.assertRaises(PermissionError): gate.require("run_command","approval-1")
-  gate.approve("approval-1");gate.require("run_command","approval-1")
-  with self.assertRaises(PermissionError): gate.require("run_command","approval-1")
-if __name__=="__main__":unittest.main()
+    async def test_progress_results_and_consolidated_summary(self):
+        async def runner(task,report):
+            report("metade")
+            return {"answer":task.input["q"]}
+        tasks=[AgentTask("1","reviewer",{"q":"ok"}),AgentTask("2","tester",{"q":"pass"})]
+        orchestrator=AgentOrchestrator(2,max_parallel=2)
+        result=await orchestrator.run(tasks,runner)
+        self.assertEqual([item.status for item in result],["completed","completed"])
+        self.assertEqual(result[0].result,{"answer":"ok"})
+        self.assertTrue(any(event["message"]=="metade" for event in result[0].events))
+        self.assertEqual(orchestrator.last_summary["completed"],2)
+
+    async def test_worker_limit_validation(self):
+        with self.assertRaises(ValueError): AgentOrchestrator(21)
+        with self.assertRaisesRegex(ValueError,"Recursos insuficientes"): AgentOrchestrator(10,max_parallel=4)
+
+    def test_protected_action_requires_exact_one_time_approval(self):
+        gate=ApprovalGate(); details={"path":"src/main.py","operation":"read"}
+        request_id=gate.request("read_files","src/main.py",details)
+        with self.assertRaises(PermissionError): gate.require("read_files","src/main.py",details,request_id)
+        gate.approve(request_id)
+        with self.assertRaises(PermissionError): gate.require("write_files","src/main.py",details,request_id)
+        request_id=gate.request("read_files","src/main.py",details); gate.approve(request_id)
+        gate.require("read_files","src/main.py",details,request_id)
+        with self.assertRaises(PermissionError): gate.require("read_files","src/main.py",details,request_id)
+
+
+if __name__ == "__main__":
+    unittest.main()

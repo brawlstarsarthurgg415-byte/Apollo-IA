@@ -1,18 +1,74 @@
-import argparse,json,math
+"""Evaluate an Apollo checkpoint only on an independent validation directory."""
+import argparse
+import json
+import math
 from pathlib import Path
+
 import torch
 import torch.nn.functional as F
-from apollo.model import ApolloConfig,ApolloLM
+
+from apollo.model import ApolloConfig, ApolloLM
 from apollo.tokenizer import ByteBPETokenizer
-from train import load_texts
+from train import encode_documents, fingerprint, validate_split
+
+
+def evaluate(data_dir, validation_dir, checkpoint):
+    train_docs, val_docs = validate_split(data_dir, validation_dir)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    checkpoint_path = Path(checkpoint)
+    state = torch.load(checkpoint_path, map_location=device, weights_only=True)
+    if state.get("train_fingerprint") != fingerprint(train_docs):
+        raise ValueError("Training dataset differs from checkpoint.")
+    if state.get("validation_fingerprint") != fingerprint(val_docs):
+        raise ValueError("Validation dataset differs from checkpoint.")
+    config = ApolloConfig(**state["config"])
+    tokenizer = ByteBPETokenizer.load(checkpoint_path.parent / "tokenizer.json")
+    val_ids = encode_documents(tokenizer, val_docs, config.context, "Validation")
+    model = ApolloLM(config).to(device)
+    model.load_state_dict(state["model"])
+    model.eval()
+
+    total_loss = 0.0
+    total_tokens = 0
+    with torch.no_grad():
+        for document in val_ids:
+            for start in range(0, len(document) - 1, config.context):
+                chunk = document[start:start + config.context + 1]
+                if len(chunk) < 2:
+                    continue
+                values = torch.tensor(chunk, dtype=torch.long, device=device).unsqueeze(0)
+                logits = model(values[:, :-1])
+                labels = values[:, 1:]
+                count = labels.numel()
+                loss = F.cross_entropy(logits.reshape(-1, config.vocab_size), labels.reshape(-1), reduction="sum")
+                total_loss += float(loss.item())
+                total_tokens += count
+    if total_tokens == 0:
+        raise ValueError("Independent validation set contains no evaluable tokens.")
+    mean_loss = total_loss / total_tokens
+    result = {
+        "tokens_evaluated": total_tokens,
+        "mean_loss": mean_loss,
+        "perplexity": math.exp(min(mean_loss, 20)),
+        "checkpoint_step": int(state["step"]),
+        "validation_documents": len(val_docs),
+        "warning": "Perplexity is not a coding benchmark and cannot establish code-generation quality.",
+    }
+    print(json.dumps(result, indent=2))
+    return result
+
 
 def main():
- p=argparse.ArgumentParser(); p.add_argument("--data",default="data/corpus"); p.add_argument("--checkpoint",default="runs/apollo-small/checkpoint.pt"); a=p.parse_args(); dev="cuda" if torch.cuda.is_available() else "cpu"
- s=torch.load(a.checkpoint,map_location=dev,weights_only=False); cfg=ApolloConfig(**s["config"]); tok=ByteBPETokenizer.load(Path(a.checkpoint).parent/"tokenizer.json"); corpus="\n".join(load_texts(a.data)); val=tok.encode(corpus[int(len(corpus)*.95):],add_special_tokens=False)
- if len(val)<cfg.context+2: raise SystemExit("Insufficient held-out tokens")
- model=ApolloLM(cfg).to(dev); model.load_state_dict(s["model"]); model.eval(); losses=[]
- with torch.no_grad():
-  for i in range(0,len(val)-cfg.context-1,cfg.context):
-   z=torch.tensor(val[i:i+cfg.context+1],device=dev).unsqueeze(0); losses.append(float(F.cross_entropy(model(z[:,:-1]).reshape(-1,cfg.vocab_size),z[:,1:].reshape(-1)).item()))
- mean=sum(losses)/len(losses); print(json.dumps({"tokens_evaluated":len(losses)*cfg.context,"mean_loss":mean,"perplexity":math.exp(min(mean,20)),"checkpoint_step":s["step"],"warning":"Perplexity is not a coding benchmark."},indent=2))
-if __name__=="__main__": main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data", default="data/corpus")
+    parser.add_argument("--validation-data", default="data/validation")
+    parser.add_argument("--checkpoint", default="runs/apollo-small/checkpoint.pt")
+    args = parser.parse_args()
+    try:
+        evaluate(args.data, args.validation_data, args.checkpoint)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(f"Evaluation refused: {exc}") from exc
+
+
+if __name__ == "__main__":
+    main()

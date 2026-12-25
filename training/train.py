@@ -1,47 +1,237 @@
-import argparse,json,random,time
+"""Train Apollo's randomly initialized decoder on explicitly separated datasets."""
+import argparse
+import hashlib
+import json
+import time
 from pathlib import Path
+
 import torch
 import torch.nn.functional as F
+
+from apollo.model import ApolloConfig, ApolloLM
 from apollo.tokenizer import ByteBPETokenizer
-from apollo.model import ApolloConfig,ApolloLM
 
-def load_texts(folder):
-    paths=sorted(Path(folder).rglob("*.txt")); texts=[]
-    for p in paths:
-        if p.stat().st_size>20_000_000: raise ValueError("Corpus file exceeds 20 MB starter limit: "+str(p))
-        texts.append(p.read_text(encoding="utf-8",errors="strict"))
-    if not texts: raise ValueError("No .txt corpus files found")
-    return texts
 
-def batch(tokens,size,ctx,device):
-    data=torch.tensor(tokens,dtype=torch.long)
-    if len(data)<ctx+2: raise ValueError("Corpus too small for context window")
-    starts=torch.randint(0,len(data)-ctx-1,(size,)); x=torch.stack([data[i:i+ctx] for i in starts]).to(device); y=torch.stack([data[i+1:i+ctx+1] for i in starts]).to(device)
-    return x,y
+def load_texts(folder: str | Path) -> list[tuple[str, str]]:
+    root = Path(folder).expanduser().resolve()
+    if not root.exists() or not root.is_dir():
+        raise ValueError(f"Dataset directory not found: {root}")
+    paths = sorted(root.rglob("*.txt"))
+    items: list[tuple[str, str]] = []
+    for path in paths:
+        if path.stat().st_size > 20_000_000:
+            raise ValueError(f"Dataset file exceeds 20 MB limit: {path}")
+        text = path.read_text(encoding="utf-8", errors="strict")
+        if text.strip():
+            items.append((path.relative_to(root).as_posix(), text))
+    if not items:
+        raise ValueError(f"No non-empty UTF-8 .txt files found in {root}")
+    return items
+
+
+def validate_split(train_dir: str | Path, validation_dir: str | Path) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    train_root = Path(train_dir).expanduser().resolve()
+    val_root = Path(validation_dir).expanduser().resolve()
+    if train_root == val_root or train_root in val_root.parents or val_root in train_root.parents:
+        raise ValueError("Training and validation directories must be separate and must not contain one another.")
+    if not val_root.exists() or not val_root.is_dir():
+        raise ValueError(f"Validation dataset directory not found: {val_root}. Create an independent validation split.")
+    train_docs = load_texts(train_root)
+    val_docs = load_texts(val_root)
+
+    def digest(text: str) -> str:
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+    train_hashes = {digest(text) for _, text in train_docs}
+    repeated = [name for name, text in val_docs if digest(text) in train_hashes]
+    if repeated:
+        raise ValueError("Validation data duplicates training content: " + ", ".join(repeated[:5]))
+
+    def source_ids(folder: Path) -> set[str]:
+        manifest = folder / "manifest.jsonl"
+        ids: set[str] = set()
+        if manifest.exists():
+            for line_number, line in enumerate(manifest.read_text(encoding="utf-8").splitlines(), 1):
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                if row.get("split") not in (None, folder.name):
+                    raise ValueError(f"Manifest split mismatch at {manifest}:{line_number}")
+                for provenance_key in ("source_id", "project"):
+                    provenance_value = row.get(provenance_key)
+                    if provenance_value:
+                        ids.add(f"{provenance_key}:{provenance_value}")
+        return ids
+
+    train_sources = source_ids(train_root)
+    val_sources = source_ids(val_root)
+    overlap = train_sources & val_sources
+    if overlap:
+        raise ValueError("The same source/project appears in both splits: " + ", ".join(sorted(overlap)[:5]))
+    return train_docs, val_docs
+
+
+def encode_documents(tok: ByteBPETokenizer, documents: list[tuple[str, str]], context: int, label: str) -> list[list[int]]:
+    encoded = [tok.encode(text, add_special_tokens=False) for _, text in documents]
+    encoded = [ids for ids in encoded if len(ids) >= context + 1]
+    if not encoded:
+        raise ValueError(f"{label} split is too small: at least one independent .txt file needs {context + 1} tokens.")
+    return encoded
+
+
+def batch(documents: list[list[int]], size: int, ctx: int, device: torch.device):
+    usable = [doc for doc in documents if len(doc) >= ctx + 1]
+    if not usable:
+        raise ValueError(f"No document contains enough tokens for context={ctx}.")
+    chunks = []
+    for _ in range(size):
+        doc_index = int(torch.randint(0, len(usable), (1,)).item())
+        doc = usable[doc_index]
+        start = int(torch.randint(0, len(doc) - ctx, (1,)).item())
+        chunks.append(doc[start:start + ctx + 1])
+    tensor = torch.tensor(chunks, dtype=torch.long, device=device)
+    return tensor[:, :-1], tensor[:, 1:]
+
+
+def fingerprint(documents: list[tuple[str, str]]) -> str:
+    digest = hashlib.sha256()
+    for name, text in documents:
+        digest.update(name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(text.encode("utf-8"))
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def train(args) -> dict:
+    if min(args.steps, args.batch_size, args.context, args.width, args.layers, args.heads, args.checkpoint_every, args.log_every) < 1:
+        raise ValueError("steps, batch-size, context, width, layers, heads, checkpoint-every and log-every must be positive.")
+    if args.lr <= 0:
+        raise ValueError("learning rate must be positive.")
+    if args.width % args.heads:
+        raise ValueError("width must be divisible by heads.")
+
+    train_docs, val_docs = validate_split(args.data, args.validation_data)
+    train_fp = fingerprint(train_docs)
+    val_fp = fingerprint(val_docs)
+
+    torch.manual_seed(args.seed)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    tokenizer_path = out / "tokenizer.json"
+    checkpoint_path = out / "checkpoint.pt"
+
+    if args.resume:
+        if not checkpoint_path.exists() or not tokenizer_path.exists():
+            raise ValueError("--resume was specified, but checkpoint.pt/tokenizer.json does not exist.")
+        state = torch.load(checkpoint_path, map_location=device, weights_only=True)
+        tok = ByteBPETokenizer.load(tokenizer_path)
+        if state.get("train_fingerprint") != train_fp or state.get("validation_fingerprint") != val_fp:
+            raise ValueError("Dataset changed since checkpoint; refusing unsafe resume.")
+        config = ApolloConfig(**state["config"])
+        requested = {"context": args.context, "width": args.width, "layers": args.layers, "heads": args.heads}
+        for name, value in requested.items():
+            if getattr(config, name) != value:
+                raise ValueError(f"Checkpoint {name}={getattr(config, name)} differs from requested {value}.")
+    else:
+        if checkpoint_path.exists():
+            raise ValueError(f"Checkpoint already exists at {checkpoint_path}; use --resume or choose another --out.")
+        tok = ByteBPETokenizer.train([text for _, text in train_docs], args.vocab_size)
+        config = ApolloConfig(tok.vocab_size, args.context, args.width, args.layers, args.heads)
+        state = None
+
+    train_ids = encode_documents(tok, train_docs, args.context, "Training")
+    val_ids = encode_documents(tok, val_docs, args.context, "Validation")
+    tok.save(tokenizer_path)
+    model = ApolloLM(config).to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
+    start_step = 0
+    history = []
+    if state is not None:
+        model.load_state_dict(state["model"])
+        optimizer.load_state_dict(state["optimizer"])
+        start_step = int(state["step"])
+        history = list(state.get("history", []))
+        torch.set_rng_state(state["rng"].cpu())
+        if device.type == "cuda" and state.get("cuda_rng") is not None:
+            torch.cuda.set_rng_state_all(state["cuda_rng"])
+
+    started = time.time()
+    model.train()
+    for step in range(start_step + 1, start_step + args.steps + 1):
+        x, y = batch(train_ids, args.batch_size, args.context, device)
+        logits = model(x)
+        loss = F.cross_entropy(logits.reshape(-1, config.vocab_size), y.reshape(-1))
+        optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+
+        if step == 1 or step % args.log_every == 0:
+            model.eval()
+            with torch.no_grad():
+                vx, vy = batch(val_ids, min(args.batch_size, 4), args.context, device)
+                val_loss = float(F.cross_entropy(model(vx).reshape(-1, config.vocab_size), vy.reshape(-1)).item())
+            model.train()
+            record = {"step": step, "train_loss": float(loss.item()), "validation_loss": val_loss}
+            history.append(record)
+            print(json.dumps(record), flush=True)
+
+        if step % args.checkpoint_every == 0 or step == start_step + args.steps:
+            payload = {
+                "step": step, "config": config.to_dict(), "model": model.state_dict(),
+                "optimizer": optimizer.state_dict(), "history": history,
+                "rng": torch.get_rng_state(),
+                "cuda_rng": torch.cuda.get_rng_state_all() if device.type == "cuda" else None,
+                "train_fingerprint": train_fp, "validation_fingerprint": val_fp,
+            }
+            temporary = checkpoint_path.with_suffix(".pt.tmp")
+            torch.save(payload, temporary)
+            temporary.replace(checkpoint_path)
+            print(f"Checkpoint saved: {checkpoint_path} (step {step})", flush=True)
+
+    summary = {
+        "status": "experimental_training_completed", "steps": start_step + args.steps,
+        "device": str(device), "parameters": sum(parameter.numel() for parameter in model.parameters()),
+        "elapsed_seconds": round(time.time() - started, 3),
+        "metrics": history[-1] if history else None, "initialization": "random",
+        "pretrained_weights": False, "validation_source": "independent_directory",
+        "train_documents": len(train_docs), "validation_documents": len(val_docs),
+        "warning": "A tiny smoke run does not demonstrate coding ability.",
+    }
+    (out / "training-summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    print(json.dumps(summary, indent=2))
+    return summary
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(description="Train Apollo from random initialization.")
+    parser.add_argument("--data", default="data/corpus")
+    parser.add_argument("--validation-data", default="data/validation")
+    parser.add_argument("--out", default="runs/apollo-small")
+    parser.add_argument("--steps", type=int, default=200)
+    parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument("--context", type=int, default=128)
+    parser.add_argument("--width", type=int, default=128)
+    parser.add_argument("--layers", type=int, default=4)
+    parser.add_argument("--heads", type=int, default=4)
+    parser.add_argument("--vocab-size", type=int, default=512)
+    parser.add_argument("--lr", type=float, default=3e-4)
+    parser.add_argument("--checkpoint-every", type=int, default=50)
+    parser.add_argument("--log-every", type=int, default=10)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--resume", action="store_true")
+    return parser
+
 
 def main():
-    p=argparse.ArgumentParser(); p.add_argument("--data",default="data/corpus"); p.add_argument("--out",default="runs/apollo-small"); p.add_argument("--steps",type=int,default=200); p.add_argument("--batch-size",type=int,default=8); p.add_argument("--context",type=int,default=128); p.add_argument("--width",type=int,default=128); p.add_argument("--layers",type=int,default=4); p.add_argument("--heads",type=int,default=4); p.add_argument("--vocab-size",type=int,default=512); p.add_argument("--lr",type=float,default=3e-4); p.add_argument("--checkpoint-every",type=int,default=50); p.add_argument("--resume",action="store_true"); a=p.parse_args()
-    if min(a.steps,a.batch_size,a.context,a.width,a.layers,a.heads)<1: raise SystemExit("All sizes and steps must be positive")
-    random.seed(42); torch.manual_seed(42); device="cuda" if torch.cuda.is_available() else "cpu"; out=Path(a.out); out.mkdir(parents=True,exist_ok=True)
-    texts=load_texts(a.data); corpus="\n".join(texts); cut=max(1,int(len(corpus)*.95)); train_text=corpus[:cut]; val_text=corpus[cut:]; tp=out/"tokenizer.json"
-    tok=ByteBPETokenizer.load(tp) if a.resume and tp.exists() else ByteBPETokenizer.train([train_text],a.vocab_size)
-    tok.save(tp); train_ids=tok.encode(train_text); val_ids=tok.encode(val_text) if val_text else []
-    if len(val_ids)<a.context+2: val_ids=train_ids[-max(a.context*4,a.context+2):]
-    cfg=ApolloConfig(tok.vocab_size,a.context,a.width,a.layers,a.heads); model=ApolloLM(cfg).to(device); opt=torch.optim.AdamW(model.parameters(),lr=a.lr); step=0; history=[]; cp=out/"checkpoint.pt"
-    if a.resume and cp.exists():
-        s=torch.load(cp,map_location=device,weights_only=False)
-        if s["config"]!=cfg.to_dict(): raise ValueError("Checkpoint architecture mismatch")
-        model.load_state_dict(s["model"]); opt.load_state_dict(s["optimizer"]); step=s["step"]; history=s.get("history",[]); torch.set_rng_state(s["rng"])
-        if device=="cuda" and s.get("cuda_rng"): torch.cuda.set_rng_state_all(s["cuda_rng"])
-    started=time.time(); model.train()
-    for n in range(step+1,step+a.steps+1):
-        x,y=batch(train_ids,a.batch_size,a.context,device); loss=F.cross_entropy(model(x).reshape(-1,tok.vocab_size),y.reshape(-1)); opt.zero_grad(set_to_none=True); loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(),1.0); opt.step()
-        if n%10==0 or n==1:
-            model.eval()
-            with torch.no_grad(): vx,vy=batch(val_ids,min(a.batch_size,4),a.context,device); vl=float(F.cross_entropy(model(vx).reshape(-1,tok.vocab_size),vy.reshape(-1)).item())
-            model.train(); row={"step":n,"train_loss":float(loss.item()),"validation_loss":vl}; history.append(row); print(json.dumps(row),flush=True)
-        if n%a.checkpoint_every==0 or n==step+a.steps:
-            torch.save({"step":n,"config":cfg.to_dict(),"model":model.state_dict(),"optimizer":opt.state_dict(),"history":history,"rng":torch.get_rng_state(),"cuda_rng":torch.cuda.get_rng_state_all() if device=="cuda" else None},cp); print("Checkpoint saved at step",n,flush=True)
-    summary={"status":"training_run_completed","steps":step+a.steps,"device":device,"parameters":sum(x.numel() for x in model.parameters()),"elapsed_seconds":round(time.time()-started,2),"metrics":history[-1] if history else None,"initialization":"random","pretrained_weights":False}
-    (out/"training-summary.json").write_text(json.dumps(summary,indent=2)); print(json.dumps(summary,indent=2))
-if __name__=="__main__": main()
+    args = build_parser().parse_args()
+    try:
+        train(args)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(f"Training refused: {exc}") from exc
+
+
+if __name__ == "__main__":
+    main()

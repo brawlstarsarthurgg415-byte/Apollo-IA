@@ -1,41 +1,34 @@
-# Planejamento — Apollo IA
+# Apollo IA — plano por etapas
 
-> Status: 25/12/2026. Branch feat/apollo-web-v1. Direção atual: modelo próprio, inicializado e treinado do zero. A proposta anterior de Groq/Qwen foi retirada.
+## Norte
+Construir um assistente de programação com modelo próprio, inicializado e treinado do zero. Não usar pesos prontos nem APIs de inferência de terceiros. A meta é ampliar linguagens gradualmente, com testes por linguagem e sem prometer cobertura universal.
 
-## Objetivo
-Criar uma assistente de programação em português com modelo próprio, pesquisa com fontes e ferramentas controladas para trabalhar em arquivos e repositórios.
+## Estado desta PR
+- [x] Corrigir treino/validação para exigir conjuntos separados e independentes.
+- [x] Checkpoints retomáveis com fingerprint dos dois conjuntos.
+- [x] Testes reais de PyTorch: forward, máscara causal, gradientes, checkpoint e avaliação.
+- [x] Coletor conservador de arquivos públicos, com allowlist, licença revisada, robots, rate limit e varredura de marcadores de segredo/dados pessoais.
+- [x] Revisão humana individual antes de mover arquivo da caixa de entrada para treino ou validação.
+- [x] CLI de terminal própria, setup local/servidor, estado persistente e limites configuráveis.
+- [x] Orquestrador com limite explícito de concorrência, telemetria de tarefas e consolidação.
+- [x] Documentar diferença entre tarefas coordenadas e agentes de IA reais.
+- [ ] Criar corpus real, licenciado e revisado; nenhum dado externo é incluído nesta PR.
+- [ ] Treinar um modelo útil em escala, medir benchmarks de programação e comparar linguagens.
+- [ ] Implementar inferência própria e conectar a conversa a um checkpoint validado.
+- [ ] Implementar executor isolado, permissões granulares e revisão de diffs antes de habilitar ferramentas.
+- [ ] Implementar worker persistente supervisionado e recuperação após reinício/indisponibilidade.
 
-## Estado real
-- [x] Interface web responsiva, chat e histórico local.
-- [x] Sessão protegida por senha e cookie HttpOnly; rate limit de login/chat.
-- [x] Tokenizer byte-BPE treinável a partir de corpus local.
-- [x] Transformer causal PyTorch com pesos inicializados aleatoriamente.
-- [x] Treinamento next-token, validação, checkpoint e retomada.
-- [x] Script de avaliação por loss/perplexity e geração local.
-- [x] Política de dados e manifesto de proveniência.
-- [x] Orquestrador assíncrono com concorrência limitada e gate de aprovação.
-- [ ] Adicionar corpus licenciado e revisado.
-- [ ] Executar treino real, guardar logs e checkpoint fora do Git.
-- [ ] Medir benchmark de programação com tarefas próprias e testes verificáveis.
-- [ ] Criar inferência própria hospedada e ligar o chat somente depois da avaliação.
-- [ ] Implementar executor isolado de arquivos/comandos com consentimento granular.
-- [ ] Implementar pesquisa web com busca e leitura pública, citações e limites.
+## Fases seguintes
+1. **Dados:** selecionar projetos e arquivos com licença, atribuição e origem confirmadas; manter projeto inteiro em apenas um split; revisão manual dos dados coletados.
+2. **Treino:** validar baseline e recursos, treinar primeiro em CPU/GPU disponível, guardar checkpoint e logs fora do Git.
+3. **Avaliação:** loss/perplexity em validação independente e benchmarks próprios com testes executáveis; revisão humana e segurança.
+4. **Inferência:** serviço local ou servidor configurado pelo usuário; nenhuma API de inferência terceirizada.
+5. **Agentes e ferramentas:** somente depois de modelo e sandbox verificados; permissões específicas, diff, confirmação e auditoria.
+6. **Persistência:** serviço supervisionado com limites reais, watchdog, checkpoint e parada segura; não prometer disponibilidade contínua.
 
-## Arquitetura
-- Frontend: HTML/CSS/JS responsivo; histórico local.
-- UI/API: Cloudflare Worker leve para servir assets e sessão; sem inferência de terceiros.
-- Treino: Python + PyTorch, tokenizer BPE e Transformer do projeto, sem pesos pré-treinados.
-- Inferência: serviço próprio futuro; indisponível até existir checkpoint treinado e validado.
-- Agentes: orquestrador assíncrono, padrão 2 e máximo 20 tarefas lógicas, limitado por RAM/CPU/VRAM/tempo.
+## Ambientes
+- **Termux:** interface Python pode funcionar se Python estiver disponível; PyTorch em Android ARM64 pode não ter wheel compatível e o aparelho pode encerrar processos/suspender execução. Não presumir namespaces, Docker, bubblewrap ou sandbox funcional.
+- **Servidor/nuvem própria:** requer acesso SSH/configuração pelo usuário, Python/PyTorch compatíveis, RAM/CPU/GPU e armazenamento; disponibilidade, preço e quotas dependem do provedor. Não provisionar nem contratar automaticamente.
+- **Kaggle/Colab:** úteis para experimento manual, mas GPU, cotas e tempo de sessão não são garantidos. Sessões não equivalem a worker persistente.
 
-## Segurança
-- Nenhuma chave ou segredo no navegador, repositório, prompt de agente ou logs.
-- Leitura de arquivos, escrita, execução, rede, acesso a repositórios/contas, deploy, ações destrutivas e custos exigem aprovação específica.
-- Futuro executor em container/VM descartável, não-root, sem montagem do host, sem socket Docker, sem segredos e com rede negada por padrão.
-- Conteúdo externo é dado não confiável; não contornar autenticação, CAPTCHA, paywall, robots ou bloqueios.
-- Não criar contas, contratar recursos ou publicar sem autorização.
-
-## Recursos
-Kaggle e Colab podem permitir protótipos gratuitos, mas GPUs e cotas não são garantidas. Treino de um modelo de programação útil exige muito mais dados limpos, computação e avaliação; o primeiro modelo pequeno não será equivalente ao ChatGPT.
-
-Consulte docs/DECISOES-TECNICAS.md, training/DATA_SOURCES.md e training/AGENTS.md.
+Nenhuma conta, instância paga, deploy ou serviço foi criado nesta etapa.

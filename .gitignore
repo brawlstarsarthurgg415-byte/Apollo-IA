@@ -6,5 +6,8 @@ __pycache__/
 *.pyc
 training/runs/
 training/data/corpus/*.txt
+training/data/validation/*.txt
+training/data/inbox/*
+!training/data/inbox/README.md
 *.pt
 *.pth

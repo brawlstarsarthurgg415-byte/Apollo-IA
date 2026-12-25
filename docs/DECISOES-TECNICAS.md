@@ -1,36 +1,33 @@
-# Apollo IA — decisão de modelo próprio (25/12/2026)
+# Decisões técnicas — Apollo IA
 
-## Direção
-A proposta Groq/Qwen da v0.1 foi retirada. Não usar API de inferência de terceiros, pesos pré-treinados nem checkpoint de outro modelo. O protótipo cria tokenizer BPE de bytes e Transformer decoder-only com inicialização aleatória. Ainda não há pesos treinados no repositório.
+## Modelo próprio
+O protótipo é um decoder Transformer causal em PyTorch com pesos aleatórios e tokenizer byte-BPE do projeto. Não carrega pesos pré-treinados e não chama APIs de inferência externas. A configuração padrão é pequena; não representa um modelo de programação capaz. O Worker web serve a interface e autenticação, não hospeda o treino nem a inferência do Transformer.
 
-## Protótipo implementado
-Tokenizer byte-BPE treinado no corpus local, 4 tokens especiais + 256 bytes + merges. Rede causal com embeddings de token/posição, 4 blocos Transformer (padrão), largura 128, 4 cabeças, contexto 128, LayerNorm e cabeça de linguagem. Objetivo next-token, AdamW, clipping, holdout 95/5, métricas train/validation loss e checkpoints com modelo, otimizador, passo e RNG para retomada. Perplexidade não prova competência de programação.
+## Dados: entrada não significa autorização para treino
+`training/data/sources.jsonl` registra origem, URL, revisão, licença SPDX, atribuição e aprovações humanas para termos, robots, privacidade e licença. `prepare_data.py collect` baixa um arquivo específico, em host permitido, com HTTPS, robots.txt, limite de tamanho, rate limit e sem contornar CAPTCHA, login, paywall ou bloqueio. Não é crawler. A caixa `data/inbox/` é ignorada pelo Git.
 
-## Dados
-Nenhum dataset foi incluído ou baixado. Use código próprio ou arquivos com licença explícita verificada. The Stack tem licenças de origem variadas e proveniência por amostra; não é uma licença geral única. Stack Exchange usa CC BY-SA por data, com atribuição e ShareAlike. A política e manifesto estão em training/DATA_SOURCES.md.
+O download apenas cria um item pendente. A pessoa revisa o conteúdo e escolhe explicitamente `train` ou `validation`; o processo calcula SHA-256, registra proveniência e verifica marcadores comuns de credenciais, e-mails e telefones. O scanner é heurístico e não garante anonimização: revisão humana continua obrigatória. Um projeto/source_id não pode aparecer nos dois splits. Não inserir conteúdo privado, segredos ou dados pessoais.
 
-## Computação e custos
-- Kaggle publica acesso gratuito a GPU P100, com disponibilidade e quota semanal; documentação de uso indica até 30 horas/semana, sujeito a alteração e disponibilidade.
-- Colab gratuito não garante GPU nem tempo; limites são dinâmicos, recursos mudam e sessões gratuitas podem chegar a 12 horas conforme uso/disponibilidade.
-- CPU local serve para testes minúsculos, mas treino é lento. Kaggle/Colab podem treinar protótipo pequeno, não um modelo de programação competitivo.
-- RunPod lista RTX 4090 24 GB por cerca de US$0,89/h na página consultada. Vast.ai é marketplace com preços variáveis; a página pública mostra ofertas e medianas, e cobra também armazenamento/tráfego. Nenhuma instância foi criada ou contratada.
-- Modelos maiores exigem tokens/dados limpos, múltiplas GPUs, VRAM, paralelismo, armazenamento e dias/semanas. Estimativa de custo séria depende de arquitetura, tokens, throughput medido e duração. Nenhum gasto foi feito.
+A lista SPDX aceita é conservadora, não um parecer jurídico. Confirmar os termos do repositório e do arquivo, preservar copyright/NOTICE/atribuição e cumprir condições de ShareAlike quando aplicável. Dados públicos não são automaticamente livres para treino. Não coletar de páginas que proíbam a coleta; se robots ou bloqueios não permitirem, parar.
 
-## Hospedagem
-Cloudflare Workers pode servir UI e autenticação, mas não treina PyTorch nem executa inferência de Transformer pesada adequadamente. A rota de chat agora informa que o modelo ainda não está treinado/disponível. Inferência futura deverá rodar em infraestrutura própria controlada, sem fallback para APIs de terceiros.
+## Validação e treino
+Treino e validação são diretórios diferentes. Sem validação independente e suficiente, o treino termina com erro; não reaproveita trechos de treino. A separação deve ocorrer por projeto/fonte, não apenas por linhas aleatórias. Fingerprints dos dois conjuntos são armazenados no checkpoint e impedem retomada com dados diferentes. O tokenizer é aprendido somente no conjunto de treino.
+
+Checkpoints guardam estado do modelo, otimizador, passo e RNG. O treino experimental testa a mecânica, não a competência. Loss e perplexity medem predição de tokens, não se o código compila, passa testes, é seguro ou funciona. Precisamos de benchmark independente por linguagem.
+
+## CLI, ambientes e persistência
+`python -m apollo.cli` oferece um terminal próprio. O setup registra a escolha Termux ou servidor configurado pelo usuário; não cria servidor, conta nem recurso de nuvem. Termux pode não ter wheel PyTorch adequado para Android ARM64 e não deve ser tratado como Linux com isolamento completo. Docker/Podman/bwrap detectado não é prova de sandbox.
+
+Modo persistente guarda preferências, tarefas e checkpoints, com pausa/retomada/parada registradas e reabertura segura de tarefa interrompida como pausada. **Não existe worker autônomo contínuo nesta etapa.** Dormir o aparelho, matar o processo, reiniciar ou perder conectividade interrompe qualquer trabalho em andamento.
 
 ## Agentes e ferramentas
-Ver training/AGENTS.md. Padrão 2 agentes, teto 20, sujeito a recursos. A primeira fase apenas especifica orquestração e permissões. Nenhum executor ativo. Futuro executor isolado, sem privilégios, sem segredos, rede negada por padrão e aprovação antes de leitura/escrita/execução/ações externas.
+O orquestrador distribui tarefas assíncronas, limita concorrência, recebe progresso e consolida resultados. Sem um modelo Apollo carregado, há zero agentes de IA funcionais: tarefas podem ser coordenadas por runners de teste, mas isso não é raciocínio multiagente. Ferramentas de leitura/escrita/execução/rede/repositório estão desativadas. `ApprovalGate` é protótipo em memória, não mecanismo de segurança de produção. Nenhum comando arbitrário é executado.
 
-## Fontes oficiais
-- PyTorch checkpoints: https://docs.pytorch.org/tutorials/beginner/saving_loading_models.html
-- Hugging Face Tokenizers: https://huggingface.co/docs/tokenizers/python/latest/index.html
-- BigCode The Stack: https://www.bigcode-project.org/docs/about/the-stack/
-- Stack Exchange licensing: https://opendata.stackexchange.com/help/licensing
-- CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
-- Kaggle notebooks/GPU: https://www.kaggle.com/docs/notebooks ; https://www.kaggle.com/docs/efficient-gpu-usage
-- Colab FAQ: https://research.google.com/colaboratory/faq.html
-- RunPod pricing: https://www.runpod.io/pricing
-- Vast.ai pricing: https://docs.vast.ai/guides/pricing
+Antes de ativar ferramentas reais: sandbox isolada descartável no ambiente confirmado, identidade de processo não-root, sem mount de host ou socket Docker, sem segredos, rede negada por padrão, allowlist, limites duros de CPU/RAM/disco/processos/tempo/saída, logs auditáveis e confirmação específica antes de ler, editar, executar ou acessar serviços. Exibir diff antes de gravar e confirmação final para destruir, publicar ou gastar.
 
-Preços e cotas mudam. Nenhuma conta, compra ou implantação foi feita.
+## Próximos marcos
+1. Corpus real aprovado e benchmark reproduzível.
+2. Treino maior, com limite de recursos e medição de throughput/custo.
+3. Inferência própria local/servidor e avaliação antes de ligar ao chat.
+4. Sandbox testada por ambiente; ferramentas por escopo e aprovação.
+5. Worker persistente supervisionado com checkpoints, watchdog e limites, sem promessa de 24/7.
