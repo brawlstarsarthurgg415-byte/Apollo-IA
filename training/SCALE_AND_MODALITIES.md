@@ -16,9 +16,23 @@ Memória mínima apenas para pesos: FP32 ~40 GB; BF16/FP16 ~20 GB; 8-bit ~10 GB,
 
 Treinar com AdamW requer muito mais que os pesos: gradientes, estados do otimizador, ativações, buffers e checkpoints. Uma referência aproximada para os estados do modelo em treino misto pode chegar a ~16 bytes por parâmetro (~160 GB para 10B), antes das ativações e memória de trabalho. Sharding, sequência, batch, recomputação e precisão alteram esse número. Não cabe no Galaxy S23+.
 
-GPUs: 10B exige várias GPUs de datacenter com memória agregada alta e interconexão rápida; 4–8 placas de classe 80 GB são uma plataforma de planejamento para investigar, não recomendação garantida. Medir uso máximo e throughput no modelo menor vem antes.
+**GPU a investigar:** GPUs de datacenter de 80 GB com interconexão rápida, em cluster multi-GPU. Quatro a oito placas H100 de 80 GB são somente um cenário de planejamento para avaliação técnica; não garantem capacidade sem sharding, perfil de memória, throughput e benchmark.
 
-Tempo: duração ideal seria 1,2 × 10^22 FLOPs dividido pela taxa efetiva sustentada do cluster. Não temos medida de tokens/s/FLOPs na infraestrutura do usuário, então não há duração ou preço confiável. Custo total = horas de GPU × quantidade × preço/hora + armazenamento, tráfego e impostos. Nenhum treino 10B ou gasto foi iniciado.
+## Tempo e custo (não contratados)
+A duração do treino deve ser calculada como FLOPs totais divididos pela taxa sustentada medida do cluster. Ainda não existe medição de tokens/s da Apollo em H100, portanto não vou inventar dias de treino. A taxa real depende de modelo, precisão, sequência, batch, rede, checkpointing, kernel e utilização.
+
+Referência pública do Runpod consultada em 25/12/2026: H100 PCIe 80 GB a US$2,89/GPU-h e H100 SXM 80 GB a US$4,39/GPU-h. Isso implica:
+- 4× H100 PCIe: ~US$11,56/h; 24h ~US$277,44; 100h ~US$1.156.
+- 8× H100 SXM: ~US$35,12/h; 24h ~US$842,88; 100h ~US$3.512.
+
+Valores ilustrativos multiplicando a taxa publicada pelo número de GPUs e horas; antes de armazenamento, tráfego, impostos, disponibilidade e configuração de cluster. Não representam a duração de um treino, não são uma cotação e não autorizam compra. Custo total futuro = horas medidas × GPUs × taxa vigente + armazenamento, rede e tributos. Nenhum recurso pago foi iniciado.
+
+## Opções gratuitas para experimentos menores
+- Kaggle publica GPU Tesla P100 gratuita com quota semanal de até 30 horas (às vezes maior conforme procura/recursos). É útil para smoke tests e modelos pequenos; não é infraestrutura para treinar 10B.
+- Colab gratuito oferece GPU sujeita a disponibilidade, mas restringe fortemente recursos caros; limites são dinâmicos e não publicados, e sessões gratuitas podem durar até 12 horas conforme disponibilidade/uso. Não equivale a worker persistente nem a GPU garantida.
+- Android/Termux é o ambiente principal para CLI e controle, não para treino 10B. O telefone não tem memória, energia, refrigeração ou GPU de datacenter.
+
+Antes de usar Kaggle ou Colab, o usuário deve iniciar a própria sessão, ler os termos e manter dados privados/segredos fora do notebook. Não criar contas, contornar cotas ou automatizar sessões para manter compute ativo.
 
 ## Capacidades multimodais
 Um Transformer de texto não gera automaticamente imagem, vídeo ou malha 3D.
@@ -27,4 +41,4 @@ Um Transformer de texto não gera automaticamente imagem, vídeo ou malha 3D.
 - 3D: representação geométrica própria (malha, voxels, splats ou implícita), corpus licenciado, topologia/UV/rig e métricas geométricas.
 - Voz/áudio: modelo de áudio próprio e dados licenciados/consentidos.
 
-Nenhum gerador visual, vídeo ou 3D está implementado. Esses papéis são organizacionais.
+Nenhum gerador de imagem, vídeo ou 3D está implementado. Esses papéis são organizacionais. Inferência Android futura pode ser investigada com ExecuTorch AAR e XNNPACK em arm64-v8a, mas isso é runtime, não pesos: o modelo Apollo terá de ser exportado e validado por operadores, memória e qualidade antes de integrar.
