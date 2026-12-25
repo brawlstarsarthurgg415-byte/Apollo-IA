@@ -160,7 +160,10 @@ class ApolloShell:
     def run(self):
         self.banner()
         if not self.config.get("setup_completed"):
-            print("Setup ainda não concluído. Use /setup. Nenhuma conta ou servidor será criado.")
+            self.setup()
+            self.config = load_config()
+            self.env = inspect_environment()
+            self.jobs = PersistentJobStore()
         self.status()
         while True:
             try:
