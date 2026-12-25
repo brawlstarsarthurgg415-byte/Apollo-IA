@@ -1,0 +1,49 @@
+import contextlib
+import io
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from apollo.cli import ApolloShell
+
+
+class AndroidCliTests(unittest.TestCase):
+    def test_profile_plan_and_team_state_survive_shell_restart(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.dict(os.environ, {"APOLLO_HOME": temp}):
+                shell = ApolloShell(color=False)
+                shell.command("/profile name Luma")
+                shell.command("/profile calls Thur")
+                shell.command("/profile tone informal com gírias")
+                shell.command("/profile instructions Explique em português")
+                shell.command("/agents 100")
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    shell.command("/plan draft Criar um robô 3D")
+                self.assertIn("Roteamento por regras simples", output.getvalue())
+                plan = shell.team.state["plans"][-1]
+                self.assertEqual(plan["status"], "pending_user_approval")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    shell.command("/plan approve " + plan["id"])
+                reopened = ApolloShell(color=False)
+                self.assertEqual(reopened.config["profile"]["assistant_name"], "Luma")
+                self.assertEqual(reopened.config["profile"]["user_call_name"], "Thur")
+                self.assertEqual(reopened.team.snapshot()["concurrency_limit"], 100)
+                self.assertEqual(reopened.team.snapshot()["queued_tasks"], len(plan["tasks"]))
+                self.assertEqual(reopened.team.snapshot()["functional_ai_agents"], 0)
+
+    def test_setup_defaults_to_termux_when_detected(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(
+            os.environ,
+            {"APOLLO_HOME": temp, "PREFIX": "/data/data/com.termux/files/usr", "TERMUX_VERSION": "0.118"},
+        ), patch("builtins.input", side_effect=["", "s"]):
+            shell = ApolloShell(color=False)
+            with contextlib.redirect_stdout(io.StringIO()):
+                shell.setup()
+            from apollo.runtime import load_config
+            self.assertEqual(load_config()["runtime_mode"], "termux")
+
+
+if __name__ == "__main__":
+    unittest.main()

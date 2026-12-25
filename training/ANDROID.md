@@ -4,9 +4,10 @@
 A CLI Apollo // Orbit é Python puro e roda no Termux sem PyTorch. Terminal, preferências, catálogo de papéis/agentes e fila local ficam em ~/.apollo/. Não é necessário servidor para controlar essa parte.
 
 ## Instalação
-Com o repositório clonado na branch feat/apollo-web-v1:
-    pkg install python git
+Com o repositório clonado na branch feat/apollo-web-v1, execute na raiz:
     bash termux-install.sh
+
+O script verifica Termux e instala apenas Python pelo `pkg` se necessário. Não instala PyTorch, containers ou sandbox.
 
 O instalador não instala containers, não baixa modelos, não cria contas e não configura servidor.
 

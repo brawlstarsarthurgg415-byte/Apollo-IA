@@ -25,6 +25,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: Validar instalador Android e CLI sem PyTorch
+        run: |
+          bash -n termux-install.sh
+          PYTHONPATH=training python -c 'import sys; from apollo.cli import ApolloShell; assert "torch" not in sys.modules'
       - name: Executar testes do Worker
         run: npm test
       - name: Executar testes Apollo incluindo treino PyTorch real
