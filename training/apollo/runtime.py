@@ -49,7 +49,7 @@ def load_config() -> dict[str, Any]:
     path = state_dir() / "config.json"
     defaults = {
         "version": 1, "setup_completed": False, "runtime_mode": None,
-        "requested_agents": 1, "memory_budget_mb": 1024,
+        "requested_agents": 1, "max_worker_slots": 1, "memory_budget_mb": 1024,
         "max_runtime_seconds": 3600, "max_cost_usd": 0.0,
         "network_enabled": False, "persistent_enabled": False,
         "persistent_expires_at": None,
@@ -103,8 +103,8 @@ def estimate_worker_slots(config: dict[str, Any], env: dict[str, Any] | None = N
     memory_budget = max(256, int(config.get("memory_budget_mb", 1024)))
     usable_memory = min(int(memory), memory_budget) if memory else min(memory_budget, 1024)
     memory_cap = max(1, int(usable_memory // per_worker))
-    budget_cap = max(1, int(config.get("max_worker_slots", 20)))
-    effective = max(1, min(20, cpu_cap, memory_cap, budget_cap))
+    budget_cap = max(1, min(100, int(config.get("max_worker_slots", 1))))
+    effective = max(1, min(100, cpu_cap, memory_cap, budget_cap))
     return effective, f"estimativa conservadora: CPU={cpu_cap}, RAM={memory_cap}, teto configurado={budget_cap}; não é garantia de capacidade."
 
 

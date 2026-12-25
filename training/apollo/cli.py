@@ -2,6 +2,8 @@
 import argparse
 import shlex
 import sys
+from apollo.profile import get_profile, update_profile
+from apollo.team import AgentCatalog
 
 from apollo.runtime import (
     PersistentJobStore, estimate_worker_slots, inspect_environment, is_termux,
@@ -23,6 +25,7 @@ class ApolloShell:
         self.config = load_config()
         self.env = inspect_environment()
         self.jobs = PersistentJobStore()
+        self.team = AgentCatalog(self.jobs.directory)
 
     def banner(self):
         print(styled(r"""
@@ -37,7 +40,7 @@ class ApolloShell:
         print("  1) Termux neste Android")
         print("  2) Servidor/nuvem que você mesmo configurará")
         print("  3) Sair sem configurar")
-        choice = input("Apollo setup> ").strip()
+        choice = input("Apollo setup [Enter=Termux]> ").strip() or ("1" if is_termux() else "")
         if choice == "3":
             print("Configuração adiada. Nenhuma conta ou serviço foi criado.")
             return
@@ -71,7 +74,9 @@ class ApolloShell:
         print(f"CPU: {self.env['cpu_count']} | RAM disponível estimada: {self.env['available_memory_mb'] or 'indisponível'} MB")
         print(f"Isolamento: {self.env['isolation']} — binários detectados não são validação")
         print("Modelo Apollo: indisponível; nenhum checkpoint treinado conectado.")
-        print(f"Agentes de IA funcionais: 0 | slots solicitados: {self.config.get('requested_agents', 1)} | capacidade estimada: {slots}")
+        team = self.team.snapshot()
+        print(f"Agentes IA funcionais: 0 | perfis: {team['registered_agents']}/200 | concorrência configurada: {team['concurrency_limit']}/100 | capacidade estimada: {slots}")
+        print(f"Planos aguardando aprovação: {team['pending_plans']} | tarefas na fila sem executor: {team['queued_tasks']}")
         print(reason)
         print("Ferramentas reais: desativadas | rede: desativada")
         print(f"Persistência: {persistence} | execução contínua: não garantida")
@@ -80,16 +85,81 @@ class ApolloShell:
 
     def agents(self, args):
         if len(args) != 1:
-            raise ValueError("Uso: /agents 1..20")
+            raise ValueError("Uso: /agents 1..100")
         count = int(args[0])
-        if not 1 <= count <= 20:
-            raise ValueError("Escolha de 1 a 20 slots.")
+        if not 1 <= count <= 100:
+            raise ValueError("Escolha de 1 a 100 slots.")
         self.config["requested_agents"] = count
+        self.config["max_worker_slots"] = count
         save_config(self.config)
+        self.team.set_concurrency(count)
         capacity, reason = estimate_worker_slots(self.config, self.env)
-        print(f"Slots solicitados: {count}; capacidade estimada: {min(count, capacity)}.")
-        print("Agentes funcionais: 0 — modelo Apollo ainda não está conectado.")
+        print(f"Concorrência configurada: {count}; capacidade estimada neste Android: {min(count, capacity)}.")
+        print("Agentes IA funcionais: 0 — não há modelo Apollo carregado nem executor.")
         print(reason)
+
+    def profile(self, args):
+        current = get_profile(self.config)
+        if not args or args[0].lower() == "show":
+            print("Perfil local do agente chefe:")
+            for key, value in current.items():
+                print(f"  {key}: {value or '(vazio)'}")
+            print("Uso: /profile name|calls|tone|instructions TEXTO")
+            return
+        if len(args) < 2:
+            raise ValueError("Informe campo e texto.")
+        update_profile(self.config, args[0].lower(), " ".join(args[1:]))
+        save_config(self.config)
+        print("Preferências salvas em ~/.apollo/config.json.")
+        print("Elas não alteram permissões, aprovações, ferramentas ou limites.")
+
+    def roles(self):
+        print("Papéis cadastrados:")
+        for key, value in sorted(self.team.state["roles"].items()):
+            print(f"  {key}: {value}")
+        print("Novo papel: /role add ID descrição")
+
+    def agent(self, args):
+        if len(args) < 3 or args[0].lower() != "add":
+            raise ValueError("Uso: /agent add PAPEL NOME")
+        agent = self.team.register_agent(args[1], " ".join(args[2:]))
+        print(f"Perfil {agent['id']} ({agent['role']}) cadastrado.")
+        print("Ainda não é um agente de IA ativo; ferramentas disponíveis: nenhuma.")
+
+    def role(self, args):
+        if len(args) < 3 or args[0].lower() != "add":
+            raise ValueError("Uso: /role add ID descrição")
+        self.team.register_role(args[1], " ".join(args[2:]))
+        print(f"Papel {args[1]} cadastrado.")
+
+    def plan(self, args):
+        if len(args) < 2:
+            raise ValueError("Uso: /plan draft TAREFA | /plan approve ID | /plan reject ID")
+        action = args[0].lower()
+        plan_id = args[1]
+        if action == "draft":
+            plan = self.team.draft_plan(" ".join(args[1:]))
+            print(f"Rascunho {plan['id']} criado. Papéis sugeridos: {', '.join(plan['roles'])}.")
+            print("Roteamento por regras simples, não por agente chefe IA.")
+            print("Revise e aprove com /plan approve " + plan["id"] + " ou descarte com /plan reject " + plan["id"] + ".")
+        elif action == "approve":
+            tasks = self.team.approve_plan(plan_id)
+            print(f"Plano aprovado; {len(tasks)} tarefas entraram na fila.")
+            print("Execução permanece bloqueada até haver modelo próprio e executor Android seguro.")
+        elif action == "reject":
+            self.team.reject_plan(plan_id)
+            print("Plano recusado; nenhuma tarefa foi enfileirada.")
+        else:
+            raise ValueError("Ações aceitas: draft, approve, reject.")
+
+    def team_status(self):
+        snapshot = self.team.snapshot()
+        print("EQUIPE APOLLO")
+        print(f"Perfis: {snapshot['registered_agents']}/200 | concorrência: {snapshot['concurrency_limit']}/100")
+        print(f"Ativos: {snapshot['active_agents']} | agentes IA funcionais: {snapshot['functional_ai_agents']}")
+        print(f"Planos pendentes: {snapshot['pending_plans']} | tarefas enfileiradas: {snapshot['queued_tasks']}")
+        for task in self.team.state["tasks"][-20:]:
+            print(f"  [{task['status']}] {task['role']} / {task['id']} — {task['progress']}")
 
     def persist(self, args):
         if not args or args[0].lower() == "off":
@@ -134,12 +204,20 @@ class ApolloShell:
         cmd, args = parts[0].lower(), parts[1:]
         if cmd in ("/exit", "/quit"): return False
         if cmd == "/help":
-            print("/setup /status /agents N /persist on 24h|indefinido|off")
+            print("/setup /status /agents N (1..100) /profile name|calls|tone|instructions TEXTO")
+            print("/roles /role add ID descrição /agent add PAPEL NOME /team")
+            print("/plan draft TAREFA | /plan approve ID | /plan reject ID")
             print("/task TEXTO /pause [ID] /resume [ID] /stop [ID]")
-            print("/budget memory MB|cpu CORES|runtime SEG|cost USD /tools /exit")
+            print("/budget memory MB|cpu CORES|runtime SEG|cost USD /persist on 24h|indefinido|off /tools /exit")
         elif cmd == "/setup": self.setup()
         elif cmd == "/status": self.status()
         elif cmd == "/agents": self.agents(args)
+        elif cmd == "/profile": self.profile(args)
+        elif cmd == "/roles": self.roles()
+        elif cmd == "/role": self.role(args)
+        elif cmd == "/agent": self.agent(args)
+        elif cmd == "/plan": self.plan(args)
+        elif cmd == "/team": self.team_status()
         elif cmd == "/persist": self.persist(args)
         elif cmd == "/budget": self.budget(args)
         elif cmd == "/task":
@@ -164,6 +242,7 @@ class ApolloShell:
             self.config = load_config()
             self.env = inspect_environment()
             self.jobs = PersistentJobStore()
+            self.team = AgentCatalog(self.jobs.directory)
         self.status()
         while True:
             try:

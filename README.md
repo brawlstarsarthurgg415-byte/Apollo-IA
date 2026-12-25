@@ -49,3 +49,14 @@ Aprovações na CLI são apenas intenção/controle de interface, não uma front
 Nem Termux nem nuvem garantem execução ininterrupta: o Android pode suspender ou encerrar o processo, e um servidor pode reiniciar ou ficar indisponível. O modo persistente atual salva estado e recupera registros interrompidos; não faz o modelo trabalhar sem um worker real.
 
 Consulte `training/README.md`, `training/AGENTS.md` e `training/DATA_SOURCES.md`.
+
+
+## Android primeiro
+
+A CLI Apollo // Orbit usa a biblioteca padrão do Python e foi desenhada para rodar no Termux sem instalar PyTorch. Veja training/ANDROID.md. O perfil e o catálogo da equipe ficam em ~/.apollo/, separados das tarefas.
+
+Comandos novos: /profile name TEXTO, /profile calls TEXTO, /profile tone TEXTO, /profile instructions TEXTO; /roles; /role add ID descrição; /agent add PAPEL NOME; /agents 1..100; /plan draft TAREFA; /plan approve ID; /plan reject ID; /team.
+
+Os planos são sugestões determinísticas por palavras-chave e exigem aprovação. Não há agente chefe LLM: inferência própria permanece indisponível. Até haver modelo e executor seguro, agentes funcionais continuam em zero; planos aprovados apenas entram na fila, sem execução simulada.
+
+Consulte training/SCALE_AND_MODALITIES.md e training/BROWSER_RESEARCH.md.

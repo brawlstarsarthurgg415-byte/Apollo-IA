@@ -77,9 +77,9 @@ class ApprovalGate:
 
 
 class AgentOrchestrator:
-    def __init__(self, max_agents: int = 2, max_parallel: int = 20):
-        if not 1 <= max_agents <= 20 or not 1 <= max_parallel <= 20:
-            raise ValueError("Limites de agentes devem ficar entre 1 e 20")
+    def __init__(self, max_agents: int = 2, max_parallel: int = 100):
+        if not 1 <= max_agents <= 100 or not 1 <= max_parallel <= 100:
+            raise ValueError("Limites de agentes devem ficar entre 1 e 100")
         if max_agents > max_parallel:
             raise ValueError(
                 f"Recursos insuficientes: foram solicitados {max_agents} slots, "

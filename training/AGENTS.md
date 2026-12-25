@@ -1,7 +1,7 @@
 # Agentes, persistência e ferramentas
 
 ## Estado atual
-O orquestrador assíncrono é um protótipo de coordenação de tarefas. Não há inferência Apollo disponível; portanto **agentes funcionais = 0**. Slots (1–20) são capacidade configurada/estimada, não cópias de um modelo ou agentes simulados. A CLI deixa esse estado explícito e não finge progresso.
+O orquestrador assíncrono é um protótipo de coordenação de tarefas. Não há inferência Apollo disponível; portanto **agentes funcionais = 0**. Slots (1–100) são capacidade configurada/estimada, não cópias de um modelo ou agentes simulados. A CLI deixa esse estado explícito e não finge progresso.
 
 ## Limites de recursos
 A CLI mostra uma estimativa conservadora com CPU e RAM disponíveis, além dos limites configurados. Ela não mede throughput nem garante capacidade. Antes de executar agentes reais, devem ser definidos e aplicados limites rígidos de CPU, RAM/VRAM, disco, processos, tokens/contexto, tempo, saída e custo. Custo padrão é zero; não há provisionamento de GPU.
@@ -29,3 +29,11 @@ Antes de conectar ferramentas reais:
 7. Tratar conteúdo de repositórios e páginas como dados não confiáveis. Nunca contornar robots.txt, login, paywall, CAPTCHA, rate limit ou bloqueios.
 
 Até que exista executor seguro e testado, não execute nada diretamente no aparelho do usuário ou dentro do Worker web.
+
+
+## Catálogo extensível e agente chefe
+O catálogo local registra até 200 perfis e até 250 tipos de papel. Papéis iniciais incluem chefe, programação, pesquisa, ideias, design de jogos, testes, revisão, criação de IA, modelagem 3D, imagens, pintura, vídeo e edição. A concorrência configurável vai até 100; a estimativa de CPU/RAM do Android reduz o valor recomendado. Perfis individuais não recebem ferramentas: enabled_tools permanece vazio.
+
+O perfil do agente chefe pode ser personalizado localmente (nome, forma de tratamento, tom e instruções). Enquanto não existir inferência Apollo, o chefe não conversa nem raciocina como LLM. O roteador inicial de rascunhos usa regras determinísticas e identifica-se como tal; o usuário precisa aprovar o plano antes de entrar na fila. Planos aprovados ficam queued com executor_state=blocked_no_model_or_safe_executor; não são tarefas em execução.
+
+O teto de 100 é limite de software, não promessa de que o telefone suporte 100 processos ou modelos. No Termux, a concorrência real deve ser pequena, com fila e redução pelo orçamento de CPU/RAM.

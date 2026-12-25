@@ -38,10 +38,10 @@ class RuntimeTests(unittest.TestCase):
             recovered=PersistentJobStore(Path(temp))
             self.assertEqual(recovered.state["jobs"][0]["status"],"paused")
 
-    def test_worker_estimate_never_exceeds_twenty(self):
+    def test_worker_estimate_respects_requested_worker_cap(self):
         config={"cpu_budget":64,"memory_budget_mb":100000,"memory_per_worker_mb":256,"max_worker_slots":30}
         slots,_=estimate_worker_slots(config,{"cpu_count":64,"available_memory_mb":100000})
-        self.assertEqual(slots,20)
+        self.assertEqual(slots,30)
 
 
 if __name__ == "__main__":

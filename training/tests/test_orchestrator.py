@@ -17,8 +17,9 @@ class OrchestratorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(orchestrator.last_summary["completed"],2)
 
     async def test_worker_limit_validation(self):
-        with self.assertRaises(ValueError): AgentOrchestrator(21)
+        with self.assertRaises(ValueError): AgentOrchestrator(101)
         with self.assertRaisesRegex(ValueError,"Recursos insuficientes"): AgentOrchestrator(10,max_parallel=4)
+        self.assertEqual(AgentOrchestrator(100,max_parallel=100).max_agents,100)
 
     def test_protected_action_requires_exact_one_time_approval(self):
         gate=ApprovalGate(); details={"path":"src/main.py","operation":"read"}
