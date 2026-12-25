@@ -29,6 +29,88 @@ def load_texts(folder: str | Path) -> list[tuple[str, str]]:
     return items
 
 
+def _manifest_sources(folder: Path, documents: list[tuple[str, str]]) -> set[str]:
+    manifest = folder / "manifest.jsonl"
+    if not manifest.is_file():
+        raise ValueError(f"Required provenance manifest is missing: {manifest}")
+    expected = {name: text for name, text in documents}
+    seen_files: set[str] = set()
+    ids: set[str] = set()
+    lines = manifest.read_text(encoding="utf-8").splitlines()
+    if not lines:
+        raise ValueError(f"Provenance manifest is empty: {manifest}")
+    required = ("source_id", "project", "split", "license", "attribution", "sha256", "file")
+    for line_number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Invalid manifest JSON at {manifest}:{line_number}") from exc
+        missing = [key for key in required if not str(row.get(key, "")).strip()]
+        if missing:
+            raise ValueError(f"Incomplete manifest at {manifest}:{line_number}; missing: {', '.join(missing)}")
+        if row.get("human_reviewed") is not True:
+            raise ValueError(f"Manifest source is not marked as human-reviewed: {manifest}:{line_number}")
+        if row["split"] != folder.name:
+            raise ValueError(f"Manifest split mismatch at {manifest}:{line_number}")
+        filename = str(row["file"])
+        if Path(filename).is_absolute() or ".." in Path(filename).parts or filename not in expected:
+            raise ValueError(f"Manifest file path is invalid or absent from split: {filename}")
+        if filename in seen_files:
+            raise ValueError(f"Duplicate manifest entry for file: {filename}")
+        actual_hash = hashlib.sha256(expected[filename].encode("utf-8")).hexdigest()
+        if row["sha256"] != actual_hash:
+            raise ValueError(f"Manifest SHA-256 mismatch for {filename}")
+        seen_files.add(filename)
+        ids.add(f"source_id:{row['source_id']}")
+        ids.add(f"project:{row['project']}")
+    missing_files = set(expected) - seen_files
+    if missing_files:
+        raise ValueError("Manifest does not cover every dataset file: " + ", ".join(sorted(missing_files)[:5]))
+    return ids
+
+
+def _simhash(text: str) -> int | None:
+    tokens = text.casefold().split()
+    if len(tokens) < 8:
+        return None
+    total = len(tokens) - 4
+    stride = max(1, total // 512)
+    weights = [0] * 64
+    for start in range(0, total, stride):
+        shingle = "\x1f".join(tokens[start:start + 5]).encode("utf-8")
+        value = int.from_bytes(hashlib.blake2b(shingle, digest_size=8).digest(), "big")
+        for bit in range(64):
+            weights[bit] += 1 if value & (1 << bit) else -1
+    return sum((1 << bit) for bit, weight in enumerate(weights) if weight >= 0)
+
+
+def _near_duplicate_candidates(train_docs: list[tuple[str, str]], val_docs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    indexed: dict[tuple[int, int], list[tuple[str, int]]] = {}
+    for name, text in train_docs:
+        signature = _simhash(text)
+        if signature is None:
+            continue
+        for band in range(4):
+            key = (band, (signature >> (band * 16)) & 0xFFFF)
+            indexed.setdefault(key, []).append((name, signature))
+    matches = []
+    for val_name, text in val_docs:
+        signature = _simhash(text)
+        if signature is None:
+            continue
+        candidates: dict[str, int] = {}
+        for band in range(4):
+            key = (band, (signature >> (band * 16)) & 0xFFFF)
+            for train_name, train_signature in indexed.get(key, []):
+                candidates[train_name] = train_signature
+        for train_name, train_signature in candidates.items():
+            if (signature ^ train_signature).bit_count() <= 3:
+                matches.append((train_name, val_name))
+    return matches
+
+
 def validate_split(train_dir: str | Path, validation_dir: str | Path) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     train_root = Path(train_dir).expanduser().resolve()
     val_root = Path(validation_dir).expanduser().resolve()
@@ -39,35 +121,24 @@ def validate_split(train_dir: str | Path, validation_dir: str | Path) -> tuple[l
     train_docs = load_texts(train_root)
     val_docs = load_texts(val_root)
 
-    def digest(text: str) -> str:
-        return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-    train_hashes = {digest(text) for _, text in train_docs}
-    repeated = [name for name, text in val_docs if digest(text) in train_hashes]
+    train_hashes = {hashlib.sha256(text.encode("utf-8")).hexdigest() for _, text in train_docs}
+    repeated = [
+        name for name, text in val_docs
+        if hashlib.sha256(text.encode("utf-8")).hexdigest() in train_hashes
+    ]
     if repeated:
         raise ValueError("Validation data duplicates training content: " + ", ".join(repeated[:5]))
 
-    def source_ids(folder: Path) -> set[str]:
-        manifest = folder / "manifest.jsonl"
-        ids: set[str] = set()
-        if manifest.exists():
-            for line_number, line in enumerate(manifest.read_text(encoding="utf-8").splitlines(), 1):
-                if not line.strip():
-                    continue
-                row = json.loads(line)
-                if row.get("split") not in (None, folder.name):
-                    raise ValueError(f"Manifest split mismatch at {manifest}:{line_number}")
-                for provenance_key in ("source_id", "project"):
-                    provenance_value = row.get(provenance_key)
-                    if provenance_value:
-                        ids.add(f"{provenance_key}:{provenance_value}")
-        return ids
-
-    train_sources = source_ids(train_root)
-    val_sources = source_ids(val_root)
+    train_sources = _manifest_sources(train_root, train_docs)
+    val_sources = _manifest_sources(val_root, val_docs)
     overlap = train_sources & val_sources
     if overlap:
         raise ValueError("The same source/project appears in both splits: " + ", ".join(sorted(overlap)[:5]))
+
+    near = _near_duplicate_candidates(train_docs, val_docs)
+    if near:
+        pairs = [f"{train_name} ↔ {val_name}" for train_name, val_name in near[:5]]
+        raise ValueError("Potential near-duplicate content between training and validation: " + ", ".join(pairs))
     return train_docs, val_docs
 
 
