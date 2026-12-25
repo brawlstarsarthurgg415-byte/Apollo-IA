@@ -10,7 +10,7 @@ Não assuma que Docker, namespaces, bubblewrap ou isolamento de processos funcio
 ## Divisão obrigatória e manifestos
 Coloque exemplos de treino em `data/corpus/` e validação independente em `data/validation/`. Diretórios precisam ser distintos, não aninhados e conter textos UTF-8 suficientemente longos para o contexto escolhido.
 
-**Todo arquivo de ambos os conjuntos precisa de uma linha correspondente em `manifest.jsonl`** com `source_id`, `project`, `split`, `license`, `attribution`, `sha256`, `file` e `human_reviewed: true`. O treino recusa manifesto ausente, vazio, incompleto, hash divergente ou arquivos sem registro. Não use o mesmo conteúdo, `source_id` ou projeto entre treino e validação. O treino também sinaliza possíveis quase-duplicatas por SimHash; é um filtro heurístico, com falsos positivos e negativos, não garantia contra vazamento.
+**Todo arquivo de ambos os conjuntos precisa de uma linha correspondente em `manifest.jsonl`** com `source_id`, `project`, `split`, `license`, `attribution`, `url`, `revision`, `sha256`, `file` e `human_reviewed: true`. A licença precisa pertencer ao allowlist conservador Apollo. O treino recusa manifesto ausente, vazio, incompleto, hash divergente ou arquivos sem registro. Não use o mesmo conteúdo, `source_id` ou projeto entre treino e validação. O treino também sinaliza possíveis quase-duplicatas por SimHash; é um filtro heurístico, com falsos positivos e negativos, não garantia contra vazamento.
 
 O tokenizer BPE é ajustado apenas no treino. Validação ausente/insuficiente nunca é substituída por amostras de treino.
 

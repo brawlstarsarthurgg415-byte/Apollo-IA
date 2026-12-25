@@ -38,7 +38,7 @@ python prepare_data.py review
 Leia origem, atribuição, hash e prévia. Escolha `t` para treino, `v` para validação ou Enter para ignorar. Cada `source_id`/projeto só pode estar em um split. Use **projetos diferentes** para validação independente. A promoção gera manifesto por item. Revisão humana adicional continua obrigatória.
 
 ## 5. Manifesto obrigatório e preparação
-Cada arquivo `.txt` dos dois conjuntos precisa de linha em `manifest.jsonl` com estes campos obrigatórios: `source_id`, `project`, `split`, `license`, `attribution`, `sha256`, `file` e `human_reviewed: true`. O treino recusa manifesto ausente, vazio, malformado, incompleto, hashes divergentes, caminhos inválidos e arquivos não cobertos pelo manifesto.
+Cada arquivo `.txt` dos dois conjuntos precisa de linha em `manifest.jsonl` com estes campos obrigatórios: `source_id`, `project`, `split`, `license`, `attribution`, `url`, `revision`, `sha256`, `file` e `human_reviewed: true`. A licença deve estar no allowlist Apollo (MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, CC-BY-4.0, CC-BY-SA-4.0). O treino recusa manifesto ausente, vazio, malformado, incompleto, hashes divergentes, caminhos inválidos e arquivos não cobertos pelo manifesto.
 
 O treino também:
 - recusa diretórios ausentes, vazios, iguais, aninhados ou um dentro do outro;

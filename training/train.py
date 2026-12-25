@@ -10,6 +10,7 @@ import torch.nn.functional as F
 
 from apollo.model import ApolloConfig, ApolloLM
 from apollo.tokenizer import ByteBPETokenizer
+from apollo.dataset import ALLOWED_LICENSES
 
 
 def load_texts(folder: str | Path) -> list[tuple[str, str]]:
@@ -39,7 +40,7 @@ def _manifest_sources(folder: Path, documents: list[tuple[str, str]]) -> set[str
     lines = manifest.read_text(encoding="utf-8").splitlines()
     if not lines:
         raise ValueError(f"Provenance manifest is empty: {manifest}")
-    required = ("source_id", "project", "split", "license", "attribution", "sha256", "file")
+    required = ("source_id", "project", "split", "license", "attribution", "url", "revision", "sha256", "file")
     for line_number, line in enumerate(lines, 1):
         if not line.strip():
             continue
@@ -50,6 +51,8 @@ def _manifest_sources(folder: Path, documents: list[tuple[str, str]]) -> set[str
         missing = [key for key in required if not str(row.get(key, "")).strip()]
         if missing:
             raise ValueError(f"Incomplete manifest at {manifest}:{line_number}; missing: {', '.join(missing)}")
+        if row.get("license") not in ALLOWED_LICENSES:
+            raise ValueError(f"License is not in the Apollo allowlist at {manifest}:{line_number}")
         if row.get("human_reviewed") is not True:
             raise ValueError(f"Manifest source is not marked as human-reviewed: {manifest}:{line_number}")
         if row["split"] != folder.name:

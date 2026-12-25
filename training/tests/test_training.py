@@ -15,6 +15,7 @@ class TrainingSmokeTests(unittest.TestCase):
             rows.append({
                 "source_id": source_id, "project": project, "split": split,
                 "license": "MIT", "attribution": "Apollo IA original synthetic test fixture",
+                "url": "https://example.invalid/apollo-synthetic-fixture", "revision": "test-fixture-v1",
                 "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
                 "file": name, "human_reviewed": True,
             })
@@ -48,6 +49,15 @@ class TrainingSmokeTests(unittest.TestCase):
             (train_dir / "only.txt").write_text("print('train') " * 20, encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Validation"):
                 validate_split(train_dir, root / "missing-validation")
+
+    def test_manifest_rejects_license_outside_allowlist(self):
+        with tempfile.TemporaryDirectory() as temp:
+            train_dir, val_dir = self._dataset(Path(temp))
+            rows = json.loads((train_dir / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0])
+            rows["license"] = "NOASSERTION"
+            (train_dir / "manifest.jsonl").write_text(json.dumps(rows) + "\\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "License is not in the Apollo allowlist"):
+                validate_split(train_dir, val_dir)
 
     def test_missing_manifest_is_an_error(self):
         with tempfile.TemporaryDirectory() as temp:
