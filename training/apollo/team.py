@@ -43,7 +43,8 @@ def suggest_roles(description: str) -> list[str]:
         roles = ["ideas", "game_design", "programming", "modeling_3d", "image_creation", "testing", "review"]
     if any(word in text for word in ("3d", "robô", "robo", "modelo 3d", "malha")):
         roles = ["ideas", "modeling_3d", "image_creation", "programming", "testing", "review"]
-    if re.search(r"\\bia\\b|inteligência artificial|modelo de linguagem|treinar (?:um )?modelo", text):
+    padded = " " + text + " "
+    if any((" " + term + " ") in padded for term in ("ia", "inteligência artificial", "modelo de linguagem", "treinar modelo", "treinar um modelo")):
         roles = ["ideas", "research", "ai_creation", "programming", "testing", "review"]
     if any(word in text for word in ("vídeo", "video", "edição", "editar vídeo")):
         roles = ["ideas", "video_creation", "video_editing", "image_creation", "review"]
