@@ -55,7 +55,7 @@ class TrainingSmokeTests(unittest.TestCase):
             train_dir, val_dir = self._dataset(Path(temp))
             rows = json.loads((train_dir / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0])
             rows["license"] = "NOASSERTION"
-            (train_dir / "manifest.jsonl").write_text(json.dumps(rows) + "\\n", encoding="utf-8")
+            (train_dir / "manifest.jsonl").write_text(json.dumps(rows) + "\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "License is not in the Apollo allowlist"):
                 validate_split(train_dir, val_dir)
 
