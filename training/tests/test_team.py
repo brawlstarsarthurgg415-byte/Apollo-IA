@@ -15,6 +15,7 @@ class TeamTests(unittest.TestCase):
             self.assertEqual(agent["enabled_tools"], [])
             reopened = AgentCatalog(Path(temp))
             self.assertEqual(reopened.snapshot()["registered_agents"], 1)
+            self.assertEqual(reopened.state["agents"][0]["instructions"], "Focar em shaders")
     def test_limit_200_profiles_and_100_concurrency(self):
         with tempfile.TemporaryDirectory() as temp:
             team = AgentCatalog(Path(temp))

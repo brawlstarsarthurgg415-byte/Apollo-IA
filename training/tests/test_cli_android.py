@@ -32,6 +32,9 @@ class AndroidCliTests(unittest.TestCase):
                 self.assertEqual(reopened.team.snapshot()["concurrency_limit"], 100)
                 self.assertEqual(reopened.team.snapshot()["queued_tasks"], len(plan["tasks"]))
                 self.assertEqual(reopened.team.snapshot()["functional_ai_agents"], 0)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    reopened.command("/agent add programming KotlinReviewer --instructions revisar apenas Kotlin")
+                self.assertEqual(reopened.team.state["agents"][-1]["instructions"], "revisar apenas Kotlin")
 
     def test_setup_defaults_to_termux_when_detected(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(

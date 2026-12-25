@@ -121,8 +121,18 @@ class ApolloShell:
 
     def agent(self, args):
         if len(args) < 3 or args[0].lower() != "add":
-            raise ValueError("Uso: /agent add PAPEL NOME")
-        agent = self.team.register_agent(args[1], " ".join(args[2:]))
+            raise ValueError("Uso: /agent add PAPEL NOME [--instructions TEXTO]")
+        role = args[1]
+        remaining = args[2:]
+        instructions = ""
+        if "--instructions" in remaining:
+            marker = remaining.index("--instructions")
+            instructions = " ".join(remaining[marker + 1:])
+            remaining = remaining[:marker]
+        name = " ".join(remaining)
+        if not name:
+            raise ValueError("Informe um nome para o perfil.")
+        agent = self.team.register_agent(role, name, instructions)
         print(f"Perfil {agent['id']} ({agent['role']}) cadastrado.")
         print("Ainda não é um agente de IA ativo; ferramentas disponíveis: nenhuma.")
 
@@ -205,7 +215,7 @@ class ApolloShell:
         if cmd in ("/exit", "/quit"): return False
         if cmd == "/help":
             print("/setup /status /agents N (1..100) /profile name|calls|tone|instructions TEXTO")
-            print("/roles /role add ID descrição /agent add PAPEL NOME /team")
+            print("/roles /role add ID descrição /agent add PAPEL NOME [--instructions TEXTO] /team")
             print("/plan draft TAREFA | /plan approve ID | /plan reject ID")
             print("/task TEXTO /pause [ID] /resume [ID] /stop [ID]")
             print("/budget memory MB|cpu CORES|runtime SEG|cost USD /persist on 24h|indefinido|off /tools /exit")

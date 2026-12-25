@@ -1,16 +1,20 @@
 # Treinamento Apollo — experimento do zero
 
-## Requisitos e limitações
-Python 3.10+ e PyTorch instalado. `pip install -r requirements.txt`. Use uma máquina com memória suficiente; para iniciar, prefira modelo minúsculo e poucos passos. CPU funciona para testes; GPU não é obrigatória para o smoke test.
+## Requisitos e limites
+O treino requer Python 3.10+ e PyTorch compatível com o sistema: `python -m pip install -r requirements.txt`. CPU é suficiente para smoke tests, mas o treino útil depende de dados e computação muito maiores.
 
-No Termux, PyTorch em Android/ARM64 pode não ter uma distribuição compatível. Não assuma que Docker, namespaces, bubblewrap ou isolamento de processos funcionam no Android. No servidor, confirme recursos e isolamento de container/VM antes de ativar qualquer executor. A CLI atual não executa comandos, não lê/escreve arquivos do usuário e não acessa repositórios.
+**Android/Termux:** a CLI não exige PyTorch. PyTorch em Android ARM64 não é presumido compatível; o pacote desktop não deve ser instalado às cegas. Execute o instalador na raiz do repositório: `bash termux-install.sh`. Ele instala somente Python via `pkg`, se necessário. Não instala container ou sandbox.
 
-## Divisão obrigatória
-Coloque exemplos de treino em `data/corpus/` e arquivos de validação independentes em `data/validation/`. Os diretórios precisam ser separados e não podem conter um ao outro. Pelo menos um arquivo não vazio em cada split; cada split deve conter arquivo com no mínimo `context + 1` tokens após tokenização.
+Não assuma que Docker, namespaces, bubblewrap ou isolamento de processos funcionam no Android. Nenhum executor de comandos/arquivos está habilitado no Termux.
 
-Não use o mesmo conteúdo, `source_id` ou projeto nos dois conjuntos. Para dados coletados, os manifestos `manifest.jsonl` registram `source_id`, projeto e split. A validação não é criada automaticamente a partir do treino. Se estiver ausente ou insuficiente, o script encerra com erro. O tokenizer BPE é aprendido exclusivamente nos arquivos de treino.
+## Divisão obrigatória e manifestos
+Coloque exemplos de treino em `data/corpus/` e validação independente em `data/validation/`. Diretórios precisam ser distintos, não aninhados e conter textos UTF-8 suficientemente longos para o contexto escolhido.
 
-## Comandos
+**Todo arquivo de ambos os conjuntos precisa de uma linha correspondente em `manifest.jsonl`** com `source_id`, `project`, `split`, `license`, `attribution`, `sha256`, `file` e `human_reviewed: true`. O treino recusa manifesto ausente, vazio, incompleto, hash divergente ou arquivos sem registro. Não use o mesmo conteúdo, `source_id` ou projeto entre treino e validação. O treino também sinaliza possíveis quase-duplicatas por SimHash; é um filtro heurístico, com falsos positivos e negativos, não garantia contra vazamento.
+
+O tokenizer BPE é ajustado apenas no treino. Validação ausente/insuficiente nunca é substituída por amostras de treino.
+
+## Comandos de treinamento
 A partir de `training/`:
 
 ```bash
@@ -19,13 +23,16 @@ python evaluate.py --data data/corpus --validation-data data/validation --checkp
 python train.py --data data/corpus --validation-data data/validation --steps 200 --resume
 ```
 
-O último comando adiciona 200 passos ao checkpoint existente. A retomada verifica hashes dos dados e a arquitetura; se mudarem, recusa. Checkpoints são gravados atomicamente e guardam pesos, otimizador, passo e RNG. Nunca envie checkpoints, corpus ou segredos ao Git.
+A retomada adiciona 200 passos ao checkpoint e verifica hashes dos dois conjuntos e a arquitetura. Checkpoints gravados atomicamente guardam pesos, otimizador, passo e RNG. Nunca envie checkpoints, corpus ou segredos ao Git.
 
-## Terminal
-`python -m apollo.cli` abre a interface Apollo // Orbit. `/agents N` define slots solicitados (1–20), não agentes funcionais. `/persist on 24h` e `/persist on indefinido` guardam estado, mas não ativam um worker. O chat só responde quando houver modelo treinado e uma camada de inferência própria conectada — isso ainda não existe.
+## Apollo // Orbit
+`python -m apollo.cli` abre a CLI local. No primeiro uso interativo, Enter escolhe Termux se detectado. Preferências, perfis e fila ficam em `~/.apollo/` (ou `APOLLO_HOME`).
 
-## Testes PyTorch
-`python -m unittest discover -s tests -v` executa testes reais de tensor, causalidade, gradientes, separação de dados, checkpoint, avaliação, configuração e política de ingestão. Um treino de dois passos usa snippets sintéticos originais de teste; não é treinamento representativo e não é evidência de habilidade de programação.
+Comandos: `/profile name TEXTO`, `/profile calls TEXTO`, `/profile tone TEXTO`, `/profile instructions TEXTO`; `/roles`; `/role add ID descrição`; `/agent add PAPEL NOME --instructions TEXTO`; `/agents 1..100`; `/plan draft TAREFA`; `/plan approve ID`; `/plan reject ID`; `/team`; `/persist on 24h`; `/persist on indefinido`; `/persist off`.
 
-## Artefatos e métricas
-`runs/` é local e ignorado pelo Git. Loss e perplexity são métricas de modelagem de linguagem, não benchmarks de programação. Avaliar programação exige tarefas de teste inéditas, compilação/testes funcionais por linguagem, revisão humana e medição de segurança.
+Até haver modelo próprio conectado e executor seguro, agentes IA funcionais são zero. Planos aprovados entram somente na fila e não são executados. O limite 100 é teto de software; CPU/RAM do Android diminuem a capacidade prática.
+
+## Testes e métricas
+`python -m unittest discover -s tests -v` executa testes de tensores PyTorch, causalidade, gradientes, manifests, deduplicação heurística, checkpoint, avaliação, CLI e orquestração. O smoke training usa snippets sintéticos próprios; não é treinamento representativo e não demonstra habilidade de programação.
+
+`runs/` é local e ignorado pelo Git. Loss e perplexity são métricas de modelagem de linguagem, não benchmarks de programação. Avaliar programação exige tarefas inéditas, compilação/testes funcionais por linguagem, revisão humana e medição de segurança.

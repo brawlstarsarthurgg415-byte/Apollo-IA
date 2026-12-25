@@ -1,34 +1,43 @@
-# Apollo IA — plano por etapas
+# Apollo IA — desenvolvimento por etapas
 
-## Norte
-Construir um assistente de programação com modelo próprio, inicializado e treinado do zero. Não usar pesos prontos nem APIs de inferência de terceiros. A meta é ampliar linguagens gradualmente, com testes por linguagem e sem prometer cobertura universal.
+## Objetivo
+Construir um assistente de programação com modelo próprio, pesos aleatórios e treino do zero. Android/Termux é a plataforma de controle prioritária; servidor configurado pelo usuário é complementar. Sem pesos pré-treinados e sem APIs de inferência de terceiros.
 
-## Estado desta PR
-- [x] Corrigir treino/validação para exigir conjuntos separados e independentes.
-- [x] Checkpoints retomáveis com fingerprint dos dois conjuntos.
-- [x] Testes reais de PyTorch: forward, máscara causal, gradientes, checkpoint e avaliação.
-- [x] Coletor conservador de arquivos públicos, com allowlist, licença revisada, robots, rate limit e varredura de marcadores de segredo/dados pessoais.
-- [x] Revisão humana individual antes de mover arquivo da caixa de entrada para treino ou validação.
-- [x] CLI de terminal própria, setup local/servidor, estado persistente e limites configuráveis.
-- [x] Orquestrador com limite explícito de concorrência, telemetria de tarefas e consolidação.
-- [x] Documentar diferença entre tarefas coordenadas e agentes de IA reais.
-- [ ] Criar corpus real, licenciado e revisado; nenhum dado externo é incluído nesta PR.
-- [ ] Treinar um modelo útil em escala, medir benchmarks de programação e comparar linguagens.
-- [ ] Implementar inferência própria e conectar a conversa a um checkpoint validado.
-- [ ] Implementar executor isolado, permissões granulares e revisão de diffs antes de habilitar ferramentas.
-- [ ] Implementar worker persistente supervisionado e recuperação após reinício/indisponibilidade.
+## O que existe nesta branch
+- [x] Decoder Transformer causal pequeno e tokenizer byte-BPE próprios.
+- [x] Treino PyTorch com checkpoint/retomada e validação em split independente.
+- [x] Manifests obrigatórios por arquivo, hash SHA-256 e filtro heurístico de quase-duplicatas.
+- [x] Coletor público opt-in para arquivo de código individual, quarentena e revisão humana antes do treino.
+- [x] CLI Apollo // Orbit em Python padrão para Termux, com instalador Android sem PyTorch.
+- [x] Perfil local editável do agente chefe (nome, tratamento, tom e instruções).
+- [x] Catálogo extensível, até 200 perfis, 250 papéis e concorrência configurável até 100.
+- [x] Planos por regra, aprovação explícita, fila e dependências; execução permanece bloqueada.
+- [x] Testes reais PyTorch, Worker, CLI Android, instalador, concorrência e dados.
+- [ ] Validar instalação e UX diretamente no Galaxy S23+ com Termux (ainda não testado no aparelho).
+- [ ] Treinar com corpus real, licenciado, revisado e grande.
+- [ ] Implementar inferência própria Android e conectar ao agente chefe.
+- [ ] Fazer benchmark independente por linguagem (Kotlin, Java, Flutter/Dart, React Native/TypeScript, Python etc.).
+- [ ] Implementar executores/sandbox realmente isolados por ambiente; ferramentas continuam desativadas.
+- [ ] Worker persistente supervisionado no Android e recuperação com execução real.
 
-## Fases seguintes
-1. **Dados:** selecionar projetos e arquivos com licença, atribuição e origem confirmadas; manter projeto inteiro em apenas um split; revisão manual dos dados coletados.
-2. **Treino:** validar baseline e recursos, treinar primeiro em CPU/GPU disponível, guardar checkpoint e logs fora do Git.
-3. **Avaliação:** loss/perplexity em validação independente e benchmarks próprios com testes executáveis; revisão humana e segurança.
-4. **Inferência:** serviço local ou servidor configurado pelo usuário; nenhuma API de inferência terceirizada.
-5. **Agentes e ferramentas:** somente depois de modelo e sandbox verificados; permissões específicas, diff, confirmação e auditoria.
-6. **Persistência:** serviço supervisionado com limites reais, watchdog, checkpoint e parada segura; não prometer disponibilidade contínua.
+## Limites explícitos
+- Agentes de IA funcionais: **0**. Perfis/slots e filas não são agentes inteligentes.
+- O chefe ainda não conversa como LLM; roteamento de planos é heurística de palavras-chave.
+- Os planos aprovados entram na fila, mas não executam nem criam arquivos.
+- Ferramentas de leitura/escrita, comandos, rede genérica e Git estão desativadas. O Gate de aprovação é protótipo, não segurança.
+- O modo persistente armazena estado, não mantém serviço em background. Android pode suspender/encerrar; servidores também podem ficar indisponíveis.
+- Termux CLI usa biblioteca padrão Python. PyTorch no Android ARM64 não está confirmado.
+- O teto de 100 não representa capacidade do telefone; limite prático depende de CPU/RAM/energia/temperatura.
 
-## Ambientes
-- **Termux:** interface Python pode funcionar se Python estiver disponível; PyTorch em Android ARM64 pode não ter wheel compatível e o aparelho pode encerrar processos/suspender execução. Não presumir namespaces, Docker, bubblewrap ou sandbox funcional.
-- **Servidor/nuvem própria:** requer acesso SSH/configuração pelo usuário, Python/PyTorch compatíveis, RAM/CPU/GPU e armazenamento; disponibilidade, preço e quotas dependem do provedor. Não provisionar nem contratar automaticamente.
-- **Kaggle/Colab:** úteis para experimento manual, mas GPU, cotas e tempo de sessão não são garantidos. Sessões não equivalem a worker persistente.
+## Sequência de evolução
+1. Validar Termux e manter a CLI de baixo consumo.
+2. Obter corpus revisado e reproduzível, com licença/proveniência por arquivo e splits por projeto.
+3. Treinar modelos pequenos e medir qualidade de código com testes inéditos por linguagem.
+4. Exportar e avaliar inferência própria no Android (ExecuTorch/XNNPACK é uma rota candidata, ainda não integrada).
+5. Criar agente chefe LLM e só então ativar colaboração real entre agentes.
+6. Implementar ferramentas em executor isolado verificado, com escopo mínimo, diffs, aprovação por ação e logs.
+7. Escalar parâmetros e modalidades (imagem, vídeo, 3D/áudio) somente após arquitetura própria, dados autorizados e benchmarks.
 
-Nenhuma conta, instância paga, deploy ou serviço foi criado nesta etapa.
+## Computação
+Consulte `training/SCALE_AND_MODALITIES.md`. Kaggle/Colab são experimentos interativos com recursos/cotas variáveis, não workers permanentes. Treino 10B está fora do telefone e não será iniciado sem autorização.
+Nenhuma conta, GPU paga, serviço, deploy ou gasto foi iniciado.

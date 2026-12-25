@@ -1,33 +1,32 @@
 # Decisões técnicas — Apollo IA
 
 ## Modelo próprio
-O protótipo é um decoder Transformer causal em PyTorch com pesos aleatórios e tokenizer byte-BPE do projeto. Não carrega pesos pré-treinados e não chama APIs de inferência externas. A configuração padrão é pequena; não representa um modelo de programação capaz. O Worker web serve a interface e autenticação, não hospeda o treino nem a inferência do Transformer.
+O protótipo é um decoder Transformer causal em PyTorch com pesos aleatórios e tokenizer byte-BPE do projeto. Não carrega pesos pré-treinados e não chama APIs de inferência externas. A configuração padrão é pequena e não demonstra competência de programação. O Worker web serve a interface/autenticação, não hospeda o treino ou inferência pesada.
+
+## Android/Termux primeiro
+A CLI `Apollo // Orbit` usa Python padrão e não importa PyTorch. O instalador `bash termux-install.sh` instala somente Python via `pkg`, se necessário, e abre a CLI. Preferências e catálogo ficam em `~/.apollo/`. O CI testa sintaxe do instalador, import da CLI sem PyTorch e testes com deteção Termux simulada; a instalação no Galaxy S23+ ainda precisa de teste físico.
+PyTorch para Android/Termux ARM64 não é presumido compatível. Para inferência Android futura, ExecuTorch AAR com ABI arm64-v8a e XNNPACK pode ser investigado; bindings Java/Kotlin têm partes experimentais, e export/operators/memória/desempenho do modelo Apollo precisam ser validados. Não está integrado.
 
 ## Dados: entrada não significa autorização para treino
-`training/data/sources.jsonl` registra origem, URL, revisão, licença SPDX, atribuição e aprovações humanas para termos, robots, privacidade e licença. `prepare_data.py collect` baixa um arquivo específico, em host permitido, com HTTPS, robots.txt, limite de tamanho, rate limit e sem contornar CAPTCHA, login, paywall ou bloqueio. Não é crawler. A caixa `data/inbox/` é ignorada pelo Git.
+`training/data/sources.jsonl` registra origem, URL, revisão, licença SPDX, atribuição e aprovações humanas. `prepare_data.py collect` baixa um arquivo específico em host permitido, com HTTPS, robots.txt, limite de tamanho, rate limit e sem contornar bloqueios. Não é crawler. A caixa `data/inbox/` é ignorada pelo Git.
 
-O download apenas cria um item pendente. A pessoa revisa o conteúdo e escolhe explicitamente `train` ou `validation`; o processo calcula SHA-256, registra proveniência e verifica marcadores comuns de credenciais, e-mails e telefones. O scanner é heurístico e não garante anonimização: revisão humana continua obrigatória. Um projeto/source_id não pode aparecer nos dois splits. Não inserir conteúdo privado, segredos ou dados pessoais.
-
-A lista SPDX aceita é conservadora, não um parecer jurídico. Confirmar os termos do repositório e do arquivo, preservar copyright/NOTICE/atribuição e cumprir condições de ShareAlike quando aplicável. Dados públicos não são automaticamente livres para treino. Não coletar de páginas que proíbam a coleta; se robots ou bloqueios não permitirem, parar.
+Download cria item pendente. Promoção para treino/validação exige revisão humana. Cada arquivo dos splits precisa de manifesto com origem, projeto, licença, atribuição, hash, arquivo e human_reviewed true. O treino recusa manifesto ausente/incompleto, hash divergente, arquivo sem registro, mesmo projeto/source_id entre splits, duplicatas exatas e possíveis quase-duplicatas via SimHash. O filtro é heurístico, não prova ausência de vazamento; revisão humana permanece necessária. O tokenizer é treinado exclusivamente no split de treino.
 
 ## Validação e treino
-Treino e validação são diretórios diferentes. Sem validação independente e suficiente, o treino termina com erro; não reaproveita trechos de treino. A separação deve ocorrer por projeto/fonte, não apenas por linhas aleatórias. Fingerprints dos dois conjuntos são armazenados no checkpoint e impedem retomada com dados diferentes. O tokenizer é aprendido somente no conjunto de treino.
+Sem validação independente suficiente, o treino termina com erro; não recicla trechos de treino. Checkpoint guarda hashes dos dois splits e estado do modelo/otimizador/RNG. Loss/perplexity medem modelagem de linguagem, não qualidade de código; precisamos de benchmark independente, compilação/testes por linguagem e revisão humana.
 
-Checkpoints guardam estado do modelo, otimizador, passo e RNG. O treino experimental testa a mecânica, não a competência. Loss e perplexity medem predição de tokens, não se o código compila, passa testes, é seguro ou funciona. Precisamos de benchmark independente por linguagem.
+## Agente chefe, papéis e equipe
+Preferências do chefe (nome, forma de tratamento, tom e instruções) ficam no config local e não concedem permissões. Catálogo suporta 200 perfis e 250 papéis; concorrência configurável até 100, reduzida pela estimativa de CPU/RAM. Papéis iniciais cobrem programação, pesquisa, ideias, game design, testes, revisão, IA, 3D, imagens, pintura, vídeo e edição. Instruções por perfil e ferramenta habilitada permanecem vazias até executor seguro.
 
-## CLI, ambientes e persistência
-`python -m apollo.cli` oferece um terminal próprio. O setup registra a escolha Termux ou servidor configurado pelo usuário; não cria servidor, conta nem recurso de nuvem. Termux pode não ter wheel PyTorch adequado para Android ARM64 e não deve ser tratado como Linux com isolamento completo. Docker/Podman/bwrap detectado não é prova de sandbox.
+O chefe ainda não é LLM. O roteador de plano por palavras-chave é uma heurística explícita; o usuário aprova o plano e tarefas são enfileiradas com dependências e workspaces exclusivos. **Agentes IA ativos = 0**. Não há execução de tarefas nem consolidação de resultados reais enquanto não existir inferência e executor.
 
-Modo persistente guarda preferências, tarefas e checkpoints, com pausa/retomada/parada registradas e reabertura segura de tarefa interrompida como pausada. **Não existe worker autônomo contínuo nesta etapa.** Dormir o aparelho, matar o processo, reiniciar ou perder conectividade interrompe qualquer trabalho em andamento.
+## Browser e pesquisa
+Obscura tem licença Apache-2.0 e atividade recente, mas release consultada entrega Linux AArch64 e não Android/Termux. Executa JS não confiável e requer isolamento do sistema operacional; não foi integrado. Alternativas Android futuras: WebView para exibição controlada ou Custom Tabs para navegação pelo browser do usuário. Coletor atual é apenas de arquivos de código individuais, não browser/pesquisa geral. Nunca contornar login, paywall, CAPTCHA, robots, rate limits ou bloqueios.
 
-## Agentes e ferramentas
-O orquestrador distribui tarefas assíncronas, limita concorrência, recebe progresso e consolida resultados. Sem um modelo Apollo carregado, há zero agentes de IA funcionais: tarefas podem ser coordenadas por runners de teste, mas isso não é raciocínio multiagente. Ferramentas de leitura/escrita/execução/rede/repositório estão desativadas. `ApprovalGate` é protótipo em memória, não mecanismo de segurança de produção. Nenhum comando arbitrário é executado.
+## Segurança e persistência
+Leitura/escrita de arquivos, shell, Git, pesquisa web genérica e rede permanecem desligadas. ApprovalGate é protótipo em memória e não é uma fronteira de segurança. Não executar no aparelho antes de sandbox Android apropriada e testada; não supor namespaces/Docker/cgroups no Termux. Servidor exigiria VM/container descartável, não-root, sem host mounts/Docker socket/segredos, rede negada por padrão e limites duros.
 
-Antes de ativar ferramentas reais: sandbox isolada descartável no ambiente confirmado, identidade de processo não-root, sem mount de host ou socket Docker, sem segredos, rede negada por padrão, allowlist, limites duros de CPU/RAM/disco/processos/tempo/saída, logs auditáveis e confirmação específica antes de ler, editar, executar ou acessar serviços. Exibir diff antes de gravar e confirmação final para destruir, publicar ou gastar.
+Persistência grava preferências/tarefas/checkpoints; não cria serviço Android ou worker background. Termux pode suspender/encerrar; servidores podem reiniciar/ficar offline. Não prometer 24/7.
 
-## Próximos marcos
-1. Corpus real aprovado e benchmark reproduzível.
-2. Treino maior, com limite de recursos e medição de throughput/custo.
-3. Inferência própria local/servidor e avaliação antes de ligar ao chat.
-4. Sandbox testada por ambiente; ferramentas por escopo e aprovação.
-5. Worker persistente supervisionado com checkpoints, watchdog e limites, sem promessa de 24/7.
+## Escala e custos
+Ver `training/SCALE_AND_MODALITIES.md` para 10B, memória, H100, preços de referência, Kaggle e Colab. Não há treino 10B, GPU paga ou provisionamento sem aprovação.
