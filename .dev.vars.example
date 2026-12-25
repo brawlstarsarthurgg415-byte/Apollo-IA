@@ -1,0 +1,6 @@
+# Copie para .dev.vars somente no seu ambiente local.
+# Nunca adicione .dev.vars ao Git.
+ACCESS_PASSWORD=defina-uma-senha-longa-e-unica
+SESSION_SECRET=gere-um-segredo-aleatorio-com-pelo-menos-32-caracteres
+GROQ_API_KEY=adicione-sua-chave-no-seu-ambiente-local
+GROQ_MODEL=qwen/qwen3.8-27b
