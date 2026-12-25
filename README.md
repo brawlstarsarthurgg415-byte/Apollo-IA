@@ -11,3 +11,5 @@ Apollo IA é um projeto de inteligência artificial voltado à programação. A 
 ## Status
 
 Projeto em fase inicial. O modelo, os dados de treinamento e as funcionalidades ainda serão definidos e desenvolvidos.
+
+Confira o [planejamento inicial](PLANEJAMENTO.md) para conhecer a proposta e as decisões em aberto.
