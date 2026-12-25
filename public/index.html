@@ -69,7 +69,7 @@
 
         <section id="research-panel" class="research-panel hidden" aria-labelledby="research-title">
           <div class="research-heading"><div><span class="eyebrow">LEITURA DE DOCUMENTAÇÃO</span><h2 id="research-title">Analisar uma página pública</h2></div><button id="close-research" class="icon-button" type="button" aria-label="Fechar pesquisa">×</button></div>
-          <p class="muted">Informe o endereço HTTPS de uma página de documentação aprovada e sua pergunta. A Apollo lê a página e apresenta a fonte usada.</p>
+          <p class="muted">A pesquisa com síntese está temporariamente desativada até o modelo Apollo próprio ser treinado e disponibilizado.</p>
           <form id="research-form">
             <label for="research-url">URL da página</label>
             <input id="research-url" type="url" placeholder="https://developers.cloudflare.com/..." required>
@@ -82,7 +82,7 @@
 
         <div class="composer-wrap">
           <div class="composer-tools">
-            <button id="research-toggle" class="tool-button" type="button"><span>⌕</span> Pesquisar documentação</button>
+            <button id="research-toggle" class="tool-button" type="button" disabled><span>⌕</span> Pesquisa web (fase futura)</button>
             <span class="tiny muted">Não envie senhas, tokens ou código confidencial.</span>
           </div>
           <form id="chat-form" class="composer">
@@ -90,7 +90,7 @@
             <textarea id="message-input" rows="1" maxlength="8000" placeholder="Descreva o que está construindo ou cole um trecho de código..." required></textarea>
             <div class="composer-bottom"><span class="tiny muted">Enter para enviar · Shift + Enter para nova linha</span><button id="send-button" class="send-button" type="submit" aria-label="Enviar mensagem">↑</button></div>
           </form>
-          <p class="disclaimer">A Apollo usa um modelo de terceiros. Revise e teste sugestões antes de aplicá-las. Código não é executado automaticamente.</p>
+          <p class="disclaimer">Modelo próprio ainda não treinado. O chat está em modo de interface e não gera respostas até existir um checkpoint Apollo validado.</p>
         </div>
       </section>
     </main>
