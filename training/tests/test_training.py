@@ -94,7 +94,7 @@ class TrainingSmokeTests(unittest.TestCase):
             train_dir.mkdir()
             val_dir.mkdir()
             train_text = "\n".join(f"def calculate_value(item): return item + {i % 3}" for i in range(80))
-            val_text = "\n".join(f"def calculate_result(item): return item + {i % 3}" for i in range(80))
+            val_text = train_text.replace("return item + 0", "return item - 0", 1)
             (train_dir / "a.txt").write_text(train_text, encoding="utf-8")
             (val_dir / "b.txt").write_text(val_text, encoding="utf-8")
             self._write_manifest(train_dir, [("a.txt", train_text)], "source-a", "project-a", "corpus")
