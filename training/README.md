@@ -1,0 +1,1 @@
+Pipeline experimental de linguagem causal com pesos inicializados aleatoriamente. Consulte README.md na raiz. O corpus não é fornecido; só use dados autorizados com licença registrada. Checkpoints são gravados em training/runs/ e ignorados pelo Git.

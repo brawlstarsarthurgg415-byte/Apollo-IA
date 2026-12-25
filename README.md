@@ -1,49 +1,23 @@
 # Apollo IA
 
-Assistente de programação em português, em fase inicial. A v0.1 usa um modelo existente pela API da Groq; não treinamos um modelo próprio.
+Assistente de programação em desenvolvimento para criar um modelo próprio treinado do zero.
 
-## O que existe nesta versão
+## Estado atual
+- Pipeline experimental em training/: tokenizer BPE próprio e Transformer causal.
+- Pesos são inicializados aleatoriamente; nenhum modelo pré-treinado ou API de terceiros é usado.
+- **Nenhum treinamento real foi executado e nenhum checkpoint existe no repositório.**
+- A interface web é protótipo; chat informa que o modelo ainda não está disponível. Groq/Qwen foi removido do backend.
+- Ferramentas de arquivos/comandos/repositórios e agentes ainda não estão ativas; arquitetura de segurança em training/AGENTS.md.
 
-- Interface web responsiva com chat e histórico local no navegador.
-- Integração server-side com Qwen 3.8 27B via Groq.
-- Sessão protegida por senha e cookie assinado.
-- Rate limits para login, chat e pesquisa.
-- Leitura de uma URL pública de documentação via Cloudflare Browser Run, com link da fonte.
-- Nenhuma execução de código e nenhum acesso automático a repositórios.
-- Chaves mantidas no servidor, nunca na interface.
+## Primeiro treino
+Requer Python 3.10+ e PyTorch. Coloque .txt revisados em training/data/corpus/ e registre fontes em training/DATA_SOURCES.md.
 
-## Executar localmente
+    python -m venv .venv
+    pip install -r training/requirements.txt
+    cd training
+    python train.py --data data/corpus --steps 200 --batch-size 8 --context 128
+    python evaluate.py --data data/corpus --checkpoint runs/apollo-small/checkpoint.pt
 
-Requer Node.js 20 ou superior e npm.
+Retomar: repetir os parâmetros de arquitetura e usar --resume --steps 200. O checkpoint guarda pesos, otimizador, passo e RNG. Não comitar arquivos .pt.
 
-1. Instale as dependências e copie `.dev.vars.example` para `.dev.vars`.
-2. Defina `ACCESS_PASSWORD`, `SESSION_SECRET` e `GROQ_API_KEY` somente no arquivo local ignorado pelo Git.
-3. Execute `npm test`.
-4. Execute `npm run dev` e abra o endereço local mostrado pelo Wrangler.
-
-Gere um valor aleatório com pelo menos 32 caracteres para `SESSION_SECRET`. Não compartilhe os valores. Para pesquisa local real, o binding de Browser Run precisa estar disponível na conta de desenvolvimento Cloudflare.
-
-## Configurar o modelo
-
-Modelo padrão: `qwen/qwen3.8-27b` (Preview na documentação consultada). Para comparar outro modelo disponível, configure `GROQ_MODEL` no ambiente do Worker. A Apollo não alterna para plano pago automaticamente.
-
-## Hospedagem
-
-A configuração alvo é Cloudflare Workers com Static Assets e Browser Run. Antes de publicar, crie/acesse sua própria conta, revise os limites e cadastre os secrets no painel ou via Wrangler. Nada foi implantado pela equipe deste repositório.
-
-Não execute `npm run deploy` até revisar a configuração e aprovar a publicação.
-
-Consulte [Configuração e segurança](docs/DECISOES-TECNICAS.md) para limites, privacidade, pesquisa web, custos e avaliação do Obscura.
-
-## Limitações
-
-- A qualidade do modelo precisa ser medida com tarefas reais; não há garantia de ser melhor que ChatGPT.
-- Qwen 3.8 27B está listado como Preview e sujeito a alterações e limites.
-- O histórico fica no navegador e não sincroniza entre dispositivos.
-- A pesquisa atual lê uma URL de documentação aprovada; não faz busca geral na web.
-- O acesso é por uma senha compartilhada, adequado somente a um protótipo privado.
-- As respostas não são executadas nem validadas automaticamente.
-
-## Testes
-
-`npm test`
+O modelo pequeno não terá qualidade comparável ao ChatGPT. Loss/perplexity não são benchmark de programação; precisamos de tarefas reproduzíveis, testes e revisão humana.

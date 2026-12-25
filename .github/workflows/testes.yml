@@ -1,14 +1,11 @@
 name: Testes
-
 on:
   push:
     branches: ["main", "feat/**"]
   pull_request:
     branches: ["main"]
-
 permissions:
   contents: read
-
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -19,7 +16,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Executar testes
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Executar testes do Worker
         run: npm test
+      - name: Testar tokenizer BPE
+        run: cd training && python -m unittest discover -s tests -v
+      - name: Validar sintaxe Python
+        run: python -m compileall -q training
       - name: Validar configuração do Wrangler
         run: node -e "JSON.parse(require('node:fs').readFileSync('wrangler.jsonc', 'utf8')); console.log('wrangler.jsonc válido')"

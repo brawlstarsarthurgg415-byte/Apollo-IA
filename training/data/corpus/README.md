@@ -1,0 +1,1 @@
+Coloque aqui arquivos .txt aprovados para treinamento. Registre origem, URL, versão, licença SPDX, atribuição e data em training/DATA_SOURCES.md. Não inclua dados pessoais, segredos, código proprietário ou material sem licença confirmada.
