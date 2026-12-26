@@ -131,7 +131,9 @@ def validate_split(train_dir: str | Path, validation_dir: str | Path):
     val_docs = load_texts(val_root)
 
     train_hashes = {raw_sha256 for _, _, raw_sha256 in train_docs}
-    repeated = [name for name, _, raw_sha256 in val_docs if raw_sha256 in train_hashes]
+    train_text_hashes = {hashlib.sha256(text.encode("utf-8")).hexdigest() for _, text, _ in train_docs}
+    repeated = [name for name, text, raw_sha256 in val_docs
+                if raw_sha256 in train_hashes or hashlib.sha256(text.encode("utf-8")).hexdigest() in train_text_hashes]
     if repeated:
         raise ValueError("Validation data duplicates training content: " + ", ".join(repeated[:5]))
 
@@ -295,7 +297,8 @@ def train(args) -> dict:
         if device.type == "cuda" and state.get("cuda_rng") is not None:
             saved_rng = state["cuda_rng"]
             if isinstance(saved_rng, (list, tuple)):
-                torch.cuda.set_rng_state_all(saved_rng)
+                for index, rng_state in enumerate(saved_rng[:torch.cuda.device_count()]):
+                    torch.cuda.set_rng_state(rng_state.cpu(), index)
             else:
                 torch.cuda.set_rng_state(saved_rng.cpu(), device)
     elif checkpoint_path.exists():

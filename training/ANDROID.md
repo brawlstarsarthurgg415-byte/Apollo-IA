@@ -1,7 +1,7 @@
 # Apollo no Android — Termux primeiro
 
 ## Alvo
-A CLI Apollo // Orbit é Python puro e roda no Termux sem PyTorch. Terminal, preferências, catálogo de papéis/agentes e fila local ficam em ~/.apollo/. Não é necessário servidor para controlar essa parte.
+A CLI Apollo // Orbit é Python puro e roda no Termux sem PyTorch. Terminal, preferências, catálogo de papéis/agentes e fila local ficam em ~/.apollo/. A preferência GPU também fica salva localmente: `/gpu auto`, `/gpu one`, `/gpu two` e `/gpu status`. Não é necessário servidor para controlar essa parte.
 
 ## Instalação
 Com o repositório clonado na branch feat/apollo-web-v1, execute na raiz:
@@ -13,7 +13,8 @@ O instalador não instala containers, não baixa modelos, não cria contas e nã
 
 ## Compatibilidade
 - CLI, perfil, papéis, perfis e rascunhos: biblioteca padrão Python.
-- Treino PyTorch em Termux ARM64: não verificado/não presumido. PyTorch desktop não fornece automaticamente wheels Android.
+- Treino PyTorch em Termux ARM64: não verificado/não presumido. PyTorch desktop não fornece automaticamente wheels Android. A CLI só identifica aceleradores reconhecidos pelo PyTorch; GPU física Adreno/KGSL não implica suporte CUDA/ROCm/MPS.
+- A preferência GPU da CLI é lida pelos scripts de treino/geração em ambientes que suportam PyTorch. Ela não ativa a GPU do Android e não liga o modelo à conversa. O status mostra detecção, plano por operação e fallback.
 - Inferência nativa futura: avaliar ExecuTorch e AAR Java/Kotlin arm64-v8a com XNNPACK CPU. Exige app Android, export do modelo e testes de operadores/desempenho; não está integrado.
 - Treino 10B: não cabe na memória/energia/térmica do telefone.
 - Sandbox: Termux não é presumido como Linux com namespaces, Docker, cgroups ou VM. Ferramentas shell/edição Git permanecem desativadas.

@@ -172,5 +172,17 @@ class TrainingSmokeTests(unittest.TestCase):
             self.assertGreater(second["optimizer_state_entries"], 0)
 
 
+    def test_checkpoint_space_guard_preserves_previous_checkpoint(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as temp:
+            checkpoint = Path(temp) / "checkpoint.pt"
+            checkpoint.write_bytes(b"previous-good-checkpoint")
+            with patch("train.shutil.disk_usage", return_value=SimpleNamespace(free=10, total=100, used=90)):
+                with self.assertRaisesRegex(OSError, "previous checkpoint was not changed"):
+                    _safe_checkpoint_save({"step": 1}, checkpoint, estimated_bytes=100, reserve_bytes=100)
+            self.assertEqual(checkpoint.read_bytes(), b"previous-good-checkpoint")
+
+
 if __name__ == "__main__":
     unittest.main()

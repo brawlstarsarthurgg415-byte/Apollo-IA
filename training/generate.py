@@ -31,8 +31,10 @@ def main():
         print("Precisão: INT8 dinâmico; esta implementação é CPU-only.")
         print("GPUs detectadas: " + ("; ".join(plan.detected) if plan.detected else "nenhuma compatível"))
         print("GPUs em uso: nenhuma; INT8 dinâmico executa em CPU.")
+        if plan.warning:
+            print("AVISO GPU: " + plan.warning)
         if plan.detected:
-            print("AVISO GPU: a quantização dinâmica INT8 não está conectada a kernels CUDA/ROCm/MPS aqui; alternativa: --precision fp32 para usar uma GPU.")
+            print("AVISO PRECISÃO: a quantização dinâmica INT8 não está conectada a kernels CUDA/ROCm/MPS aqui; alternativa: --precision fp32 para usar uma GPU.")
         device = torch.device("cpu")
     else:
         print_device_plan(plan, "geração autoregressiva")
