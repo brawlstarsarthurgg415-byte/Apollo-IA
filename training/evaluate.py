@@ -9,14 +9,18 @@ import torch.nn.functional as F
 
 from apollo.model import ApolloConfig, ApolloLM
 from apollo.tokenizer import ByteBPETokenizer
+from apollo.devices import resolve_device_plan, print_device_plan
+from apollo.runtime import load_config
 from train import encode_documents, fingerprint, validate_split
 
 
-def evaluate(data_dir, validation_dir, checkpoint):
+def evaluate(data_dir, validation_dir, checkpoint, gpu_mode="auto"):
     train_docs, val_docs = validate_split(data_dir, validation_dir)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    plan = resolve_device_plan(torch, gpu_mode, "evaluation", batch_size=1)
+    print_device_plan(plan, "avaliação sequencial")
+    device = torch.device(plan.device)
     checkpoint_path = Path(checkpoint)
-    state = torch.load(checkpoint_path, map_location=device, weights_only=True)
+    state = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
     if state.get("train_fingerprint") != fingerprint(train_docs):
         raise ValueError("Training dataset differs from checkpoint.")
     if state.get("validation_fingerprint") != fingerprint(val_docs):
@@ -52,6 +56,9 @@ def evaluate(data_dir, validation_dir, checkpoint):
         "perplexity": math.exp(min(mean_loss, 20)),
         "checkpoint_step": int(state["step"]),
         "validation_documents": len(val_docs),
+        "gpu_detected": plan.detected,
+        "gpu_used": plan.used,
+        "gpu_warning": plan.warning,
         "warning": "Perplexity is not a coding benchmark and cannot establish code-generation quality.",
     }
     print(json.dumps(result, indent=2))
@@ -63,9 +70,11 @@ def main():
     parser.add_argument("--data", default="data/corpus")
     parser.add_argument("--validation-data", default="data/validation")
     parser.add_argument("--checkpoint", default="runs/apollo-small/checkpoint.pt")
+    parser.add_argument("--gpu-mode", choices=("auto", "one", "two"), default=None)
     args = parser.parse_args()
     try:
-        evaluate(args.data, args.validation_data, args.checkpoint)
+        evaluate(args.data, args.validation_data, args.checkpoint,
+                 args.gpu_mode or load_config().get("gpu_mode", "auto"))
     except (ValueError, OSError) as exc:
         raise SystemExit(f"Evaluation refused: {exc}") from exc
 

@@ -48,5 +48,18 @@ class AndroidCliTests(unittest.TestCase):
             self.assertEqual(load_config()["runtime_mode"], "termux")
 
 
+    def test_gpu_preference_is_saved_and_visible_without_loading_a_model(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"APOLLO_HOME": temp}):
+            shell = ApolloShell(color=False)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                shell.command("/gpu two")
+            self.assertEqual(shell.config["gpu_mode"], "two")
+            reopened = ApolloShell(color=False)
+            self.assertEqual(reopened.config["gpu_mode"], "two")
+            self.assertIn("GPUs compatíveis detectadas", output.getvalue())
+            self.assertIn("A CLI Android ainda não tem LLM", output.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

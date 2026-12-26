@@ -135,7 +135,7 @@ def collect_one(row: dict, inbox: str | Path) -> dict:
     digest = hashlib.sha256(content).hexdigest()
     slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", str(row["source_id"]))[:48].strip("-") or "source"
     destination = inbox_path / f"{slug}-{digest[:12]}{suffix}.txt"
-    destination.write_text(decoded, encoding="utf-8")
+    destination.write_bytes(content)
     metadata = dict(row)
     metadata.update({
         "sha256": digest,

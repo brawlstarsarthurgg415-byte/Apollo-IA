@@ -28,7 +28,7 @@ Referência pública do Runpod consultada em 25/12/2026: H100 PCIe 80 GB a US$2,
 Valores ilustrativos multiplicando a taxa publicada pelo número de GPUs e horas; antes de armazenamento, tráfego, impostos, disponibilidade e configuração de cluster. Não representam a duração de um treino, não são uma cotação e não autorizam compra. Custo total futuro = horas medidas × GPUs × taxa vigente + armazenamento, rede e tributos. Nenhum recurso pago foi iniciado.
 
 ## Opções gratuitas para experimentos menores
-- Kaggle publica GPU Tesla P100 gratuita com quota semanal de até 30 horas (às vezes maior conforme procura/recursos). É útil para smoke tests e modelos pequenos; não é infraestrutura para treinar 10B.
+- Kaggle pode disponibilizar GPU gratuita sujeita à fila, quota e configuração efetiva da conta/sessão. O hardware específico e a quantidade de placas variam; não assuma uma Tesla P100 nem duas GPUs. O notebook detecta os dispositivos realmente expostos em cada sessão. É útil para smoke tests e modelos pequenos; não é infraestrutura comprovada para treinar 10B.
 - Colab gratuito oferece GPU sujeita a disponibilidade, mas restringe fortemente recursos caros; limites são dinâmicos e não publicados, e sessões gratuitas podem durar até 12 horas conforme disponibilidade/uso. Não equivale a worker persistente nem a GPU garantida.
 - Android/Termux é o ambiente principal para CLI e controle, não para treino 10B. O telefone não tem memória, energia, refrigeração ou GPU de datacenter.
 

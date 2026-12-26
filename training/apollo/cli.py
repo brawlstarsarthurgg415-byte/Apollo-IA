@@ -5,6 +5,7 @@ import sys
 from apollo.profile import get_profile, update_profile
 from apollo.team import AgentCatalog
 
+from apollo.devices import detect_accelerators, optional_torch, resolve_device_plan, print_device_plan
 from apollo.runtime import (
     PersistentJobStore, estimate_worker_slots, inspect_environment, is_termux,
     load_config, persistence_state, save_config, set_persistence,
@@ -82,6 +83,7 @@ class ApolloShell:
         print(f"Persistência: {persistence} | execução contínua: não garantida")
         print(f"Limites: RAM={self.config.get('memory_budget_mb', 1024)} MB; CPU={self.config.get('cpu_budget', self.env['cpu_count'])}; tempo={self.config.get('max_runtime_seconds', 3600)}s; teto de gasto: $" + f"{self.config.get('max_cost_usd', 0):.2f}")
         print(f"Tarefas salvas: {len(self.jobs.state['jobs'])}")
+        self.gpu(["status"])
 
     def agents(self, args):
         if len(args) != 1:
@@ -183,30 +185,30 @@ class ApolloShell:
         print("Isso não inicia trabalho em background; não há worker Apollo ativo.")
         print("Sono do Android, encerramento do processo e indisponibilidade do servidor interrompem execução.")
 
-    def budget(self, args):
-        if len(args) != 2:
-            raise ValueError("Uso: /budget memory MB | cpu CORES | runtime SEG | cost USD")
-        kind, raw = args[0], args[1]
-        if kind == "memory":
-            value = int(raw)
-            if not 256 <= value <= 262144: raise ValueError("RAM permitida: 256–262144 MB.")
-            self.config["memory_budget_mb"] = value
-        elif kind == "cpu":
-            value = int(raw)
-            if not 1 <= value <= 256: raise ValueError("CPU permitida: 1–256 cores.")
-            self.config["cpu_budget"] = value
-        elif kind == "runtime":
-            value = int(raw)
-            if not 60 <= value <= 604800: raise ValueError("Tempo permitido: 60–604800 segundos.")
-            self.config["max_runtime_seconds"] = value
-        elif kind == "cost":
-            value = float(raw)
-            if value < 0: raise ValueError("Custo não pode ser negativo.")
-            self.config["max_cost_usd"] = value
-        else:
-            raise ValueError("Limites aceitos: memory, cpu, runtime, cost.")
-        save_config(self.config)
-        print("Limite salvo localmente; nenhum recurso será comprado ou iniciado.")
+    def gpu(self, args):
+        """Set and display the persisted accelerator preference without requiring torch."""
+        if args and args[0].lower() not in {"status", "auto", "one", "two"}:
+            raise ValueError("Uso: /gpu auto | one | two | status")
+        if args and args[0].lower() in {"auto", "one", "two"}:
+            self.config["gpu_mode"] = args[0].lower()
+            save_config(self.config)
+            print(f"Preferência GPU salva em ~/.apollo/config.json: {self.config['gpu_mode']}")
+        mode = self.config.get("gpu_mode", "auto")
+        torch_module = optional_torch()
+        report = detect_accelerators(torch_module)
+        print(f"Preferência GPU: {mode}")
+        print("GPUs compatíveis detectadas: " + ("; ".join(report["devices"]) if report["devices"] else "nenhuma"))
+        print("Backend: " + report["backend"])
+        if not report["torch_available"]:
+            print(report["note"])
+        train_plan = resolve_device_plan(torch_module, mode, "training", batch_size=8)
+        print("Plano de treino:")
+        print_device_plan(train_plan, "treino (configuração; não iniciou treino)")
+        generation_plan = resolve_device_plan(torch_module, mode, "generation", batch_size=1)
+        print("Plano de geração:")
+        print_device_plan(generation_plan, "geração (configuração; não iniciou geração)")
+        print("A CLI Android ainda não tem LLM de inferência conectado; esta preferência é lida pelos scripts de treino/geração.")
+
 
     def command(self, line):
         parts = shlex.split(line)
@@ -218,7 +220,8 @@ class ApolloShell:
             print("/roles /role add ID descrição /agent add PAPEL NOME [--instructions TEXTO] /team")
             print("/plan draft TAREFA | /plan approve ID | /plan reject ID")
             print("/task TEXTO /pause [ID] /resume [ID] /stop [ID]")
-            print("/budget memory MB|cpu CORES|runtime SEG|cost USD /persist on 24h|indefinido|off /tools /exit")
+            print("/budget memory MB|cpu CORES|runtime SEG|cost USD /persist on 24h|indefinido|off")
+            print("/gpu auto|one|two|status /tools /exit")
         elif cmd == "/setup": self.setup()
         elif cmd == "/status": self.status()
         elif cmd == "/agents": self.agents(args)
@@ -230,6 +233,7 @@ class ApolloShell:
         elif cmd == "/team": self.team_status()
         elif cmd == "/persist": self.persist(args)
         elif cmd == "/budget": self.budget(args)
+        elif cmd == "/gpu": self.gpu(args)
         elif cmd == "/task":
             job = self.jobs.create(" ".join(args))
             print(f"Tarefa {job['id']} registrada como BLOCKED; nenhuma ação foi executada.")

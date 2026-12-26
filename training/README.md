@@ -18,12 +18,21 @@ O tokenizer BPE é ajustado apenas no treino. Validação ausente/insuficiente n
 A partir de `training/`:
 
 ```bash
-python train.py --data data/corpus --validation-data data/validation --steps 200 --batch-size 8 --context 128
-python evaluate.py --data data/corpus --validation-data data/validation --checkpoint runs/apollo-small/checkpoint.pt
+python train.py --data data/corpus --validation-data data/validation --steps 200 --batch-size 8 --context 128 --gpu-mode auto
+python evaluate.py --data data/corpus --validation-data data/validation --checkpoint runs/apollo-small/checkpoint.pt --gpu-mode auto
 python train.py --data data/corpus --validation-data data/validation --steps 200 --resume
 ```
 
-A retomada adiciona 200 passos ao checkpoint e verifica hashes dos dois conjuntos e a arquitetura. Checkpoints gravados atomicamente guardam pesos, otimizador, passo e RNG. Nunca envie checkpoints, corpus ou segredos ao Git.
+A retomada adiciona os passos solicitados ao checkpoint, verifica os hashes SHA-256 dos bytes originais dos dois conjuntos e a arquitetura, e restaura também os estados AdamW (`step`, `exp_avg` e `exp_avg_sq`), o passo e o RNG. A gravação atômica exige espaço para o arquivo novo, o checkpoint anterior e uma reserva configurável; se faltar espaço, preserva o checkpoint anterior e interrompe. Nunca envie checkpoints, corpus ou segredos ao Git.
+
+### GPU e precisão
+
+- Preferência persistida da CLI: `/gpu auto`, `/gpu one`, `/gpu two` ou `/gpu status`. O valor fica em `~/.apollo/config.json` e é usado por `train.py`, `evaluate.py` e `generate.py` quando `--gpu-mode` não é informado.
+- `auto` usa duas GPUs CUDA/ROCm no treino se houver duas reconhecidas pelo PyTorch e `batch-size >= 2`; usa uma se só houver uma. `DataParallel` divide o lote entre placas, mas **não soma automaticamente a VRAM**. No treino, verifique a VRAM de cada placa e use um lote que caiba em cada uma.
+- `two` é uma solicitação, não uma promessa. Com só uma GPU, CPU ou operação incompatível, o script mostra o que foi detectado, o que realmente será usado e a alternativa/fallback.
+- Geração autoregressiva de uma única sequência usa uma GPU. O paralelismo em duas GPUs não foi implementado para distribuir camadas/modelo na geração; `--gpu-mode two` avisa e usa uma GPU. O modo INT8 dinâmico disponível aqui roda em CPU.
+- Para comparar o modelo próprio FP32 e INT8 dinâmico na mesma validação: `python benchmark_quantization.py --data data/corpus --validation-data data/validation --checkpoint runs/apollo-small/checkpoint.pt`. O JSON registra bytes serializados, tokens/s e loss/perplexity para ambos. A quantização dinâmica cobre camadas `Linear` compatíveis, não converte todos os parâmetros; a redução real pode ser pequena. Não suponha ganho de velocidade/qualidade antes da medição.
+- Gerar com INT8 na CPU: `python generate.py --checkpoint runs/apollo-small/checkpoint.pt --prompt "def soma(a, b):" --precision int8-dynamic`. O modo FP32 pode usar GPU: `--precision fp32 --gpu-mode auto`.
 
 ## Apollo // Orbit
 `python -m apollo.cli` abre a CLI local. No primeiro uso interativo, Enter escolhe Termux se detectado. Preferências, perfis e fila ficam em `~/.apollo/` (ou `APOLLO_HOME`).

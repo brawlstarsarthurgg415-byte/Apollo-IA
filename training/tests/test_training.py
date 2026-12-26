@@ -16,7 +16,7 @@ class TrainingSmokeTests(unittest.TestCase):
                 "source_id": source_id, "project": project, "split": split,
                 "license": "MIT", "attribution": "Apollo IA original synthetic test fixture",
                 "url": "https://example.invalid/apollo-synthetic-fixture", "revision": "test-fixture-v1",
-                "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                "sha256": hashlib.sha256((folder / name).read_bytes()).hexdigest(),
                 "file": name, "human_reviewed": True,
             })
         (folder / "manifest.jsonl").write_text(
@@ -121,6 +121,7 @@ class TrainingSmokeTests(unittest.TestCase):
                 data=str(train_dir), validation_data=str(val_dir), out=str(out),
                 steps=2, batch_size=2, context=8, width=16, layers=1, heads=2,
                 vocab_size=270, lr=1e-3, checkpoint_every=1, log_every=1, seed=11, resume=False,
+                gpu_mode="auto", checkpoint_reserve_mb=64,
             )
             summary = train(args)
             self.assertEqual(summary["steps"], 2)
@@ -130,6 +131,45 @@ class TrainingSmokeTests(unittest.TestCase):
             result = evaluate(train_dir, val_dir, checkpoint)
             self.assertEqual(result["checkpoint_step"], 2)
             self.assertGreater(result["tokens_evaluated"], 0)
+
+
+    def test_manifest_hash_uses_original_file_bytes_with_crlf(self):
+        with tempfile.TemporaryDirectory() as temp:
+            train_dir, val_dir = self._dataset(Path(temp))
+            train_path = train_dir / "train_a.txt"
+            train_path.write_bytes(train_path.read_bytes().replace(b"\n", b"\r\n"))
+            train_docs = [(p.name, p.read_text(encoding="utf-8")) for p in sorted(train_dir.glob("*.txt"))]
+            self._write_manifest(train_dir, train_docs, "project-treino", "repo-treino", "corpus")
+            train, validation = validate_split(train_dir, val_dir)
+            self.assertNotEqual(train[0][2], hashlib.sha256(train[0][1].encode("utf-8")).hexdigest())
+
+    def test_resume_restores_adamw_optimizer_state(self):
+        import torch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            train_dir, val_dir = self._dataset(root)
+            out = root / "runs" / "apollo-resume"
+            args = SimpleNamespace(
+                data=str(train_dir), validation_data=str(val_dir), out=str(out),
+                steps=2, batch_size=2, context=8, width=16, layers=1, heads=2,
+                vocab_size=270, lr=1e-3, checkpoint_every=1, log_every=1, seed=19,
+                resume=False, gpu_mode="one", checkpoint_reserve_mb=16,
+            )
+            first = train(args)
+            self.assertFalse(first["optimizer_resumed"])
+            checkpoint = out / "checkpoint.pt"
+            state_one = torch.load(checkpoint, map_location="cpu", weights_only=True)
+            step_one = max(int(value["step"].item()) for value in state_one["optimizer"]["state"].values())
+            self.assertEqual(step_one, 2)
+            args.resume = True
+            args.steps = 1
+            second = train(args)
+            state_two = torch.load(checkpoint, map_location="cpu", weights_only=True)
+            step_two = max(int(value["step"].item()) for value in state_two["optimizer"]["state"].values())
+            self.assertTrue(second["optimizer_resumed"])
+            self.assertEqual(second["steps"], 3)
+            self.assertEqual(step_two, 3)
+            self.assertGreater(second["optimizer_state_entries"], 0)
 
 
 if __name__ == "__main__":
