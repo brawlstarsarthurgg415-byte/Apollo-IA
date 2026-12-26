@@ -77,8 +77,18 @@ def serialized_state_size(model) -> int:
 
 
 def persistent_tensor_bytes(model) -> int:
-    return sum(t.numel() * t.element_size() for t in model.state_dict().values()
-               if isinstance(t, torch.Tensor))
+    """Count unique tensor storage once, including tied embedding/output weights."""
+    seen = set()
+    total = 0
+    for tensor in model.state_dict().values():
+        if not isinstance(tensor, torch.Tensor):
+            continue
+        storage = tensor.untyped_storage()
+        key = (str(tensor.device), storage.data_ptr(), storage.nbytes())
+        if key not in seen:
+            seen.add(key)
+            total += storage.nbytes()
+    return total
 
 
 def evaluate_speed_quality(model, encoded_documents, context: int, vocab_size: int,
