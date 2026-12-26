@@ -1,11 +1,18 @@
 import unittest
+import contextlib
+import io
+import sys
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 
 import torch
 from torch import nn
 
 from apollo.model import ApolloConfig, ApolloLM
+from apollo.tokenizer import ByteBPETokenizer
 from apollo.quantization import Int8WeightLinear
-from generate import build_parser, prepare_generation_model
+from generate import build_parser, main, prepare_generation_model
 
 
 class GenerationPrecisionTests(unittest.TestCase):
@@ -41,6 +48,38 @@ class GenerationPrecisionTests(unittest.TestCase):
         parser = build_parser()
         with self.assertRaises(SystemExit):
             parser.parse_args(["--prompt", "teste", "--precision", "int8-dynamic"])
+
+
+    def test_generate_cli_executes_with_verified_int8_weight_only_model(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            tokenizer = ByteBPETokenizer.train(
+                ["def soma(a, b): return a + b\n" * 4], vocab_size=270
+            )
+            config = ApolloConfig(
+                vocab_size=tokenizer.vocab_size, context=16, width=16,
+                layers=1, heads=2, dropout=0.0,
+            )
+            source_model = ApolloLM(config)
+            checkpoint_path = root / "checkpoint.pt"
+            tokenizer.save(root / "tokenizer.json")
+            torch.save(
+                {"config": config.to_dict(), "model": source_model.state_dict()},
+                checkpoint_path,
+            )
+            argv = [
+                "generate.py", "--checkpoint", str(checkpoint_path),
+                "--prompt", "def soma", "--tokens", "1",
+                "--precision", "int8-weight-only", "--gpu-mode", "one",
+            ]
+            output = io.StringIO()
+            with patch.object(sys, "argv", argv), contextlib.redirect_stdout(output):
+                main()
+            rendered = output.getvalue()
+            self.assertIn("Quantização confirmada:", rendered)
+            self.assertIn("qweight=torch.int8", rendered)
+            self.assertIn("cálculo Linear desquantiza os pesos para FP32 em CPU", rendered)
+            self.assertIn("Resposta experimental da Apollo", rendered)
 
 
 if __name__ == "__main__":
