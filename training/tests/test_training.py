@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from evaluate import evaluate
-from train import train, validate_split
+from train import train, validate_split, _safe_checkpoint_save
 
 
 class TrainingSmokeTests(unittest.TestCase):
@@ -141,7 +141,8 @@ class TrainingSmokeTests(unittest.TestCase):
             train_docs = [(p.name, p.read_text(encoding="utf-8")) for p in sorted(train_dir.glob("*.txt"))]
             self._write_manifest(train_dir, train_docs, "project-treino", "repo-treino", "corpus")
             train, validation = validate_split(train_dir, val_dir)
-            self.assertNotEqual(train[0][2], hashlib.sha256(train[0][1].encode("utf-8")).hexdigest())
+            self.assertEqual(train[0][2], hashlib.sha256(train_path.read_bytes()).hexdigest())
+            self.assertIn("\r\n", train[0][1])
 
     def test_resume_restores_adamw_optimizer_state(self):
         import torch

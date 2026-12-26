@@ -14,9 +14,10 @@ class QuantizationTests(unittest.TestCase):
         result = compare_fp32_int8(model, encoded, context=8, vocab_size=270, repeats=1)
         for key in ("serialized_state_bytes", "tokens_per_second", "mean_loss", "perplexity"):
             self.assertGreater(result["fp32"][key], 0)
-            self.assertGreater(result["dynamic_int8"][key], 0)
+            self.assertGreater(result["int8_weight_only"][key], 0)
         self.assertIn("quality_delta_mean_loss_int8_minus_fp32", result)
-        self.assertIn("memory_ratio_int8_over_fp32", result)
+        self.assertIn("persistent_memory_ratio_int8_over_fp32", result)
+        self.assertIn("serialized_size_ratio_int8_over_fp32", result)
         self.assertIn("speed_ratio_int8_over_fp32", result)
 
 

@@ -1,4 +1,4 @@
-"""Measure FP32 vs Apollo's CPU dynamic-INT8 inference on the same validation data."""
+"""Measure FP32 vs Apollo's CPU INT8 weight-only inference on the same validation data."""
 import argparse
 import json
 from pathlib import Path

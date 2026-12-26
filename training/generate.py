@@ -18,7 +18,7 @@ def main():
     parser.add_argument("--tokens", type=int, default=100)
     parser.add_argument("--temperature", type=float, default=0.8)
     parser.add_argument("--gpu-mode", choices=("auto", "one", "two"), default=None)
-    parser.add_argument("--precision", choices=("fp32", "int8-dynamic"), default="fp32")
+    parser.add_argument("--precision", choices=("fp32", "int8-weight-only", "int8-dynamic"), default="fp32")
     args = parser.parse_args()
     if not 1 <= args.tokens <= 512:
         raise SystemExit("tokens must be between 1 and 512")
@@ -27,14 +27,14 @@ def main():
 
     mode = args.gpu_mode or load_config().get("gpu_mode", "auto")
     plan = resolve_device_plan(torch, mode, "generation", batch_size=1)
-    if args.precision == "int8-dynamic":
-        print("Precisão: INT8 dinâmico; esta implementação é CPU-only.")
+    if args.precision in {"int8-weight-only", "int8-dynamic"}:
+        print("Precisão: INT8 weight-only (armazenamento); cálculo desquantizado em FP32 na CPU.")
         print("GPUs detectadas: " + ("; ".join(plan.detected) if plan.detected else "nenhuma compatível"))
-        print("GPUs em uso: nenhuma; INT8 dinâmico executa em CPU.")
+        print("GPUs em uso: nenhuma; esta implementação INT8 executa em CPU.")
         if plan.warning:
             print("AVISO GPU: " + plan.warning)
         if plan.detected:
-            print("AVISO PRECISÃO: a quantização dinâmica INT8 não está conectada a kernels CUDA/ROCm/MPS aqui; alternativa: --precision fp32 para usar uma GPU.")
+            print("AVISO PRECISÃO: INT8 weight-only não usa kernels CUDA/ROCm/MPS aqui; alternativa: --precision fp32 para usar uma GPU.")
         device = torch.device("cpu")
     else:
         print_device_plan(plan, "geração autoregressiva")
