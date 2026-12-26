@@ -38,6 +38,14 @@ jobs:
         run: |
           cd training
           python synthetic_smoke.py --workspace "$RUNNER_TEMP/apollo-synthetic-smoke" --emit-base64
+      - name: Publicar checkpoint sintético temporário
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: apollo-synthetic-checkpoint
+          path: ${{ runner.temp }}/apollo-synthetic-smoke/apollo-synthetic-checkpoint.zip
+          if-no-files-found: error
+          retention-days: 7
       - name: Validar sintaxe Python
         run: python -m compileall -q training
       - name: Validar configuração do Wrangler
