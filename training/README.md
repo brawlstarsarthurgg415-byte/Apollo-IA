@@ -12,6 +12,8 @@ Coloque exemplos de treino em `data/corpus/` e validação independente em `data
 
 **Todo arquivo de ambos os conjuntos precisa de uma linha correspondente em `manifest.jsonl`** com `source_id`, `project`, `split`, `license`, `attribution`, `url`, `revision`, `sha256`, `file` e `human_reviewed: true`. A licença precisa pertencer ao allowlist conservador Apollo. O treino recusa manifesto ausente, vazio, incompleto, hash divergente ou arquivos sem registro. Não use o mesmo conteúdo, `source_id` ou projeto entre treino e validação. O treino também sinaliza possíveis quase-duplicatas por SimHash; é um filtro heurístico, com falsos positivos e negativos, não garantia contra vazamento.
 
+A coleta calcula o SHA-256 sobre os bytes recebidos, a revisão relê e confere exatamente esses mesmos bytes, e a promoção copia os bytes sem decodificar/regravar o arquivo. CRLF/LF não são intercambiáveis para a proveniência: alterar finais de linha depois da coleta causa rejeição.
+
 O tokenizer BPE é ajustado apenas no treino. Validação ausente/insuficiente nunca é substituída por amostras de treino.
 
 ## Comandos de treinamento

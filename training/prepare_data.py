@@ -48,10 +48,21 @@ def review():
         except (KeyError, ValueError) as exc:
             print(f"REJEITADO: metadados de licença/termos incompletos: {exc}")
             continue
-        text = path.read_text(encoding="utf-8")
-        actual_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        # Hash e promoção usam o arquivo binário original: read_text() pode
+        # converter CRLF em LF conforme a plataforma e invalidar a proveniência.
+        try:
+            original_bytes = path.read_bytes()
+            actual_hash = hashlib.sha256(original_bytes).hexdigest()
+        except OSError as exc:
+            print(f"REJEITADO: não foi possível ler os bytes originais: {exc}")
+            continue
         if actual_hash != meta.get("sha256"):
             print("REJEITADO: hash do arquivo não corresponde aos metadados.")
+            continue
+        try:
+            text = original_bytes.decode("utf-8", errors="strict")
+        except UnicodeDecodeError:
+            print("REJEITADO: o arquivo deixou de ser UTF-8 válido.")
             continue
         findings = risk_findings(text)
         print(f"\nFonte: {meta.get('project')} | {meta.get('revision')} | {meta.get('license')}")
@@ -81,7 +92,20 @@ def review():
         if destination.exists():
             print("Arquivo já existe; ignorado.")
             continue
-        destination.write_text(text, encoding="utf-8")
+        # Escreve em bytes para preservar CRLF, BOM (se autorizado) e todo
+        # o conteúdo que foi efetivamente revisado. Só publica o destino depois
+        # de confirmar que os bytes gravados mantêm o mesmo SHA-256.
+        temporary = destination.with_suffix(destination.suffix + ".tmp")
+        try:
+            temporary.write_bytes(original_bytes)
+            promoted_hash = hashlib.sha256(temporary.read_bytes()).hexdigest()
+            if promoted_hash != actual_hash:
+                print("REJEITADO: os bytes gravados não preservaram o SHA-256 original.")
+                continue
+            temporary.replace(destination)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
         record = {
             "source_id": meta["source_id"],
             "project": meta["project"],
