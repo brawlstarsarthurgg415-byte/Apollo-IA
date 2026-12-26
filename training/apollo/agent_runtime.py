@@ -1,0 +1,76 @@
+"""A local programming proposal agent; generated code is never executed here."""
+import json
+import os
+import time
+import uuid
+from pathlib import Path
+
+from apollo.runtime import state_dir
+
+
+class ProgrammingAgent:
+    """Generate and persist a programming proposal using the loaded Apollo model."""
+
+    def __init__(self, model, home=None):
+        self.model = model
+        self.home = Path(home) if home is not None else state_dir()
+
+    def run(self, task, team_summary=""):
+        clean = " ".join(str(task).split())
+        if not clean:
+            raise ValueError("Descreva a tarefa de programação.")
+        if len(clean) > 3000:
+            raise ValueError("A tarefa não pode exceder 3.000 caracteres.")
+        task_id = uuid.uuid4().hex[:12]
+        directory = self.home / "agent_runs" / task_id
+        directory.mkdir(parents=True, exist_ok=False)
+        try:
+            directory.chmod(0o700)
+        except OSError:
+            pass
+        events = []
+
+        def report(status, message):
+            events.append({"at": time.time(), "status": status, "message": message})
+
+        report("accepted", "Tarefa recebida pelo modelo local.")
+        prompt = (
+            "Você é o agente de programação da Apollo. Produza uma proposta pequena para a tarefa. "
+            "Prefira Python quando a linguagem não for especificada. Explique pressupostos. "
+            "Não afirme que executou testes. Retorne código e explicação curta.\n\n"
+            f"Resumo da equipe (pode estar incompleto):\n{str(team_summary)[:2500]}\n\n"
+            f"Tarefa:\n{clean}\n\nProposta:"
+        )
+        report("generating", "Gerando proposta com o checkpoint Apollo local.")
+        response = self.model.generate(prompt, max_new_tokens=192, temperature=0.0)
+        report("proposal_saved", "Proposta gravada; nenhum código foi executado.")
+        artifact = directory / "proposal.md"
+        body = (
+            "# Proposta do agente de programação Apollo\n\n"
+            f"**ID:** {task_id}\n\n**Tarefa:** {clean}\n\n"
+            f"**Checkpoint:** {self.model.checkpoint_path}\n\n"
+            f"**Passo de treino:** {self.model.checkpoint_step}\n\n"
+            "## Saída gerada\n\n"
+            f"{response or '(O modelo não gerou tokens de texto nesta chamada.)'}\n\n"
+            "## Estado de validação\n\n"
+            "- Execução do código: **não realizada**.\n"
+            "- Testes funcionais: **não realizados**.\n"
+            "- Revisão humana e validação em sandbox descartável: pendentes.\n"
+        )
+        temporary = artifact.with_suffix(".md.tmp")
+        temporary.write_text(body, encoding="utf-8")
+        os.replace(temporary, artifact)
+        metadata = {
+            "task_id": task_id, "role": "programming",
+            "status": "awaiting_review_and_isolated_validation",
+            "task": clean, "artifact": str(artifact.resolve()),
+            "checkpoint": str(self.model.checkpoint_path),
+            "generation": dict(self.model.last_generation),
+            "execution": "not_run_no_verified_sandbox",
+            "functional_tests": "not_run", "events": events,
+        }
+        metadata_path = directory / "run.json"
+        metadata_tmp = directory / "run.json.tmp"
+        metadata_tmp.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(metadata_tmp, metadata_path)
+        return metadata

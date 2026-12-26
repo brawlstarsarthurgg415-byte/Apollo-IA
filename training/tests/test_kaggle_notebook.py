@@ -50,6 +50,8 @@ class KaggleNotebookTests(unittest.TestCase):
         source = "".join(notebook["cells"][1]["source"])
         self.assertIn("APOLLO_GPU_INDEX", source)
         self.assertIn("gpu_index_requested", "".join(notebook["cells"][7]["source"]))
+        self.assertIn("verify_two_gpu_work", "".join(notebook["cells"][5]["source"]))
+        self.assertIn("multi_gpu_work_verified", "".join(notebook["cells"][7]["source"]))
         tree = ast.parse(source)
         selector = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
                         and node.name == "select_gpu_device_ids")
@@ -92,6 +94,8 @@ class KaggleNotebookTests(unittest.TestCase):
                 self.assertFalse(result["pretrained_weights"])
                 self.assertGreater(result["parameters"], 0)
                 self.assertGreater(result["evaluation"]["tokens_evaluated"], 0)
+                self.assertEqual(result["gpu_work_verification"]["status"], "not_requested")
+                self.assertFalse(result["multi_gpu_work_verified"])
                 self.assertTrue((first_run_root / "apollo_checkpoint" / "checkpoint.pt").is_file())
                 self.assertTrue((first_run_root / "apollo_checkpoint" / "tokenizer.json").is_file())
 

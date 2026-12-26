@@ -4,6 +4,7 @@ import shlex
 import sys
 from apollo.profile import get_profile, update_profile
 from apollo.team import AgentCatalog
+from apollo.agent_runtime import ProgrammingAgent
 
 from apollo.devices import detect_accelerators, optional_torch, resolve_device_plan, print_device_plan
 from apollo.runtime import (
@@ -27,6 +28,8 @@ class ApolloShell:
         self.env = inspect_environment()
         self.jobs = PersistentJobStore()
         self.team = AgentCatalog(self.jobs.directory)
+        self.inference = None
+        self.chat_history = []
 
     def banner(self):
         print(styled(r"""
@@ -74,9 +77,13 @@ class ApolloShell:
         print(f"Ambiente: {'Termux' if self.env['termux_detected'] else self.config.get('runtime_mode') or 'não configurado'}")
         print(f"CPU: {self.env['cpu_count']} | RAM disponível estimada: {self.env['available_memory_mb'] or 'indisponível'} MB")
         print(f"Isolamento: {self.env['isolation']} — binários detectados não são validação")
-        print("Modelo Apollo: indisponível; nenhum checkpoint treinado conectado.")
+        print("IA principal: " + ("ativa (checkpoint local carregado)" if self.inference else "inativa (use /model load)."))
+        if self.config.get("model_checkpoint"):
+            print("Checkpoint configurado: " + str(self.config["model_checkpoint"]))
         team = self.team.snapshot()
-        print(f"Agentes IA funcionais: 0 | perfis: {team['registered_agents']}/200 | concorrência configurada: {team['concurrency_limit']}/100 | capacidade estimada: {slots}")
+        functional = 1 if self.inference is not None else 0
+        print(f"Agentes IA funcionais nesta sessão: {functional} | perfis: {team['registered_agents']}/200 | concorrência configurada: {team['concurrency_limit']}/100 | capacidade estimada: {slots}")
+        print("Agente programming: " + ("gerador de propostas ativo; execução ainda bloqueada" if functional else "inativo; requer checkpoint local carregado."))
         print(f"Planos aguardando aprovação: {team['pending_plans']} | tarefas na fila sem executor: {team['queued_tasks']}")
         print(reason)
         print("Ferramentas reais: desativadas | rede: desativada")
@@ -97,7 +104,7 @@ class ApolloShell:
         self.team.set_concurrency(count)
         capacity, reason = estimate_worker_slots(self.config, self.env)
         print(f"Concorrência configurada: {count}; capacidade estimada neste Android: {min(count, capacity)}.")
-        print("Agentes IA funcionais: 0 — não há modelo Apollo carregado nem executor.")
+        print("Agente programming: " + ("gerador de propostas ativo; sem execução/testes" if self.inference is not None else "inativo; carregue um checkpoint."))
         print(reason)
 
     def profile(self, args):
@@ -168,10 +175,15 @@ class ApolloShell:
         snapshot = self.team.snapshot()
         print("EQUIPE APOLLO")
         print(f"Perfis: {snapshot['registered_agents']}/200 | concorrência: {snapshot['concurrency_limit']}/100")
-        print(f"Ativos: {snapshot['active_agents']} | agentes IA funcionais: {snapshot['functional_ai_agents']}")
+        active = 1 if self.inference is not None else 0
+        print(f"Ativos por inferência local: {active} | perfis cadastrados: {snapshot['registered_agents']}")
+        print(f"Agente programming: {'geração de propostas ativa' if active else 'inativo; modelo não carregado'}")
         print(f"Planos pendentes: {snapshot['pending_plans']} | tarefas enfileiradas: {snapshot['queued_tasks']}")
         for task in self.team.state["tasks"][-20:]:
             print(f"  [{task['status']}] {task['role']} / {task['id']} — {task['progress']}")
+        for item in self.recent_agent_runs():
+            print(f"  [agente:{item['status']}] {item['role']} / {item['task_id']} — {item['task']}")
+            print(f"    artefato: {item['artifact']}")
 
     def persist(self, args):
         if not args or args[0].lower() == "off":
@@ -224,8 +236,124 @@ class ApolloShell:
         )
         print("Plano de geração:")
         print_device_plan(generation_plan, "geração (configuração; não iniciou geração)")
-        print("A CLI Android ainda não tem LLM de inferência conectado; esta preferência é lida pelos scripts de treino/geração.")
+        print("Preferência GPU usada pelos scripts de treino/geração; a conversa local usa uma GPU por sequência. PyTorch continua opcional na CLI.")
 
+
+
+    def model_command(self, args):
+        if not args or args[0].lower() == "status":
+            configured = self.config.get("model_checkpoint") or "(não configurado)"
+            active = str(self.inference.checkpoint_path) if self.inference else "(não carregado)"
+            print(f"Checkpoint configurado: {configured}")
+            print(f"Modelo em memória: {active}")
+            if self.inference:
+                print(f"Parâmetros: {self.inference.parameters:,} | passo: {self.inference.checkpoint_step} | dispositivo: {self.inference.device}")
+            return
+        action = args[0].lower()
+        if action == "unload":
+            self.inference = None
+            self.chat_history = []
+            print("Modelo descarregado da memória. A CLI continua sem exigir PyTorch.")
+            return
+        if action != "load" or len(args) < 2:
+            raise ValueError("Uso: /model status | /model load CAMINHO_DO_CHECKPOINT | /model unload")
+        checkpoint = " ".join(args[1:])
+        from apollo.inference import ApolloInference
+        loaded = ApolloInference(
+            checkpoint,
+            gpu_mode=self.config.get("gpu_mode", "auto"),
+            gpu_index=int(self.config.get("gpu_index", 0)),
+        )
+        self.inference = loaded
+        self.config["model_checkpoint"] = str(loaded.checkpoint_path)
+        save_config(self.config)
+        print("Checkpoint Apollo carregado localmente.")
+        print(f"Parâmetros únicos deste checkpoint: {loaded.parameters:,}")
+        print(f"Passo de treino: {loaded.checkpoint_step} | dispositivo: {loaded.device}")
+        if loaded.device_plan.warning:
+            print("AVISO: " + loaded.device_plan.warning)
+        print("O mesmo objeto de modelo será compartilhado pela conversa principal e pelo agente programming.")
+
+    def recent_agent_runs(self, limit=5):
+        import json
+        root = self.jobs.directory / "agent_runs"
+        if not root.is_dir():
+            return []
+        candidates = sorted(root.glob("*/run.json"), key=lambda path: path.stat().st_mtime, reverse=True)
+        results = []
+        for path in candidates[:max(1, int(limit))]:
+            try:
+                item = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError, TypeError):
+                continue
+            results.append({
+                "task_id": item.get("task_id", path.parent.name),
+                "role": item.get("role", "unknown"),
+                "status": item.get("status", "unknown"),
+                "task": item.get("task", ""),
+                "artifact": item.get("artifact", ""),
+            })
+        return results
+
+    def chat(self, message):
+        if self.inference is None:
+            print("Modelo próprio não carregado. Use /model load CAMINHO_DO_CHECKPOINT.")
+            return
+        profile = get_profile(self.config)
+        team = self.team.snapshot()
+        recent_tasks = self.team.state.get("tasks", [])[-8:]
+        task_lines = [
+            f"- {task.get('role')} | {task.get('status')} | {task.get('progress')}"
+            for task in recent_tasks
+        ]
+        team_context = (
+            f"Perfis cadastrados: {team['registered_agents']}. "
+            f"Tarefas aguardando execução: {team['queued_tasks']}. "
+            "Não confunda perfis com agentes funcionais."
+        )
+        if task_lines:
+            team_context += "\nTarefas na fila:\n" + "\n".join(task_lines)
+        agent_runs = self.recent_agent_runs()
+        if agent_runs:
+            team_context += "\nExecuções recentes de agentes:\n" + "\n".join(
+                f"- {item['role']} | {item['status']} | {item['task']} | artefato: {item['artifact']}"
+                for item in agent_runs
+            )
+        history = self.chat_history[-6:]
+        conversation = "\n".join(f"{role}: {content}" for role, content in history)
+        prompt = (
+            f"Você é {profile['assistant_name']}, assistente experimental da Apollo. "
+            "Responda em português. Não invente progresso, ferramentas usadas, testes ou resultados. "
+            "Use o resumo da equipe como fonte de estado e diga quando não houver informação.\n"
+            f"Preferências de tratamento: {profile['user_call_name']}. Tom: {profile['tone']}. "
+            f"Instruções do perfil: {profile['instructions']}\n"
+            f"ESTADO DA EQUIPE:\n{team_context}\n"
+            f"HISTÓRICO RECENTE:\n{conversation}\nUsuário: {message}\nApollo:"
+        )
+        response = self.inference.generate(prompt, max_new_tokens=96, temperature=0.7)
+        self.chat_history.extend([("Usuário", message), ("Apollo", response)])
+        self.chat_history = self.chat_history[-12:]
+        print("Apollo (modelo local experimental):")
+        print(response if response.strip() else "(O modelo não gerou uma resposta textual nesta chamada.)")
+        print("Aviso: checkpoint pequeno; a qualidade da resposta ainda não foi validada.")
+
+    def run_agent(self, args):
+        if len(args) < 3 or args[0].lower() != "run" or args[1].lower() != "programming":
+            raise ValueError('Uso: /agent run programming "descreva a tarefa"')
+        if self.inference is None:
+            raise RuntimeError("Carregue primeiro um checkpoint com /model load CAMINHO_DO_CHECKPOINT.")
+        task = " ".join(args[2:])
+        snapshot = self.team.snapshot()
+        summary = (
+            f"Perfis cadastrados={snapshot['registered_agents']}; "
+            f"tarefas na fila={snapshot['queued_tasks']}; "
+            f"tarefas recentes={self.team.state.get('tasks', [])[-5:]}"
+        )
+        result = ProgrammingAgent(self.inference).run(task, summary)
+        print(f"Tarefa {result['task_id']} recebeu uma proposta.")
+        print(f"Artefato: {result['artifact']}")
+        print("Estado: aguardando revisão humana e validação isolada.")
+        print("Código gerado NÃO foi executado; testes funcionais NÃO foram realizados.")
 
     def command(self, line):
         parts = shlex.split(line)
@@ -238,13 +366,17 @@ class ApolloShell:
             print("/plan draft TAREFA | /plan approve ID | /plan reject ID")
             print("/task TEXTO /pause [ID] /resume [ID] /stop [ID]")
             print("/budget memory MB|cpu CORES|runtime SEG|cost USD /persist on 24h|indefinido|off")
-            print("/gpu auto [ÍNDICE]|one [ÍNDICE]|two [ÍNDICE]|status /tools /exit")
+            print("/model status|load CAMINHO|unload /chat TEXTO")
+            print('/agent run programming "TAREFA" /gpu auto|one|two [ÍNDICE] /tools /exit')
         elif cmd == "/setup": self.setup()
         elif cmd == "/status": self.status()
         elif cmd == "/agents": self.agents(args)
         elif cmd == "/profile": self.profile(args)
         elif cmd == "/roles": self.roles()
         elif cmd == "/role": self.role(args)
+        elif cmd == "/model": self.model_command(args)
+        elif cmd == "/chat": self.chat(" ".join(args))
+        elif cmd == "/agent" and args and args[0].lower() == "run": self.run_agent(args)
         elif cmd == "/agent": self.agent(args)
         elif cmd == "/plan": self.plan(args)
         elif cmd == "/team": self.team_status()
@@ -281,8 +413,8 @@ class ApolloShell:
                 if line.startswith("/"):
                     if not self.command(line): break
                 elif line.strip():
-                    print("Modelo próprio ainda indisponível; nenhuma resposta nem tarefa foi gerada.")
-            except (ValueError, KeyError) as exc:
+                    self.chat(line)
+            except (ValueError, KeyError, RuntimeError, OSError, ImportError) as exc:
                 print(f"Erro: {exc}")
             except (EOFError, KeyboardInterrupt):
                 print("\nSessão encerrada. Estado salvo quando aplicável.")

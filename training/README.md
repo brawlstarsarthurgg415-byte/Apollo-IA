@@ -41,7 +41,7 @@ A retomada adiciona os passos solicitados ao checkpoint, verifica os hashes SHA-
 
 Comandos: `/profile name TEXTO`, `/profile calls TEXTO`, `/profile tone TEXTO`, `/profile instructions TEXTO`; `/roles`; `/role add ID descrição`; `/agent add PAPEL NOME --instructions TEXTO`; `/agents 1..100`; `/plan draft TAREFA`; `/plan approve ID`; `/plan reject ID`; `/team`; `/persist on 24h`; `/persist on indefinido`; `/persist off`.
 
-Até haver modelo próprio conectado e executor seguro, agentes IA funcionais são zero. Planos aprovados entram somente na fila e não são executados. O limite 100 é teto de software; CPU/RAM do Android diminuem a capacidade prática.
+Sem checkpoint carregado, a inferência fica inativa. Com um checkpoint próprio carregado, a conversa principal e um agente programming podem gerar propostas pelo mesmo objeto de modelo. O agente salva um artefato e eventos de progresso, mas não executa o código nem afirma que passou em testes; permanece aguardando revisão humana e validação isolada. A fila de planos continua bloqueada e perfis cadastrados não são agentes executores.
 
 ## Testes e métricas
 `python -m unittest discover -s tests -v` executa testes de tensores PyTorch, causalidade, gradientes, manifests, deduplicação heurística, checkpoint, avaliação, CLI e orquestração. O smoke training usa snippets sintéticos próprios; não é treinamento representativo e não demonstra habilidade de programação.
@@ -52,3 +52,31 @@ Até haver modelo próprio conectado e executor seguro, agentes IA funcionais s�
 ## Smoke sintético CPU, sem custo de GPU
 
 O workflow da branch `feat/apollo-web-v1` também executa uma experiência pequena com snippets sintéticos originais, inicialização aleatória, avaliação independente e retomada real do checkpoint. O script `python synthetic_smoke.py --workspace /tmp/apollo-synthetic-smoke` pode ser repetido localmente com PyTorch CPU. Ele não usa fontes de terceiros, pesos pré-treinados, APIs de inferência ou GPUs pagas. O pacote de execução contém checkpoint, tokenizer, manifesto e os dois splits sintéticos; esses arquivos são gerados fora do Git. Este smoke test valida o pipeline, não a capacidade de programar.
+
+## Conversa principal e primeiro agente de programação (experimental)
+
+A CLI continua Python padrão e não importa PyTorch até o carregamento explícito do modelo. Em ambiente Python/PyTorch compatível, inicie:
+
+```bash
+python -m apollo.cli
+```
+
+Comandos dentro da CLI:
+- /model load CAMINHO_DO_CHECKPOINT (aceita o diretório com checkpoint.pt + tokenizer.json ou o arquivo checkpoint.pt)
+- /model status
+- /chat TEXTO
+- /agent run programming "TAREFA"
+- /team
+- /model unload
+
+A conversa principal e o agente programming compartilham a mesma instância do checkpoint; pesos compartilhados são contados uma única vez. O agente gera uma proposta em ~/.apollo/agent_runs/ID/proposal.md (ou $APOLLO_HOME/agent_runs/ID/) e persiste estado/eventos em run.json. O resultado permanece awaiting_review_and_isolated_validation. Não há executor de código habilitado.
+
+## Avaliação separada de código
+
+evaluation/code_tasks.jsonl contém tarefas sintéticas originais num projeto separado dos fixtures de treino. Rode a partir de training/:
+
+```bash
+python evaluate_code_tasks.py --checkpoint runs/apollo-small/checkpoint.pt --tasks evaluation/code_tasks.jsonl --output runs/code-evaluation/results.json --gpu-mode auto
+```
+
+O avaliador grava as respostas e pode analisar sintaxe Python via ast.parse sem executar o candidato. Isso não prova comportamento funcional. functional_tests_run permanece zero até configurar e validar isolamento apropriado. Não foram incluídas tarefas reais de benchmark nem corpus externo.

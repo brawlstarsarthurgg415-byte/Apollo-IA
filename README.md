@@ -16,7 +16,7 @@ O script instala apenas Python por `pkg`, se necessário, e não instala PyTorch
 - Treino next-token com checkpoint/retomada, validação independente e manifestos obrigatórios por arquivo.
 - CLI local com setup guiado, preferências do agente chefe, papéis extensíveis, catálogo até 200 perfis e concorrência configurável até 100.
 - Planos por regras de palavras-chave, com aprovação humana, fila, dependências e workspaces exclusivos. **Isso ainda não é um agente chefe LLM.**
-- **Agentes de IA funcionais: 0.** Inferência própria não conectada.
+- Sem checkpoint carregado, a inferência fica inativa. Com um checkpoint próprio, a conversa principal e um agente programming de geração de propostas usam o mesmo modelo; o código gerado aguarda revisão humana e validação isolada.
 - Ferramentas de leitura/escrita, comandos, Git e rede genérica desativadas; nenhum executor/sandbox de produção.
 - Sem corpus externo nesta PR. O modelo não tem competência de programação demonstrada.
 - Nenhuma conta, GPU paga, serviço publicado ou despesa foi criada.
@@ -28,6 +28,9 @@ A equipe de 100 representa apenas limite de software. Capacidade estimada por CP
 
 ## Arquitetura-alvo
 A visão de IA principal + IA divisora + agentes executores, o plano incremental, o contrato de tarefas/progresso e a contagem global compartilhada de até 10B parâmetros estão documentados em [training/ARCHITECTURE_TEAM.md](training/ARCHITECTURE_TEAM.md). Essa arquitetura é uma meta, não uma funcionalidade pronta; não há alocação fixa de parâmetros nem promessa de 100 agentes simultâneos.
+
+## Agentes funcionais
+Leia training/README.md. Em ambiente Python/PyTorch compatível, carregue um checkpoint com /model load CAMINHO; use /chat TEXTO para conversar e /agent run programming "TAREFA" para gerar uma proposta local. O agente não executa o código; ele aguarda revisão e validação isolada.
 
 ## Dados e treinamento
 Leia `training/DATA_SOURCES.md`. Coleta é opt-in, um arquivo individual por vez, em hosts/HTTPS permitidos, respeitando robots/termos/limites. Download não autoriza treino: cada arquivo precisa revisão e promoção explícita. Todo arquivo precisa de manifesto com hash e proveniência; sem manifesto completo, o treinamento falha.
