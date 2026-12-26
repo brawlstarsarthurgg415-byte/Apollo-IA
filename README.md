@@ -26,6 +26,9 @@ Na CLI: `/profile name TEXTO`, `/profile calls TEXTO`, `/profile tone TEXTO`, `/
 
 A equipe de 100 representa apenas limite de software. Capacidade estimada por CPU/RAM do Android será muito menor; agentes permanecem inativos até existir modelo e executor. Persistência guarda estado e recuperação, não cria serviço background.
 
+## Arquitetura-alvo
+A visão de IA principal + IA divisora + agentes executores, o plano incremental, o contrato de tarefas/progresso e a contagem global compartilhada de até 10B parâmetros estão documentados em [training/ARCHITECTURE_TEAM.md](training/ARCHITECTURE_TEAM.md). Essa arquitetura é uma meta, não uma funcionalidade pronta; não há alocação fixa de parâmetros nem promessa de 100 agentes simultâneos.
+
 ## Dados e treinamento
 Leia `training/DATA_SOURCES.md`. Coleta é opt-in, um arquivo individual por vez, em hosts/HTTPS permitidos, respeitando robots/termos/limites. Download não autoriza treino: cada arquivo precisa revisão e promoção explícita. Todo arquivo precisa de manifesto com hash e proveniência; sem manifesto completo, o treinamento falha.
 
@@ -36,7 +39,6 @@ Leia `training/SCALE_AND_MODALITIES.md`. 10B está fora do telefone e exige infr
 Leia `training/BROWSER_RESEARCH.md`. Não foi integrado por falta de build/runtime Termux/Android documentado e necessidade de isolamento de sistema operacional. WebView/Custom Tabs são alternativas futuras para leitura assistida.
 
 Nenhum servidor será criado e nenhum recurso será pago ou publicado sem autorização.
-
 
 ## Treinar no Kaggle (gratuito)
 O notebook autocontido training/kaggle/Apollo_Kaggle_Zero_Cost.ipynb treina e avalia um modelo pequeno iniciado do zero, usa GPU gratuita quando disponível (ou CPU), salva checkpoints retomáveis e não baixa pesos/pacotes nem usa APIs de inferência. Guia: training/KAGGLE.md. A GPU gratuita depende de disponibilidade e quota; nenhum recurso pago é utilizado ou provisionado.
