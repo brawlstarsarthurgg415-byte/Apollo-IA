@@ -47,9 +47,13 @@ class KaggleNotebookTests(unittest.TestCase):
         notebook = self.load_notebook()
         old_smoke = os.environ.get("APOLLO_KAGGLE_SMOKE_TEST")
         old_root = os.environ.get("APOLLO_RUN_ROOT")
+        old_resume = os.environ.get("APOLLO_RESUME_FROM")
         with tempfile.TemporaryDirectory() as temp:
             os.environ["APOLLO_KAGGLE_SMOKE_TEST"] = "1"
-            os.environ["APOLLO_RUN_ROOT"] = temp
+            first_run_root = Path(temp) / "session_one"
+            second_run_root = Path(temp) / "session_two"
+            os.environ["APOLLO_RUN_ROOT"] = str(first_run_root)
+            os.environ.pop("APOLLO_RESUME_FROM", None)
             namespace = {"__name__": "__main__"}
             try:
                 for index, cell in enumerate(notebook["cells"]):
@@ -61,7 +65,20 @@ class KaggleNotebookTests(unittest.TestCase):
                 self.assertGreater(result["parameters"], 0)
                 self.assertGreater(result["evaluation"]["tokens_evaluated"], 0)
                 self.assertTrue((Path(temp) / "apollo_checkpoint" / "checkpoint.pt").is_file())
-                self.assertTrue((Path(temp) / "apollo_checkpoint" / "tokenizer.json").is_file())
+                self.assertTrue((first_run_root / "apollo_checkpoint" / "tokenizer.json").is_file())
+
+                # Simula outra sessão Kaggle: diretório de saída novo e checkpoint anterior anexado como Input.
+                os.environ["APOLLO_RUN_ROOT"] = str(second_run_root)
+                os.environ["APOLLO_RESUME_FROM"] = str(first_run_root / "apollo_checkpoint" / "checkpoint.pt")
+                resumed_namespace = {"__name__": "__main__"}
+                for index, cell in enumerate(notebook["cells"]):
+                    if cell["cell_type"] == "code":
+                        source = "".join(cell["source"])
+                        exec(compile(source, f"resume-notebook-cell-{index}", "exec"), resumed_namespace)
+                resumed_result = resumed_namespace["TRAINING_SUMMARY"]
+                self.assertEqual(resumed_result["step"], 4)
+                self.assertEqual(resumed_result["steps_this_session"], 2)
+                self.assertTrue((second_run_root / "apollo_checkpoint" / "checkpoint.pt").is_file())
             finally:
                 if old_smoke is None:
                     os.environ.pop("APOLLO_KAGGLE_SMOKE_TEST", None)
@@ -71,6 +88,10 @@ class KaggleNotebookTests(unittest.TestCase):
                     os.environ.pop("APOLLO_RUN_ROOT", None)
                 else:
                     os.environ["APOLLO_RUN_ROOT"] = old_root
+                if old_resume is None:
+                    os.environ.pop("APOLLO_RESUME_FROM", None)
+                else:
+                    os.environ["APOLLO_RESUME_FROM"] = old_resume
 
 if __name__ == "__main__":
     unittest.main()
