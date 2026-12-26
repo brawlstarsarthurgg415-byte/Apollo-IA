@@ -236,6 +236,7 @@ class ApolloShell:
         )
         print("Plano de geração:")
         print_device_plan(generation_plan, "geração (configuração; não iniciou geração)")
+        print("A CLI Android ainda não tem LLM carregado automaticamente; use /model load CAMINHO para carregar um checkpoint local.")
         print("Preferência GPU usada pelos scripts de treino/geração; a conversa local usa uma GPU por sequência. PyTorch continua opcional na CLI.")
 
 
