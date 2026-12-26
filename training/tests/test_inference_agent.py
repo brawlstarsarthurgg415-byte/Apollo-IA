@@ -9,7 +9,7 @@ from apollo.agent_runtime import ProgrammingAgent
 from apollo.inference import ApolloInference
 from apollo.model import ApolloConfig, ApolloLM
 from apollo.tokenizer import ByteBPETokenizer
-from evaluate_code_tasks import inspect_python_syntax, load_tasks
+from evaluate_code_tasks import evaluate_tasks, inspect_python_syntax, load_tasks
 
 
 class InferenceAndProgrammingAgentTests(unittest.TestCase):
@@ -56,12 +56,23 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
         self.assertFalse(bad["syntax_ok"])
         self.assertEqual(missing["status"], "no_python_block")
 
-    def test_code_evaluation_tasks_are_marked_as_separate_holdout(self):
+    def test_code_evaluation_tasks_generate_responses_without_execution(self):
         task_path = Path(__file__).resolve().parents[1] / "evaluation" / "code_tasks.jsonl"
         task_items = load_tasks(task_path)
         self.assertGreaterEqual(len(task_items), 5)
         self.assertEqual({item["project"] for item in task_items}, {"apollo-code-evaluation-v1"})
         self.assertTrue(all(item["split"] == "evaluation" for item in task_items))
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            model = ApolloInference(self._checkpoint(root), gpu_mode="one", gpu_index=999)
+            output = root / "evaluation.json"
+            results = evaluate_tasks(model, task_items, output)
+            report = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(len(results), 5)
+            self.assertEqual(report["summary"]["tasks"], 5)
+            self.assertEqual(report["summary"]["functional_tests_run"], 0)
+            self.assertTrue(all(item["functional_tests"] == "not_run_no_verified_sandbox" for item in results))
 
 
     def test_cli_routes_chat_and_programming_agent_through_shared_loaded_model(self):
@@ -69,30 +80,26 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
         from unittest.mock import patch
         from apollo.cli import ApolloShell
 
-        class FakeModel:
-            checkpoint_path = Path("/tmp/fake-apollo-checkpoint.pt")
-            checkpoint_step = 12
-            last_generation = {"tokens_generated": 8}
-            def __init__(self):
-                self.prompts = []
-            def generate(self, prompt, max_new_tokens=96, temperature=0.0):
-                self.prompts.append(prompt)
-                return "def proposta():\\n    return 42"
-
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"APOLLO_HOME": temp}):
+            root = Path(temp)
+            checkpoint_dir = root / "model"
+            checkpoint_dir.mkdir()
+            checkpoint = self._checkpoint(checkpoint_dir)
+            model = ApolloInference(checkpoint, gpu_mode="one", gpu_index=999)
             shell = ApolloShell(color=False)
-            fake = FakeModel()
-            shell.inference = fake
+            shell.inference = model
+
             shell.command("/chat Mostre o andamento da equipe.")
             shell.command('/agent run programming "Crie uma função Python simples."')
-            self.assertEqual(len(fake.prompts), 2)
-            self.assertIn("ESTADO DA EQUIPE", fake.prompts[0])
-            self.assertTrue((Path(temp) / "agent_runs").is_dir())
-            runs = list((Path(temp) / "agent_runs").glob("*/run.json"))
+
+            self.assertEqual(len(shell.chat_history), 2)
+            self.assertTrue((root / "agent_runs").is_dir())
+            runs = list((root / "agent_runs").glob("*/run.json"))
             self.assertEqual(len(runs), 1)
             metadata = json.loads(runs[0].read_text(encoding="utf-8"))
             self.assertEqual(metadata["status"], "awaiting_review_and_isolated_validation")
             self.assertEqual(metadata["execution"], "not_run_no_verified_sandbox")
+            self.assertEqual(metadata["checkpoint"], str(checkpoint.resolve()))
 
 
 if __name__ == "__main__":
