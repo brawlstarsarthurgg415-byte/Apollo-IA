@@ -1,4 +1,4 @@
-"""Local generation from Apollo random-init checkpoints; no external inference API."""
+"""Local Apollo generation from a locally trained, randomly initialized checkpoint."""
 import argparse
 from pathlib import Path
 
@@ -8,18 +8,53 @@ from apollo.model import ApolloConfig, ApolloLM
 from apollo.tokenizer import ByteBPETokenizer
 from apollo.devices import resolve_device_plan, print_device_plan
 from apollo.runtime import load_config
-from apollo.quantization import dynamic_int8_model
+from apollo.quantization import Int8WeightLinear, int8_weight_model
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Generate with a locally trained Apollo checkpoint.")
+def build_parser():
+    parser = argparse.ArgumentParser(
+        description="Generate with a locally trained Apollo checkpoint. No external inference API."
+    )
     parser.add_argument("--checkpoint", default="runs/apollo-small/checkpoint.pt")
     parser.add_argument("--prompt", required=True)
     parser.add_argument("--tokens", type=int, default=100)
     parser.add_argument("--temperature", type=float, default=0.8)
     parser.add_argument("--gpu-mode", choices=("auto", "one", "two"), default=None)
-    parser.add_argument("--precision", choices=("fp32", "int8-weight-only", "int8-dynamic"), default="fp32")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--precision",
+        choices=("fp32", "int8-weight-only"),
+        default="fp32",
+        help="fp32 uses the selected accelerator; int8-weight-only stores eligible Linear weights in INT8 and computes in FP32 on CPU.",
+    )
+    return parser
+
+
+def prepare_generation_model(model, precision: str):
+    """Return the actual execution model and the number of Linear layers stored as INT8."""
+    if precision == "fp32":
+        model.eval()
+        return model, 0
+    if precision != "int8-weight-only":
+        raise ValueError(
+            f"Unsupported precision {precision!r}; use 'fp32' or 'int8-weight-only'. "
+            "'int8-dynamic' is not implemented by Apollo."
+        )
+
+    quantized = int8_weight_model(model)
+    quantized.eval()
+    quantized_layers = sum(isinstance(module, Int8WeightLinear) for module in quantized.modules())
+    if quantized_layers < 1:
+        raise RuntimeError(
+            "INT8 weight-only was requested, but no eligible Linear layer was converted; refusing FP32 fallback."
+        )
+    for module in quantized.modules():
+        if isinstance(module, Int8WeightLinear) and module.qweight.dtype != torch.int8:
+            raise RuntimeError("INT8 weight-only verification failed: quantized weights are not torch.int8.")
+    return quantized, quantized_layers
+
+
+def main():
+    args = build_parser().parse_args()
     if not 1 <= args.tokens <= 512:
         raise SystemExit("tokens must be between 1 and 512")
     if args.temperature <= 0:
@@ -27,14 +62,14 @@ def main():
 
     mode = args.gpu_mode or load_config().get("gpu_mode", "auto")
     plan = resolve_device_plan(torch, mode, "generation", batch_size=1)
-    if args.precision in {"int8-weight-only", "int8-dynamic"}:
-        print("Precisão: INT8 weight-only (armazenamento); cálculo desquantizado em FP32 na CPU.")
+    if args.precision == "int8-weight-only":
+        print("Precisão solicitada: INT8 weight-only.")
         print("GPUs detectadas: " + ("; ".join(plan.detected) if plan.detected else "nenhuma compatível"))
-        print("GPUs em uso: nenhuma; esta implementação INT8 executa em CPU.")
+        print("GPUs em uso: nenhuma; INT8 weight-only é executado em CPU.")
         if plan.warning:
             print("AVISO GPU: " + plan.warning)
         if plan.detected:
-            print("AVISO PRECISÃO: INT8 weight-only não usa kernels CUDA/ROCm/MPS aqui; alternativa: --precision fp32 para usar uma GPU.")
+            print("AVISO PRECISÃO: não há kernel INT8 CUDA/ROCm/MPS nesta implementação; use --precision fp32 para usar GPU.")
         device = torch.device("cpu")
     else:
         print_device_plan(plan, "geração autoregressiva")
@@ -47,13 +82,18 @@ def main():
     config = ApolloConfig(**state["config"])
     tokenizer_path = checkpoint_path.parent / "tokenizer.json"
     tokenizer = ByteBPETokenizer.load(tokenizer_path)
+
     model = ApolloLM(config)
     model.load_state_dict(state["model"])
-    model.eval()
-    if args.precision == "int8-dynamic":
-        model = dynamic_int8_model(model)
+    model, quantized_layers = prepare_generation_model(model, args.precision)
+    if args.precision == "int8-weight-only":
+        print(
+            f"Quantização confirmada: {quantized_layers} camadas Linear armazenam qweight=torch.int8; "
+            "o cálculo Linear desquantiza os pesos para FP32 em CPU."
+        )
     else:
         model = model.to(device)
+        print("Precisão efetiva: FP32.")
 
     token_ids = tokenizer.encode(args.prompt, add_special_tokens=False)
     if not token_ids:

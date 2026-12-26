@@ -43,6 +43,16 @@ class KaggleNotebookTests(unittest.TestCase):
         self.assertIn("validation_fingerprint", source)
         self.assertIn("weights_only=True", source)
 
+
+    def test_notebook_hashes_original_file_bytes_before_decoding(self):
+        notebook = self.load_notebook()
+        source = "\n".join(
+            "".join(cell["source"])
+            for cell in notebook["cells"] if cell["cell_type"] == "code"
+        )
+        self.assertIn("original_bytes = path.read_bytes()", source)
+        self.assertIn("hashlib.sha256(original_bytes).hexdigest()", source)
+
     def test_end_to_end_cpu_smoke_training_and_evaluation(self):
         notebook = self.load_notebook()
         old_smoke = os.environ.get("APOLLO_KAGGLE_SMOKE_TEST")

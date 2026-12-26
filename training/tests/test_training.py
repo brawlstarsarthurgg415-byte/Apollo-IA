@@ -144,6 +144,28 @@ class TrainingSmokeTests(unittest.TestCase):
             self.assertEqual(train[0][2], hashlib.sha256(train_path.read_bytes()).hexdigest())
             self.assertIn("\r\n", train[0][1])
 
+
+    def test_manifest_rejects_lf_normalized_hash_for_crlf_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            train_dir, val_dir = self._dataset(Path(temp))
+            train_path = train_dir / "train_a.txt"
+            original_bytes = train_path.read_bytes().replace(b"\n", b"\r\n")
+            train_path.write_bytes(original_bytes)
+            train_docs = [(p.name, p.read_bytes().decode("utf-8")) for p in sorted(train_dir.glob("*.txt"))]
+            self._write_manifest(train_dir, train_docs, "project-treino", "repo-treino", "corpus")
+
+            rows = [json.loads(line) for line in (train_dir / "manifest.jsonl").read_text(encoding="utf-8").splitlines()]
+            normalized_sha = hashlib.sha256(original_bytes.replace(b"\r\n", b"\n")).hexdigest()
+            for row in rows:
+                if row["file"] == "train_a.txt":
+                    row["sha256"] = normalized_sha
+            (train_dir / "manifest.jsonl").write_text(
+                "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+            )
+
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch for original file bytes"):
+                validate_split(train_dir, val_dir)
+
     def test_resume_restores_adamw_optimizer_state(self):
         import torch
         with tempfile.TemporaryDirectory() as temp:

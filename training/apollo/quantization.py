@@ -66,9 +66,6 @@ def int8_weight_model(model):
     return quantized
 
 
-# Compatibility alias for callers from the first implementation.
-dynamic_int8_model = int8_weight_model
-
 
 def serialized_state_size(model) -> int:
     stream = io.BytesIO()
