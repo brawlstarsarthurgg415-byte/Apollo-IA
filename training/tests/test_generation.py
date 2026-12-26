@@ -44,6 +44,11 @@ class GenerationPrecisionTests(unittest.TestCase):
         self.assertTrue(any(isinstance(module, nn.Linear) for module in model.modules()))
         self.assertFalse(any(isinstance(module, Int8WeightLinear) for module in model.modules()))
 
+    def test_parser_accepts_selected_gpu_index(self):
+        args = build_parser().parse_args(["--prompt", "teste", "--gpu-mode", "one", "--gpu-index", "1"])
+        self.assertEqual(args.gpu_mode, "one")
+        self.assertEqual(args.gpu_index, 1)
+
     def test_int8_dynamic_name_is_rejected_as_not_implemented(self):
         parser = build_parser()
         with self.assertRaises(SystemExit):

@@ -60,6 +60,34 @@ class AndroidCliTests(unittest.TestCase):
             self.assertIn("GPUs compatíveis detectadas", output.getvalue())
             self.assertIn("A CLI Android ainda não tem LLM", output.getvalue())
 
+    def test_gpu_index_is_saved_for_one_and_two_modes_without_pytorch(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(
+            os.environ, {"APOLLO_HOME": temp}
+        ), patch("apollo.cli.optional_torch", return_value=None), patch(
+            "apollo.devices.optional_torch", return_value=None
+        ):
+            shell = ApolloShell(color=False)
+            one_output = io.StringIO()
+            with contextlib.redirect_stdout(one_output):
+                shell.command("/gpu one 1")
+            self.assertEqual(shell.config["gpu_mode"], "one")
+            self.assertEqual(shell.config["gpu_index"], 1)
+            self.assertIn("índice principal solicitado: 1", one_output.getvalue())
+
+            two_output = io.StringIO()
+            with contextlib.redirect_stdout(two_output):
+                shell.command("/gpu two 1")
+            reopened = ApolloShell(color=False)
+            self.assertEqual(reopened.config["gpu_mode"], "two")
+            self.assertEqual(reopened.config["gpu_index"], 1)
+            self.assertIn("Modo duas GPUs solicitado", two_output.getvalue())
+            self.assertIn("usando CPU", two_output.getvalue())
+
+            status_output = io.StringIO()
+            with contextlib.redirect_stdout(status_output):
+                reopened.command("/gpu status")
+            self.assertIn("Preferência GPU: two", status_output.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

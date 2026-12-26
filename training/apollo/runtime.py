@@ -48,7 +48,7 @@ def _atomic_json(path: Path, value: dict[str, Any]) -> None:
 def load_config() -> dict[str, Any]:
     path = state_dir() / "config.json"
     defaults = {
-        "version": 1, "setup_completed": False, "runtime_mode": None, "gpu_mode": "auto",
+        "version": 1, "setup_completed": False, "runtime_mode": None, "gpu_mode": "auto", "gpu_index": 0,
         "requested_agents": 1, "max_worker_slots": 1, "memory_budget_mb": 1024,
         "max_runtime_seconds": 3600, "max_cost_usd": 0.0,
         "network_enabled": False, "persistent_enabled": False,

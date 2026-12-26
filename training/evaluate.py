@@ -14,9 +14,9 @@ from apollo.runtime import load_config
 from train import encode_documents, fingerprint, validate_split
 
 
-def evaluate(data_dir, validation_dir, checkpoint, gpu_mode="auto"):
+def evaluate(data_dir, validation_dir, checkpoint, gpu_mode="auto", gpu_index=0):
     train_docs, val_docs = validate_split(data_dir, validation_dir)
-    plan = resolve_device_plan(torch, gpu_mode, "evaluation", batch_size=1)
+    plan = resolve_device_plan(torch, gpu_mode, "evaluation", batch_size=1, gpu_index=gpu_index)
     print_device_plan(plan, "avaliação sequencial")
     device = torch.device(plan.device)
     checkpoint_path = Path(checkpoint)
@@ -56,6 +56,8 @@ def evaluate(data_dir, validation_dir, checkpoint, gpu_mode="auto"):
         "perplexity": math.exp(min(mean_loss, 20)),
         "checkpoint_step": int(state["step"]),
         "validation_documents": len(val_docs),
+        "gpu_index_requested": gpu_index,
+        "gpu_primary_index": plan.device_ids[0] if plan.device_ids else None,
         "gpu_detected": plan.detected,
         "gpu_used": plan.used,
         "gpu_warning": plan.warning,
@@ -71,10 +73,14 @@ def main():
     parser.add_argument("--validation-data", default="data/validation")
     parser.add_argument("--checkpoint", default="runs/apollo-small/checkpoint.pt")
     parser.add_argument("--gpu-mode", choices=("auto", "one", "two"), default=None)
+    parser.add_argument("--gpu-index", type=int, default=None,
+                        help="Primary GPU index (e.g. 0 or 1).")
     args = parser.parse_args()
     try:
+        saved_config = load_config()
         evaluate(args.data, args.validation_data, args.checkpoint,
-                 args.gpu_mode or load_config().get("gpu_mode", "auto"))
+                 args.gpu_mode or saved_config.get("gpu_mode", "auto"),
+                 args.gpu_index if args.gpu_index is not None else int(saved_config.get("gpu_index", 0)))
     except (ValueError, OSError) as exc:
         raise SystemExit(f"Evaluation refused: {exc}") from exc
 

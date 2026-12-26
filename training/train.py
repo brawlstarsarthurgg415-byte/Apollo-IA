@@ -240,14 +240,17 @@ def train(args) -> dict:
     if args.width % args.heads:
         raise ValueError("width must be divisible by heads.")
 
+    saved_config = load_config()
     if args.gpu_mode is None:
-        args.gpu_mode = load_config().get("gpu_mode", "auto")
+        args.gpu_mode = saved_config.get("gpu_mode", "auto")
+    if getattr(args, "gpu_index", None) is None:
+        args.gpu_index = int(saved_config.get("gpu_index", 0))
     train_docs, val_docs = validate_split(args.data, args.validation_data)
     train_fp = fingerprint(train_docs)
     val_fp = fingerprint(val_docs)
 
     torch.manual_seed(args.seed)
-    plan = resolve_device_plan(torch, args.gpu_mode, "training", args.batch_size)
+    plan = resolve_device_plan(torch, args.gpu_mode, "training", args.batch_size, gpu_index=args.gpu_index)
     print_device_plan(plan, "treinamento")
     device = torch.device(plan.device)
     if device.type == "cuda":
@@ -337,7 +340,9 @@ def train(args) -> dict:
                 "rng": torch.get_rng_state(),
                 "cuda_rng": torch.cuda.get_rng_state_all() if device.type == "cuda" else None,
                 "train_fingerprint": train_fp, "validation_fingerprint": val_fp,
-                "gpu_mode": plan.requested_mode, "gpu_backend": plan.backend,
+                "gpu_mode": plan.requested_mode, "gpu_index_requested": args.gpu_index,
+                "gpu_primary_index": plan.device_ids[0] if plan.device_ids else None,
+                "gpu_backend": plan.backend,
                 "gpu_detected": plan.detected, "gpu_used": plan.used,
                 "optimizer_state_restored_on_resume": optimizer_resumed,
             }
@@ -346,7 +351,10 @@ def train(args) -> dict:
 
     summary = {
         "status": "experimental_training_completed", "steps": start_step + args.steps,
-        "device": str(device), "gpu_mode": plan.requested_mode, "gpu_backend": plan.backend,
+        "device": str(device), "gpu_mode": plan.requested_mode,
+        "gpu_index_requested": args.gpu_index,
+        "gpu_primary_index": plan.device_ids[0] if plan.device_ids else None,
+        "gpu_backend": plan.backend,
         "gpu_detected": plan.detected, "gpu_used": plan.used,
         "multi_gpu_training": plan.data_parallel, "gpu_warning": plan.warning,
         "parameters": sum(parameter.numel() for parameter in base_model.parameters()),
@@ -385,6 +393,8 @@ def build_parser():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--gpu-mode", choices=("auto", "one", "two"), default=None,
                         help="GPU selection; defaults to the Apollo // Orbit saved setting or auto.")
+    parser.add_argument("--gpu-index", type=int, default=None,
+                        help="Primary GPU index (e.g. 0 or 1); two-GPU mode adds another available GPU.")
     parser.add_argument("--resume", action="store_true")
     return parser
 

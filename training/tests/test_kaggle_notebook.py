@@ -44,6 +44,24 @@ class KaggleNotebookTests(unittest.TestCase):
         self.assertIn("weights_only=True", source)
 
 
+    def test_notebook_supports_selected_primary_gpu_for_one_and_two_modes(self):
+        import ast
+        notebook = self.load_notebook()
+        source = "".join(notebook["cells"][1]["source"])
+        self.assertIn("APOLLO_GPU_INDEX", source)
+        self.assertIn("gpu_index_requested", "".join(notebook["cells"][7]["source"]))
+        tree = ast.parse(source)
+        selector = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+                        and node.name == "select_gpu_device_ids")
+        namespace = {}
+        exec(compile(ast.Module(body=[selector], type_ignores=[]), "notebook-gpu-selector", "exec"), namespace)
+        choose = namespace["select_gpu_device_ids"]
+        self.assertEqual(choose("one", 1, 2), ([1], None))
+        self.assertEqual(choose("two", 1, 2), ([1, 0], None))
+        self.assertEqual(choose("two", 0, 1)[0], [0])
+        self.assertEqual(choose("one", 1, 1)[0], [])
+        self.assertEqual(choose("auto", 0, 0)[0], [])
+
     def test_notebook_hashes_original_file_bytes_before_decoding(self):
         notebook = self.load_notebook()
         source = "\n".join(

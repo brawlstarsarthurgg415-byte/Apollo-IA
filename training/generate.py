@@ -20,6 +20,8 @@ def build_parser():
     parser.add_argument("--tokens", type=int, default=100)
     parser.add_argument("--temperature", type=float, default=0.8)
     parser.add_argument("--gpu-mode", choices=("auto", "one", "two"), default=None)
+    parser.add_argument("--gpu-index", type=int, default=None,
+                        help="Primary GPU index (e.g. 0 or 1).")
     parser.add_argument(
         "--precision",
         choices=("fp32", "int8-weight-only"),
@@ -60,8 +62,10 @@ def main():
     if args.temperature <= 0:
         raise SystemExit("temperature must be positive")
 
-    mode = args.gpu_mode or load_config().get("gpu_mode", "auto")
-    plan = resolve_device_plan(torch, mode, "generation", batch_size=1)
+    saved_config = load_config()
+    mode = args.gpu_mode or saved_config.get("gpu_mode", "auto")
+    gpu_index = args.gpu_index if args.gpu_index is not None else int(saved_config.get("gpu_index", 0))
+    plan = resolve_device_plan(torch, mode, "generation", batch_size=1, gpu_index=gpu_index)
     if args.precision == "int8-weight-only":
         print("Precisão solicitada: INT8 weight-only.")
         print("GPUs detectadas: " + ("; ".join(plan.detected) if plan.detected else "nenhuma compatível"))

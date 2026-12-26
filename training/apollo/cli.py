@@ -186,25 +186,42 @@ class ApolloShell:
         print("Sono do Android, encerramento do processo e indisponibilidade do servidor interrompem execução.")
 
     def gpu(self, args):
-        """Set and display the persisted accelerator preference without requiring torch."""
-        if args and args[0].lower() not in {"status", "auto", "one", "two"}:
-            raise ValueError("Uso: /gpu auto | one | two | status")
-        if args and args[0].lower() in {"auto", "one", "two"}:
-            self.config["gpu_mode"] = args[0].lower()
+        """Set and display accelerator preference without requiring PyTorch."""
+        if not args or args[0].lower() == "status":
+            if len(args) > 1:
+                raise ValueError("Uso: /gpu status")
+            mode = self.config.get("gpu_mode", "auto")
+            gpu_index = int(self.config.get("gpu_index", 0))
+        else:
+            mode = args[0].lower()
+            if mode not in {"auto", "one", "two"} or len(args) > 2:
+                raise ValueError("Uso: /gpu auto [ÍNDICE] | /gpu one [ÍNDICE] | /gpu two [ÍNDICE] | /gpu status")
+            try:
+                gpu_index = int(args[1]) if len(args) == 2 else int(self.config.get("gpu_index", 0))
+            except ValueError as exc:
+                raise ValueError("O índice da GPU precisa ser um inteiro não negativo.") from exc
+            if gpu_index < 0:
+                raise ValueError("O índice da GPU precisa ser um inteiro não negativo.")
+            self.config["gpu_mode"] = mode
+            self.config["gpu_index"] = gpu_index
             save_config(self.config)
-            print(f"Preferência GPU salva em ~/.apollo/config.json: {self.config['gpu_mode']}")
-        mode = self.config.get("gpu_mode", "auto")
+            print(f"Preferência GPU salva em ~/.apollo/config.json: modo={mode}, índice principal={gpu_index}")
+
         torch_module = optional_torch()
         report = detect_accelerators(torch_module)
-        print(f"Preferência GPU: {mode}")
+        print(f"Preferência GPU: {mode} | índice principal solicitado: {gpu_index}")
         print("GPUs compatíveis detectadas: " + ("; ".join(report["devices"]) if report["devices"] else "nenhuma"))
         print("Backend: " + report["backend"])
         if not report["torch_available"]:
             print(report["note"])
-        train_plan = resolve_device_plan(torch_module, mode, "training", batch_size=8)
+        train_plan = resolve_device_plan(
+            torch_module, mode, "training", batch_size=8, gpu_index=gpu_index
+        )
         print("Plano de treino:")
         print_device_plan(train_plan, "treino (configuração; não iniciou treino)")
-        generation_plan = resolve_device_plan(torch_module, mode, "generation", batch_size=1)
+        generation_plan = resolve_device_plan(
+            torch_module, mode, "generation", batch_size=1, gpu_index=gpu_index
+        )
         print("Plano de geração:")
         print_device_plan(generation_plan, "geração (configuração; não iniciou geração)")
         print("A CLI Android ainda não tem LLM de inferência conectado; esta preferência é lida pelos scripts de treino/geração.")
@@ -221,7 +238,7 @@ class ApolloShell:
             print("/plan draft TAREFA | /plan approve ID | /plan reject ID")
             print("/task TEXTO /pause [ID] /resume [ID] /stop [ID]")
             print("/budget memory MB|cpu CORES|runtime SEG|cost USD /persist on 24h|indefinido|off")
-            print("/gpu auto|one|two|status /tools /exit")
+            print("/gpu auto [ÍNDICE]|one [ÍNDICE]|two [ÍNDICE]|status /tools /exit")
         elif cmd == "/setup": self.setup()
         elif cmd == "/status": self.status()
         elif cmd == "/agents": self.agents(args)

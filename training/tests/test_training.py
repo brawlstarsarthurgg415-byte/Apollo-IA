@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from evaluate import evaluate
-from train import train, validate_split, _safe_checkpoint_save
+from train import build_parser, train, validate_split, _safe_checkpoint_save
 
 
 class TrainingSmokeTests(unittest.TestCase):
@@ -205,6 +205,12 @@ class TrainingSmokeTests(unittest.TestCase):
                 with self.assertRaisesRegex(OSError, "previous checkpoint was not changed"):
                     _safe_checkpoint_save({"step": 1}, checkpoint, estimated_bytes=100, reserve_bytes=100)
             self.assertEqual(checkpoint.read_bytes(), b"previous-good-checkpoint")
+
+
+    def test_training_parser_accepts_primary_gpu_index(self):
+        args = build_parser().parse_args(["--gpu-mode", "two", "--gpu-index", "1"])
+        self.assertEqual(args.gpu_mode, "two")
+        self.assertEqual(args.gpu_index, 1)
 
 
 if __name__ == "__main__":
