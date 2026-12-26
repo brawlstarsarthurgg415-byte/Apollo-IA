@@ -36,3 +36,7 @@ Leia `training/SCALE_AND_MODALITIES.md`. 10B está fora do telefone e exige infr
 Leia `training/BROWSER_RESEARCH.md`. Não foi integrado por falta de build/runtime Termux/Android documentado e necessidade de isolamento de sistema operacional. WebView/Custom Tabs são alternativas futuras para leitura assistida.
 
 Nenhum servidor será criado e nenhum recurso será pago ou publicado sem autorização.
+
+
+## Treinar no Kaggle (gratuito)
+O notebook autocontido training/kaggle/Apollo_Kaggle_Zero_Cost.ipynb treina e avalia um modelo pequeno iniciado do zero, usa GPU gratuita quando disponível (ou CPU), salva checkpoints retomáveis e não baixa pesos/pacotes nem usa APIs de inferência. Guia: training/KAGGLE.md. A GPU gratuita depende de disponibilidade e quota; nenhum recurso pago é utilizado ou provisionado.

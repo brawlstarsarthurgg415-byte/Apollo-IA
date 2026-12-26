@@ -1,0 +1,76 @@
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+NOTEBOOK_PATH = Path(__file__).resolve().parents[1] / "kaggle" / "Apollo_Kaggle_Zero_Cost.ipynb"
+
+class KaggleNotebookTests(unittest.TestCase):
+    def load_notebook(self):
+        return json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+
+    def test_notebook_is_valid_and_all_code_cells_compile(self):
+        notebook = self.load_notebook()
+        self.assertEqual(notebook["nbformat"], 4)
+        self.assertGreaterEqual(len(notebook["cells"]), 6)
+        code_cells = [cell for cell in notebook["cells"] if cell["cell_type"] == "code"]
+        self.assertGreaterEqual(len(code_cells), 4)
+        for index, cell in enumerate(code_cells):
+            source = "".join(cell["source"])
+            compile(source, f"{NOTEBOOK_PATH.name}:cell-{index}", "exec")
+
+    def test_no_pretrained_or_external_inference_dependencies(self):
+        notebook = self.load_notebook()
+        source = "\n".join(
+            "".join(cell["source"])
+            for cell in notebook["cells"] if cell["cell_type"] == "code"
+        ).lower()
+        forbidden = ("from_pretrained", "torch.hub.load", "requests.get(", "urllib.request.urlopen",
+                     "pip install", "huggingface_hub", "openai.chat.completions")
+        for marker in forbidden:
+            self.assertNotIn(marker, source)
+
+    def test_notebook_has_cpu_fallback_and_checkpoint_resume(self):
+        notebook = self.load_notebook()
+        source = "\n".join(
+            "".join(cell["source"])
+            for cell in notebook["cells"] if cell["cell_type"] == "code"
+        )
+        self.assertIn("torch.cuda.is_available()", source)
+        self.assertIn("checkpoint.pt", source)
+        self.assertIn("train_fingerprint", source)
+        self.assertIn("validation_fingerprint", source)
+        self.assertIn("weights_only=True", source)
+
+    def test_end_to_end_cpu_smoke_training_and_evaluation(self):
+        notebook = self.load_notebook()
+        old_smoke = os.environ.get("APOLLO_KAGGLE_SMOKE_TEST")
+        old_root = os.environ.get("APOLLO_RUN_ROOT")
+        with tempfile.TemporaryDirectory() as temp:
+            os.environ["APOLLO_KAGGLE_SMOKE_TEST"] = "1"
+            os.environ["APOLLO_RUN_ROOT"] = temp
+            namespace = {"__name__": "__main__"}
+            try:
+                for index, cell in enumerate(notebook["cells"]):
+                    if cell["cell_type"] == "code":
+                        source = "".join(cell["source"])
+                        exec(compile(source, f"notebook-cell-{index}", "exec"), namespace)
+                result = namespace["TRAINING_SUMMARY"]
+                self.assertFalse(result["pretrained_weights"])
+                self.assertGreater(result["parameters"], 0)
+                self.assertGreater(result["evaluation"]["tokens_evaluated"], 0)
+                self.assertTrue((Path(temp) / "apollo_checkpoint" / "checkpoint.pt").is_file())
+                self.assertTrue((Path(temp) / "apollo_checkpoint" / "tokenizer.json").is_file())
+            finally:
+                if old_smoke is None:
+                    os.environ.pop("APOLLO_KAGGLE_SMOKE_TEST", None)
+                else:
+                    os.environ["APOLLO_KAGGLE_SMOKE_TEST"] = old_smoke
+                if old_root is None:
+                    os.environ.pop("APOLLO_RUN_ROOT", None)
+                else:
+                    os.environ["APOLLO_RUN_ROOT"] = old_root
+
+if __name__ == "__main__":
+    unittest.main()
