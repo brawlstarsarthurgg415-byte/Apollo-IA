@@ -47,3 +47,8 @@ Até haver modelo próprio conectado e executor seguro, agentes IA funcionais s�
 `python -m unittest discover -s tests -v` executa testes de tensores PyTorch, causalidade, gradientes, manifests, deduplicação heurística, checkpoint, avaliação, CLI e orquestração. O smoke training usa snippets sintéticos próprios; não é treinamento representativo e não demonstra habilidade de programação.
 
 `runs/` é local e ignorado pelo Git. Loss e perplexity são métricas de modelagem de linguagem, não benchmarks de programação. Avaliar programação exige tarefas inéditas, compilação/testes funcionais por linguagem, revisão humana e medição de segurança.
+
+
+## Smoke sintético CPU, sem custo de GPU
+
+O workflow da branch `feat/apollo-web-v1` também executa uma experiência pequena com snippets sintéticos originais, inicialização aleatória, avaliação independente e retomada real do checkpoint. O script `python synthetic_smoke.py --workspace /tmp/apollo-synthetic-smoke` pode ser repetido localmente com PyTorch CPU. Ele não usa fontes de terceiros, pesos pré-treinados, APIs de inferência ou GPUs pagas. O pacote de execução contém checkpoint, tokenizer, manifesto e os dois splits sintéticos; esses arquivos são gerados fora do Git. Este smoke test valida o pipeline, não a capacidade de programar.

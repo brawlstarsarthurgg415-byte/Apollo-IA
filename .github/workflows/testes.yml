@@ -33,6 +33,11 @@ jobs:
         run: npm test
       - name: Executar testes Apollo incluindo treino PyTorch real
         run: cd training && python -m unittest discover -s tests -v
+      - name: Treino sintético pequeno CPU e teste de retomada
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
+        run: |
+          cd training
+          python synthetic_smoke.py --workspace "$RUNNER_TEMP/apollo-synthetic-smoke" --emit-base64
       - name: Validar sintaxe Python
         run: python -m compileall -q training
       - name: Validar configuração do Wrangler
