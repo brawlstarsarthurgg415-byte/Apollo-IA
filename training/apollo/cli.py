@@ -327,7 +327,7 @@ class ApolloShell:
             "Responda em português. Não invente progresso, ferramentas usadas, testes ou resultados. "
             "Use o resumo da equipe como fonte de estado e diga quando não houver informação.\n"
             f"Preferências de tratamento: {profile['user_call_name']}. Tom: {profile['tone']}. "
-            f"Instruções do perfil: {profile['instructions']}\n"
+            f"Instruções do perfil: {profile['custom_instructions']}\n"
             f"ESTADO DA EQUIPE:\n{team_context}\n"
             f"HISTÓRICO RECENTE:\n{conversation}\nUsuário: {message}\nApollo:"
         )
