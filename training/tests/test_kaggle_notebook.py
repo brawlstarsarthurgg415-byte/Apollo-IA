@@ -64,7 +64,7 @@ class KaggleNotebookTests(unittest.TestCase):
                 self.assertFalse(result["pretrained_weights"])
                 self.assertGreater(result["parameters"], 0)
                 self.assertGreater(result["evaluation"]["tokens_evaluated"], 0)
-                self.assertTrue((Path(temp) / "apollo_checkpoint" / "checkpoint.pt").is_file())
+                self.assertTrue((first_run_root / "apollo_checkpoint" / "checkpoint.pt").is_file())
                 self.assertTrue((first_run_root / "apollo_checkpoint" / "tokenizer.json").is_file())
 
                 # Simula outra sessão Kaggle: diretório de saída novo e checkpoint anterior anexado como Input.
