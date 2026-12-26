@@ -1,0 +1,163 @@
+"""Conservative, one-file-at-a-time public-source intake. No crawler or block bypass."""
+import hashlib
+import json
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import urllib.robotparser
+from pathlib import Path
+
+ALLOWED_LICENSES = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC-BY-4.0", "CC-BY-SA-4.0"}
+ALLOWED_HOSTS = {"raw.githubusercontent.com", "gitlab.com", "codeberg.org"}
+ALLOWED_EXTENSIONS = {".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".go", ".rs", ".c", ".h", ".cpp", ".cs", ".rb", ".php", ".swift", ".kt", ".sh", ".sql"}
+MAX_BYTES = 1_000_000
+USER_AGENT = "ApolloIA-DataCollector/0.1"
+
+
+class SameHostRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlsplit(req.full_url)
+        new = urllib.parse.urlsplit(newurl)
+        if new.scheme != "https" or (new.hostname or "").lower() != (old.hostname or "").lower():
+            raise urllib.error.HTTPError(newurl, code, "Cross-host or non-HTTPS redirect refused", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def risk_findings(text: str) -> list[str]:
+    patterns = {
+        "private_key": r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----",
+        "github_token": r"\bgh[pousr]_[A-Za-z0-9]{20,}\b",
+        "aws_access_key": r"\bAKIA[0-9A-Z]{16}\b",
+        "generic_secret": r"(?i)\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|password)\s*[:=]\s*['\"][^'\"]{8,}['\"]",
+        "email_address": r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+        "phone_like": r"(?<!\w)(?:\+?\d[\s().-]?){9,14}(?!\w)",
+    }
+    return [name for name, pattern in patterns.items() if re.search(pattern, text)]
+
+
+def validate_source(row: dict) -> tuple[str, str]:
+    required = ("source_id", "project", "url", "revision", "license", "attribution")
+    missing = [key for key in required if not str(row.get(key, "")).strip()]
+    if missing:
+        raise ValueError("Missing source metadata: " + ", ".join(missing))
+    if row.get("license") not in ALLOWED_LICENSES:
+        raise ValueError("License is not in the conservative allowlist; obtain legal review before intake.")
+    for field in ("license_verified", "terms_reviewed", "robots_reviewed", "privacy_reviewed", "approved"):
+        if row.get(field) is not True:
+            raise ValueError(f"Source intake requires explicit {field}=true after human review.")
+    parsed = urllib.parse.urlsplit(row["url"])
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or host not in ALLOWED_HOSTS or parsed.username or parsed.password:
+        raise ValueError("Only reviewed HTTPS raw-file URLs on the built-in host allowlist are accepted.")
+    suffix = Path(parsed.path).suffix.lower()
+    if suffix not in ALLOWED_EXTENSIONS:
+        raise ValueError(f"Unsupported source file extension: {suffix}")
+    return host, suffix
+
+
+def _open_opener():
+    return urllib.request.build_opener(SameHostRedirect())
+
+
+def check_robots(url: str) -> float:
+    parsed = urllib.parse.urlsplit(url)
+    robots_url = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, "/robots.txt", "", ""))
+    request = urllib.request.Request(robots_url, headers={"User-Agent": USER_AGENT})
+    try:
+        with _open_opener().open(request, timeout=12) as response:
+            body = response.read(256_000).decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return 5.0
+        raise ValueError(f"robots.txt returned HTTP {exc.code}; intake stopped.") from exc
+    except Exception as exc:
+        raise ValueError(f"Could not verify robots.txt; intake stopped: {type(exc).__name__}") from exc
+    parser = urllib.robotparser.RobotFileParser()
+    parser.set_url(robots_url)
+    parser.parse(body.splitlines())
+    if not parser.can_fetch(USER_AGENT, url):
+        raise ValueError("robots.txt disallows this URL; no attempt to bypass it was made.")
+    delay = max(5.0, float(parser.crawl_delay(USER_AGENT) or parser.crawl_delay("*") or 0))
+    request_rate = parser.request_rate(USER_AGENT) or parser.request_rate("*")
+    if request_rate and request_rate.requests:
+        delay = max(delay, float(request_rate.seconds) / float(request_rate.requests))
+    return delay
+
+
+def _respect_host_rate(host: str, inbox: Path, minimum_interval: float) -> None:
+    rate_file = inbox / ".host-rate.json"
+    try:
+        history = json.loads(rate_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        history = {}
+    last = float(history.get(host, 0))
+    wait_seconds = max(0.0, float(minimum_interval) - (time.time() - last))
+    if wait_seconds > 120:
+        raise ValueError("Site rate limit requires a long delay; retry manually later.")
+    if wait_seconds:
+        time.sleep(wait_seconds)
+    history[host] = time.time()
+    rate_file.write_text(json.dumps(history), encoding="utf-8")
+
+
+def collect_one(row: dict, inbox: str | Path) -> dict:
+    host, suffix = validate_source(row)
+    inbox_path = Path(inbox)
+    inbox_path.mkdir(parents=True, exist_ok=True)
+    _respect_host_rate(host, inbox_path, 5.0)
+    minimum_interval = check_robots(row["url"])
+    _respect_host_rate(host, inbox_path, minimum_interval)
+    request = urllib.request.Request(row["url"], headers={"User-Agent": USER_AGENT, "Accept": "text/plain, application/octet-stream"})
+    try:
+        with _open_opener().open(request, timeout=20) as response:
+            final = urllib.parse.urlsplit(response.geturl())
+            if final.scheme != "https" or (final.hostname or "").lower() != host:
+                raise ValueError("Unexpected redirect target; download refused.")
+            declared = response.headers.get("Content-Length")
+            if declared and int(declared) > MAX_BYTES:
+                raise ValueError("Source exceeds the 1 MB per-file intake limit.")
+            content = response.read(MAX_BYTES + 1)
+            if len(content) > MAX_BYTES:
+                raise ValueError("Source exceeds the 1 MB per-file intake limit.")
+    except Exception as exc:
+        if isinstance(exc, ValueError):
+            raise
+        raise ValueError(f"Download failed; no retry or block bypass attempted ({type(exc).__name__}).") from exc
+    try:
+        decoded = content.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError("Source is not UTF-8 text; binary files are refused.") from exc
+    findings = risk_findings(decoded)
+    if findings:
+        raise ValueError("Potential secret/personal-data markers found; source rejected: " + ", ".join(findings))
+    digest = hashlib.sha256(content).hexdigest()
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", str(row["source_id"]))[:48].strip("-") or "source"
+    destination = inbox_path / f"{slug}-{digest[:12]}{suffix}.txt"
+    destination.write_bytes(content)
+    metadata = dict(row)
+    metadata.update({
+        "sha256": digest,
+        "downloaded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "original_extension": suffix,
+        "inbox_file": destination.name,
+        "review_status": "pending_human_review",
+    })
+    destination.with_suffix(destination.suffix + ".json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+    return metadata
+
+
+def read_jsonl(path: str | Path) -> list[dict]:
+    path = Path(path)
+    if not path.exists():
+        return []
+    records = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Invalid JSONL in {path}:{number}") from exc
+    return records

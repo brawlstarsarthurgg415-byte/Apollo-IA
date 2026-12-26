@@ -1,0 +1,17 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+import worker from "../src/index.js";
+if(!globalThis.crypto)globalThis.crypto=webcrypto;
+const allow={limit:async()=>({success:true})},deny={limit:async()=>({success:false})};
+function env(extra={}){return{ACCESS_PASSWORD:"uma-senha-de-teste-longa",SESSION_SECRET:"segredo-de-teste-com-mais-de-trinta-e-dois-caracteres",AUTH_LIMITER:allow,CHAT_LIMITER:allow,...extra}}
+function req(path,{method="GET",body,cookie,origin="https://apollo.test"}={}){const h=new Headers();if(body!==undefined)h.set("Content-Type","application/json");if(cookie)h.set("Cookie",cookie);if(origin)h.set("Origin",origin);return new Request("https://apollo.test"+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)})}
+async function auth(e=env()){const r=await worker.fetch(req("/api/login",{method:"POST",body:{password:e.ACCESS_PASSWORD}}),e);assert.equal(r.status,200);return r.headers.get("Set-Cookie").split(";")[0]}
+test("health declara honestamente modelo ainda não treinado e não usa API externa",async()=>{const r=await worker.fetch(req("/api/health"),env()),b=await r.json();assert.equal(r.status,200);assert.equal(b.modelTrained,false);assert.equal(b.externalModelApis,false);assert.equal("SESSION_SECRET"in b,false)});
+test("login rejeita senha incorreta e emite cookie HttpOnly",async()=>{const e=env();assert.equal((await worker.fetch(req("/api/login",{method:"POST",body:{password:"errada"}}),e)).status,401);const r=await worker.fetch(req("/api/login",{method:"POST",body:{password:e.ACCESS_PASSWORD}}),e);assert.equal(r.status,200);assert.match(r.headers.get("Set-Cookie"),/HttpOnly/);assert.match(r.headers.get("Set-Cookie"),/SameSite=Strict/)});
+test("sessão válida e bloqueio anônimo",async()=>{const e=env();assert.equal((await worker.fetch(req("/api/chat",{method:"POST",body:{messages:[]}}),e)).status,401);const c=await auth(e);assert.equal((await(await worker.fetch(req("/api/session",{cookie:c}),e)).json()).authenticated,true)});
+test("origens externas são recusadas",async()=>assert.equal((await worker.fetch(req("/api/login",{method:"POST",body:{password:"x"},origin:"https://evil.test"}),env())).status,403));
+test("limite de chat bloqueia antes de responder",async()=>{const e=env({CHAT_LIMITER:deny});const c=await auth(e);assert.equal((await worker.fetch(req("/api/chat",{method:"POST",cookie:c,body:{messages:[{role:"user",content:"oi"}]}}),e)).status,429)});
+test("chat autenticado não chama fornecedor e informa modelo ausente",async()=>{const e=env();const c=await auth(e);const r=await worker.fetch(req("/api/chat",{method:"POST",cookie:c,body:{messages:[{role:"user",content:"oi"}]}}),e);assert.equal(r.status,503);assert.equal((await r.json()).modelAvailable,false)});
+test("pesquisa com síntese fica desativada sem modelo próprio",async()=>{const e=env(),c=await auth(e);assert.equal((await worker.fetch(req("/api/research",{method:"POST",cookie:c,body:{url:"https://example.com"} }),e)).status,503)});
+test("assets recebem cabeçalhos de segurança",async()=>{const e=env({ASSETS:{fetch:async()=>new Response("<title>x</title>",{headers:{"Content-Type":"text/html"}})}});const r=await worker.fetch(req("/"),e);assert.equal(r.status,200);assert.match(r.headers.get("Content-Security-Policy"),/default-src 'self'/);assert.equal(r.headers.get("X-Frame-Options"),"DENY")});

@@ -1,0 +1,1 @@
+Área de entrada/quarentena para arquivos baixados de fontes públicas específicas. Os arquivos não são dados de treino até revisão humana e promoção explícita. Não adicione secrets, dados pessoais ou binários.

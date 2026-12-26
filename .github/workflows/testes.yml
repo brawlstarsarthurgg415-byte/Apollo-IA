@@ -1,0 +1,52 @@
+name: Testes
+on:
+  push:
+    branches: ["main", "feat/**"]
+  pull_request:
+    branches: ["main"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar PyTorch CPU
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: Validar instalador Android e CLI sem PyTorch
+        run: |
+          bash -n termux-install.sh
+          PYTHONPATH=training python -c 'import sys; from apollo.cli import ApolloShell; assert "torch" not in sys.modules'
+      - name: Executar testes do Worker
+        run: npm test
+      - name: Executar testes Apollo incluindo treino PyTorch real
+        run: cd training && python -m unittest discover -s tests -v
+      - name: Treino sintético pequeno CPU e teste de retomada
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
+        run: |
+          cd training
+          python synthetic_smoke.py --workspace "$RUNNER_TEMP/apollo-synthetic-smoke" --emit-base64
+      - name: Publicar checkpoint sintético temporário
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: apollo-synthetic-checkpoint
+          path: ${{ runner.temp }}/apollo-synthetic-smoke/apollo-synthetic-checkpoint.zip
+          if-no-files-found: error
+          retention-days: 7
+      - name: Validar sintaxe Python
+        run: python -m compileall -q training
+      - name: Validar configuração do Wrangler
+        run: node -e "JSON.parse(require('node:fs').readFileSync('wrangler.jsonc', 'utf8')); console.log('wrangler.jsonc válido')"

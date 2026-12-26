@@ -1,30 +1,43 @@
-# Planejamento inicial — Apollo IA
+# Apollo IA — desenvolvimento por etapas
 
-> Este documento é uma proposta. A Apollo IA ainda está em fase inicial: modelo, treinamento e funcionalidades não estão implementados.
+## Objetivo
+Construir um assistente de programação com modelo próprio, pesos aleatórios e treino do zero. Android/Termux é a plataforma de controle prioritária; servidor configurado pelo usuário é complementar. Sem pesos pré-treinados e sem APIs de inferência de terceiros.
 
-## Visão
-Criar uma assistente especializada em programação, capaz de ajudar a escrever, explicar, revisar e corrigir código.
+## O que existe nesta branch
+- [x] Decoder Transformer causal pequeno e tokenizer byte-BPE próprios.
+- [x] Treino PyTorch com checkpoint/retomada e validação em split independente.
+- [x] Manifests obrigatórios por arquivo, hash SHA-256 e filtro heurístico de quase-duplicatas.
+- [x] Coletor público opt-in para arquivo de código individual, quarentena e revisão humana antes do treino.
+- [x] CLI Apollo // Orbit em Python padrão para Termux, com instalador Android sem PyTorch.
+- [x] Perfil local editável do agente chefe (nome, tratamento, tom e instruções).
+- [x] Catálogo extensível, até 200 perfis, 250 papéis e concorrência configurável até 100.
+- [x] Planos por regra, aprovação explícita, fila e dependências; execução permanece bloqueada.
+- [x] Testes reais PyTorch, Worker, CLI Android, instalador, concorrência e dados.
+- [ ] Validar instalação e UX diretamente no Galaxy S23+ com Termux (ainda não testado no aparelho).
+- [ ] Treinar com corpus real, licenciado, revisado e grande.
+- [ ] Implementar inferência própria Android e conectar ao agente chefe.
+- [ ] Fazer benchmark independente por linguagem (Kotlin, Java, Flutter/Dart, React Native/TypeScript, Python etc.).
+- [ ] Implementar executores/sandbox realmente isolados por ambiente; ferramentas continuam desativadas.
+- [ ] Worker persistente supervisionado no Android e recuperação com execução real.
 
-## Primeira versão proposta
-- Interface de conversa para perguntas sobre código.
-- Respostas com exemplos e explicações em português.
-- Integração com um modelo de código existente, escolhido após testes de licença, custo e qualidade.
-- Histórico de conversa simples e controles de privacidade.
-- Execução de código fora do escopo inicial: respostas devem ser revisadas e testadas pelo usuário.
+## Limites explícitos
+- Agentes de IA funcionais: **0**. Perfis/slots e filas não são agentes inteligentes.
+- O chefe ainda não conversa como LLM; roteamento de planos é heurística de palavras-chave.
+- Os planos aprovados entram na fila, mas não executam nem criam arquivos.
+- Ferramentas de leitura/escrita, comandos, rede genérica e Git estão desativadas. O Gate de aprovação é protótipo, não segurança.
+- O modo persistente armazena estado, não mantém serviço em background. Android pode suspender/encerrar; servidores também podem ficar indisponíveis.
+- Termux CLI usa biblioteca padrão Python. PyTorch no Android ARM64 não está confirmado.
+- O teto de 100 não representa capacidade do telefone; limite prático depende de CPU/RAM/energia/temperatura.
 
-## Etapas
-1. **Definir o escopo:** escolher linguagens prioritárias, plataforma inicial, orçamento e requisitos de privacidade.
-2. **Testar um modelo-base:** comparar opções disponíveis usando uma pequena coleção de tarefas representativas e registrar resultados, licença, recursos e custos.
-3. **Criar o protótipo:** desenvolver a interface e integrar o modelo escolhido, com tratamento de erros e sem expor credenciais.
-4. **Avaliar:** medir qualidade com tarefas separadas dos exemplos de desenvolvimento, incluindo correção funcional, clareza e segurança das sugestões.
-5. **Especializar:** só depois considerar ajuste fino, se houver dados autorizados e recursos suficientes. Documentar a origem, licença, preparação e uso dos dados.
-6. **Publicar com cuidado:** testar, documentar limitações e permitir feedback antes de ampliar o acesso.
+## Sequência de evolução
+1. Validar Termux e manter a CLI de baixo consumo.
+2. Obter corpus revisado e reproduzível, com licença/proveniência por arquivo e splits por projeto.
+3. Treinar modelos pequenos e medir qualidade de código com testes inéditos por linguagem.
+4. Exportar e avaliar inferência própria no Android (ExecuTorch/XNNPACK é uma rota candidata, ainda não integrada).
+5. Criar agente chefe LLM e só então ativar colaboração real entre agentes.
+6. Implementar ferramentas em executor isolado verificado, com escopo mínimo, diffs, aprovação por ação e logs.
+7. Escalar parâmetros e modalidades (imagem, vídeo, 3D/áudio) somente após arquitetura própria, dados autorizados e benchmarks.
 
-## Dados e segurança
-Usar apenas dados com licença ou autorização adequada, remover segredos e dados pessoais e respeitar as condições de uso. Não enviar código privado a serviços externos sem avisar e obter autorização. Nunca executar automaticamente código gerado; se a execução for adicionada, isolá-la e limitar seus recursos.
-
-## Decisões em aberto
-- Quais linguagens serão prioridade?
-- A primeira versão será web, Android ou outra plataforma?
-- O modelo será local, hospedado ou acessado por API?
-- Quais recursos e orçamento estarão disponíveis para treinamento e operação?
+## Computação
+Consulte `training/SCALE_AND_MODALITIES.md`. Kaggle/Colab são experimentos interativos com recursos/cotas variáveis, não workers permanentes. Treino 10B está fora do telefone e não será iniciado sem autorização.
+Nenhuma conta, GPU paga, serviço, deploy ou gasto foi iniciado.

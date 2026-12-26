@@ -1,0 +1,82 @@
+# Treinamento Apollo — experimento do zero
+
+## Requisitos e limites
+O treino requer Python 3.10+ e PyTorch compatível com o sistema: `python -m pip install -r requirements.txt`. CPU é suficiente para smoke tests, mas o treino útil depende de dados e computação muito maiores.
+
+**Android/Termux:** a CLI não exige PyTorch. PyTorch em Android ARM64 não é presumido compatível; o pacote desktop não deve ser instalado às cegas. Execute o instalador na raiz do repositório: `bash termux-install.sh`. Ele instala somente Python via `pkg`, se necessário. Não instala container ou sandbox.
+
+Não assuma que Docker, namespaces, bubblewrap ou isolamento de processos funcionam no Android. Nenhum executor de comandos/arquivos está habilitado no Termux.
+
+## Divisão obrigatória e manifestos
+Coloque exemplos de treino em `data/corpus/` e validação independente em `data/validation/`. Diretórios precisam ser distintos, não aninhados e conter textos UTF-8 suficientemente longos para o contexto escolhido.
+
+**Todo arquivo de ambos os conjuntos precisa de uma linha correspondente em `manifest.jsonl`** com `source_id`, `project`, `split`, `license`, `attribution`, `url`, `revision`, `sha256`, `file` e `human_reviewed: true`. A licença precisa pertencer ao allowlist conservador Apollo. O treino recusa manifesto ausente, vazio, incompleto, hash divergente ou arquivos sem registro. Não use o mesmo conteúdo, `source_id` ou projeto entre treino e validação. O treino também sinaliza possíveis quase-duplicatas por SimHash; é um filtro heurístico, com falsos positivos e negativos, não garantia contra vazamento.
+
+A coleta calcula o SHA-256 sobre os bytes recebidos, a revisão relê e confere exatamente esses mesmos bytes, e a promoção copia os bytes sem decodificar/regravar o arquivo. CRLF/LF não são intercambiáveis para a proveniência: alterar finais de linha depois da coleta causa rejeição.
+
+O tokenizer BPE é ajustado apenas no treino. Validação ausente/insuficiente nunca é substituída por amostras de treino.
+
+## Comandos de treinamento
+A partir de `training/`:
+
+```bash
+python train.py --data data/corpus --validation-data data/validation --steps 200 --batch-size 8 --context 128 --gpu-mode auto
+python evaluate.py --data data/corpus --validation-data data/validation --checkpoint runs/apollo-small/checkpoint.pt --gpu-mode auto
+python train.py --data data/corpus --validation-data data/validation --steps 200 --resume
+```
+
+A retomada adiciona os passos solicitados ao checkpoint, verifica os hashes SHA-256 dos bytes originais dos dois conjuntos e a arquitetura, e restaura também os estados AdamW (`step`, `exp_avg` e `exp_avg_sq`), o passo e o RNG. A gravação atômica exige espaço para o arquivo novo, o checkpoint anterior e uma reserva configurável; se faltar espaço, preserva o checkpoint anterior e interrompe. Nunca envie checkpoints, corpus ou segredos ao Git.
+
+### GPU e precisão
+
+- Preferência persistida da CLI: `/gpu auto [ÍNDICE]`, `/gpu one [ÍNDICE]`, `/gpu two [ÍNDICE]` ou `/gpu status`. Por exemplo, `/gpu one 1` seleciona somente a GPU 1; `/gpu two 1` torna a GPU 1 principal e acrescenta uma outra disponível. O índice padrão é 0. O modo e índice ficam em `~/.apollo/config.json`.
+- Scripts `train.py`, `evaluate.py` e `generate.py` aceitam `--gpu-mode auto|one|two` e `--gpu-index N`; sem opções explícitas, usam as preferências salvas. No treino, `two` e `auto` usam `DataParallel` com a GPU escolhida primeiro e uma outra placa quando houver pelo menos duas e `batch-size >= 2`. A VRAM **não é somada automaticamente**.
+- Se o índice não existir, o script não escolhe silenciosamente outra placa: informa o problema e usa CPU. Se houver só uma GPU, `two` informa o fallback e usa a placa disponível. Avaliação e geração de uma única sequência usam somente a GPU principal; duas GPUs não são usadas para dividir as camadas do modelo nessas operações.
+- Geração autoregressiva de uma única sequência usa uma GPU. O paralelismo em duas GPUs não foi implementado para distribuir camadas/modelo na geração; `--gpu-mode two` avisa e usa uma GPU. O modo `--precision int8-weight-only` realmente substitui camadas `Linear` elegíveis por armazenamento `qweight` em `torch.int8` por canal; a execução faz dequantização para FP32 a cada cálculo em CPU e pode ficar mais lenta. A opção `int8-dynamic` foi removida: Apollo não implementa quantização dinâmica de ativações.
+- Para comparar o modelo próprio FP32 e INT8 weight-only na mesma validação: `python benchmark_quantization.py --data data/corpus --validation-data data/validation --checkpoint runs/apollo-small/checkpoint.pt`. O JSON registra bytes serializados, tokens/s e loss/perplexity para ambos. A quantização cobre camadas `Linear` não compartilhadas; a embedding/head amarrada permanece FP32. Os pesos INT8 são desquantizados a FP32 em cada chamada porque o Transformer atual não aceita um módulo Linear quantizado do backend nas verificações internas; isso reduz armazenamento persistente, mas pode ser mais lento. A geração verifica o número de camadas convertidas e recusa continuar se nenhuma camada virar INT8, em vez de cair silenciosamente para FP32. O relatório mede bytes serializados, memória persistente de tensores, tokens/s e loss/perplexity. Não suponha ganho de velocidade/qualidade antes da medição.
+- Gerar com INT8 na CPU: `python generate.py --checkpoint runs/apollo-small/checkpoint.pt --prompt "def soma(a, b):" --precision int8-weight-only`. O modo FP32 pode usar GPU: `--precision fp32 --gpu-mode auto`.
+
+## Apollo // Orbit
+`python -m apollo.cli` abre a CLI local. No primeiro uso interativo, Enter escolhe Termux se detectado. Preferências, perfis e fila ficam em `~/.apollo/` (ou `APOLLO_HOME`).
+
+Comandos: `/profile name TEXTO`, `/profile calls TEXTO`, `/profile tone TEXTO`, `/profile instructions TEXTO`; `/roles`; `/role add ID descrição`; `/agent add PAPEL NOME --instructions TEXTO`; `/agents 1..100`; `/plan draft TAREFA`; `/plan approve ID`; `/plan reject ID`; `/team`; `/persist on 24h`; `/persist on indefinido`; `/persist off`.
+
+Sem checkpoint carregado, a inferência fica inativa. Com um checkpoint próprio carregado, a conversa principal e um agente programming podem gerar propostas pelo mesmo objeto de modelo. O agente salva um artefato e eventos de progresso, mas não executa o código nem afirma que passou em testes; permanece aguardando revisão humana e validação isolada. A fila de planos continua bloqueada e perfis cadastrados não são agentes executores.
+
+## Testes e métricas
+`python -m unittest discover -s tests -v` executa testes de tensores PyTorch, causalidade, gradientes, manifests, deduplicação heurística, checkpoint, avaliação, CLI e orquestração. O smoke training usa snippets sintéticos próprios; não é treinamento representativo e não demonstra habilidade de programação.
+
+`runs/` é local e ignorado pelo Git. Loss e perplexity são métricas de modelagem de linguagem, não benchmarks de programação. Avaliar programação exige tarefas inéditas, compilação/testes funcionais por linguagem, revisão humana e medição de segurança.
+
+
+## Smoke sintético CPU, sem custo de GPU
+
+O workflow da branch `feat/apollo-web-v1` também executa uma experiência pequena com snippets sintéticos originais, inicialização aleatória, avaliação independente e retomada real do checkpoint. O script `python synthetic_smoke.py --workspace /tmp/apollo-synthetic-smoke` pode ser repetido localmente com PyTorch CPU. Ele não usa fontes de terceiros, pesos pré-treinados, APIs de inferência ou GPUs pagas. O pacote de execução contém checkpoint, tokenizer, manifesto e os dois splits sintéticos; esses arquivos são gerados fora do Git. Este smoke test valida o pipeline, não a capacidade de programar.
+
+## Conversa principal e primeiro agente de programação (experimental)
+
+A CLI continua Python padrão e não importa PyTorch até o carregamento explícito do modelo. Em ambiente Python/PyTorch compatível, inicie:
+
+```bash
+python -m apollo.cli
+```
+
+Comandos dentro da CLI:
+- /model load CAMINHO_DO_CHECKPOINT (aceita o diretório com checkpoint.pt + tokenizer.json ou o arquivo checkpoint.pt)
+- /model status
+- /chat TEXTO
+- /agent run programming "TAREFA"
+- /team
+- /model unload
+
+A conversa principal e o agente programming compartilham a mesma instância do checkpoint; pesos compartilhados são contados uma única vez. O agente gera uma proposta em ~/.apollo/agent_runs/ID/proposal.md (ou $APOLLO_HOME/agent_runs/ID/) e persiste estado/eventos em run.json. O resultado permanece awaiting_review_and_isolated_validation. Não há executor de código habilitado.
+
+## Avaliação separada de código
+
+evaluation/code_tasks.jsonl contém tarefas sintéticas originais num projeto separado dos fixtures de treino. Rode a partir de training/:
+
+```bash
+python evaluate_code_tasks.py --checkpoint runs/apollo-small/checkpoint.pt --tasks evaluation/code_tasks.jsonl --output runs/code-evaluation/results.json --gpu-mode auto
+```
+
+O avaliador grava as respostas e pode analisar sintaxe Python via ast.parse sem executar o candidato. Isso não prova comportamento funcional. functional_tests_run permanece zero até configurar e validar isolamento apropriado. Não foram incluídas tarefas reais de benchmark nem corpus externo.

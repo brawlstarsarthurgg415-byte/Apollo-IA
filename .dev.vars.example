@@ -1,0 +1,4 @@
+# Copie para .dev.vars somente no seu ambiente local.
+# Nunca adicione .dev.vars ao Git.
+ACCESS_PASSWORD=defina-uma-senha-longa-e-unica
+SESSION_SECRET=gere-um-segredo-aleatorio-com-pelo-menos-32-caracteres
