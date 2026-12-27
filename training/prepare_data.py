@@ -88,7 +88,7 @@ def review():
             continue
         key = (str(meta.get("source_id", "")), str(meta.get("project", "")))
         print("Prévia (até 350 caracteres):")
-        print(text[:350].replace("\\x00", "�"))
+        print(text[:350].replace("\x00", "�"))
         choice = input("Promover para treino [t], validação independente [v] ou ignorar [Enter]? ").strip().lower()
         if choice not in ("t", "v"):
             continue
@@ -122,7 +122,7 @@ def review():
                     manifest_bytes = read_regular_file(manifest_path, 64 * 1024 * 1024)
                 except FileNotFoundError:
                     manifest_bytes = b""
-                if manifest_bytes and not manifest_bytes.endswith(b"\\n"):
+                if manifest_bytes and not manifest_bytes.endswith(b"\n"):
                     raise ValueError("Manifesto termina em registro incompleto; aprovação interrompida.")
                 if manifest_bytes:
                     for line_number, line in enumerate(manifest_bytes.decode("utf-8").splitlines(), 1):
@@ -153,7 +153,7 @@ def review():
                     "human_reviewed": True,
                 }
                 updated_manifest = manifest_bytes + (
-                    json.dumps(record, ensure_ascii=False) + "\\n"
+                    json.dumps(record, ensure_ascii=False) + "\n"
                 ).encode("utf-8")
                 # Full manifest replacement is atomic; no partial line is visible.
                 write_regular_file(
