@@ -226,7 +226,7 @@ def run(workspace: Path, emit_base64: bool) -> dict:
         "gpu_detected": resumed["gpu_detected"],
         "gpu_used": resumed["gpu_used"],
         "parameters": resumed["parameters"],
-        "architecture": {"context": 16, "width": 8, "layers": 1, "heads": 2, "tokenizer_vocab": tokenizer.vocab_size},
+        "architecture": {"context": 512, "width": 8, "layers": 1, "heads": 2, "tokenizer_vocab": tokenizer.vocab_size},
         "initialization": "random",
         "pretrained_weights": False,
         "external_inference_apis": False,
