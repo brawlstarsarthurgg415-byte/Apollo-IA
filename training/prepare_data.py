@@ -5,9 +5,9 @@ import json
 import re
 from pathlib import Path
 
-from apollo.dataset import MAX_BYTES, collect_one, read_jsonl, risk_findings, validate_source
+from apollo.dataset import (MAX_BYTES, collect_one, read_jsonl, read_approved_manifest, risk_findings, validate_source)
 from apollo.safe_files import (
-    exclusive_file_lock, read_regular_file, write_new_regular_file, write_regular_file,
+    exclusive_file_lock, read_regular_file, unlink_regular_file, write_new_regular_file, write_regular_file,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -28,9 +28,171 @@ def collect(manifest_path: Path, source_id: str | None = None):
 def approved_source_ids() -> dict[tuple[str, str], str]:
     found = {}
     for directory in (DATA / "corpus", DATA / "validation"):
-        for item in read_jsonl(directory / "manifest.jsonl"):
-            found[(str(item.get("source_id", "")), str(item.get("project", "")))] = directory.name
+        for item in read_approved_manifest(directory / "manifest.jsonl", directory.name):
+            found[(item["source_id"], item["project"])] = directory.name
     return found
+
+
+def _source_slug(source_id: str) -> str:
+    return re.sub(r"[^a-zA-Z0-9_-]+", "-", str(source_id))[:48].strip("-") or "source"
+
+
+def recover_inbox_orphans(manifest_path: Path, inbox: Path) -> int:
+    """Rebuild missing sidecars only from one matching reviewed source registry row.
+
+    Recovered metadata is explicitly marked and still requires the normal human
+    preview/approval path. It is never promoted to a training split here.
+    """
+    sources = read_jsonl(manifest_path)
+    recovered = 0
+    for candidate in sorted(inbox.glob("*.txt")):
+        sidecar = candidate.with_suffix(candidate.suffix + ".json")
+        if sidecar.exists():
+            continue
+        try:
+            content = read_regular_file(candidate, MAX_BYTES)
+        except OSError as exc:
+            print(f"REJEITADO: órfão da inbox não é um arquivo regular estável ({candidate.name}): {exc}")
+            continue
+        digest = hashlib.sha256(content).hexdigest()
+        matches = []
+        for source in sources:
+            try:
+                _host, suffix = validate_source(source)
+            except (KeyError, TypeError, ValueError):
+                continue
+            expected = f"{_source_slug(source['source_id'])}-{digest[:12]}{suffix}.txt"
+            if candidate.name == expected:
+                matches.append((source, suffix))
+        if len(matches) != 1:
+            reason = "nenhuma fonte revisada corresponde" if not matches else "mais de uma fonte corresponde"
+            print(f"ÓRFÃO NÃO RECUPERADO: {candidate.name}; {reason}. O arquivo foi preservado.")
+            continue
+        source, suffix = matches[0]
+        metadata = dict(source)
+        metadata.update({
+            "sha256": digest,
+            "downloaded_at": "recovered-after-interruption",
+            "original_extension": suffix,
+            "inbox_file": candidate.name,
+            "review_status": "pending_human_review",
+            "recovered_after_interruption": True,
+            "recovery_warning": (
+                "Metadados reconstruídos por correspondência do nome/hash parcial com sources.jsonl; "
+                "confirme autoria, licença, origem, revisão dos termos e privacidade antes da aprovação."
+            ),
+        })
+        try:
+            write_new_regular_file(
+                sidecar,
+                json.dumps(metadata, ensure_ascii=False, indent=2).encode("utf-8"),
+                maximum_bytes=256_000,
+            )
+        except (OSError, ValueError) as exc:
+            print(f"RECUPERAÇÃO INCOMPLETA: {candidate.name}; sidecar não publicado: {exc}")
+            continue
+        print(f"Metadados recuperados para {candidate.name}; permanece pendente de revisão humana.")
+        recovered += 1
+    return recovered
+
+
+def recover_published_orphans(data_root: Path) -> int:
+    """Offer manifest repair only when the exact inbox bytes and provenance sidecar remain."""
+    recovered = 0
+    inbox = data_root / "inbox"
+    for split in ("corpus", "validation"):
+        directory = data_root / split
+        if not directory.is_dir():
+            continue
+        manifest_path = directory / "manifest.jsonl"
+        try:
+            records = read_approved_manifest(manifest_path, split)
+            manifest_bytes = read_regular_file(manifest_path, 64 * 1024 * 1024)
+        except FileNotFoundError:
+            records, manifest_bytes = [], b""
+        except (OSError, ValueError) as exc:
+            print(f"RECUPERAÇÃO BLOQUEADA: manifesto de {split} inválido/inseguro: {exc}")
+            continue
+        registered = {row["file"] for row in records}
+        for published in sorted(directory.glob("*.txt")):
+            if published.name in registered:
+                continue
+            try:
+                content = read_regular_file(published, MAX_BYTES)
+            except OSError as exc:
+                print(f"ÓRFÃO PUBLICADO NÃO RECUPERADO: {published.name}; arquivo inseguro: {exc}")
+                continue
+            digest = hashlib.sha256(content).hexdigest()
+            matches = []
+            for sidecar in sorted(inbox.glob("*.txt.json")):
+                try:
+                    meta = json.loads(read_regular_file(sidecar, 256_000).decode("utf-8"))
+                    if not isinstance(meta, dict) or meta.get("sha256") != digest:
+                        continue
+                    validate_source(meta)
+                    inbox_name = meta.get("inbox_file")
+                    if not isinstance(inbox_name, str) or Path(inbox_name).name != inbox_name:
+                        continue
+                    inbox_bytes = read_regular_file(inbox / inbox_name, MAX_BYTES)
+                    if hashlib.sha256(inbox_bytes).hexdigest() != digest:
+                        continue
+                    matches.append(meta)
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError, ValueError):
+                    continue
+            if len(matches) != 1:
+                print(
+                    f"ÓRFÃO PUBLICADO NÃO RECUPERADO: {published.name}; "
+                    "não existe uma única origem inbox verificável. Arquivo preservado."
+                )
+                continue
+            meta = matches[0]
+            prompt = (
+                f"Arquivo órfão {split}/{published.name} corresponde a "
+                f"{meta['project']} ({meta['license']}). Confirma que revisou autoria, licença, "
+                "origem e privacidade e que aprovou este split? [s/N] "
+            )
+            if input(prompt).strip().lower() != "s":
+                print(f"Manifesto não alterado para {published.name}.")
+                continue
+            try:
+                with exclusive_file_lock(data_root / ".promotion.lock"):
+                    current = approved_source_ids()
+                    other_splits = {
+                        old_split for (source_id, project), old_split in current.items()
+                        if source_id == meta["source_id"] or project == meta["project"]
+                    }
+                    if other_splits and split not in other_splits:
+                        raise ValueError("A mesma fonte/projeto já aparece no outro split.")
+                    refreshed = read_approved_manifest(manifest_path, split)
+                    if any(row["file"] == published.name for row in refreshed):
+                        print(f"Já reconciliado por outra instância: {published.name}.")
+                        continue
+                    record = {
+                        "source_id": meta["source_id"], "project": meta["project"],
+                        "url": meta["url"], "revision": meta["revision"],
+                        "license": meta["license"], "attribution": meta["attribution"],
+                        "sha256": digest, "file": published.name, "split": split,
+                        "human_reviewed": True, "recovered_after_interruption": True,
+                    }
+                    # Rebuild from the latest complete manifest under the cooperative lock.
+                    manifest_bytes = read_regular_file(manifest_path, 64 * 1024 * 1024) if manifest_path.exists() else b""
+                    updated = manifest_bytes + json.dumps(record, ensure_ascii=False).encode("utf-8") + b"\\n"
+                    write_regular_file(manifest_path, updated, maximum_bytes=64 * 1024 * 1024)
+            except (OSError, ValueError) as exc:
+                print(f"RECUPERAÇÃO DO MANIFESTO FALHOU para {published.name}: {exc}")
+                continue
+            print(f"Manifesto reconciliado para {split}/{published.name}; revisão humana registrada.")
+            recovered += 1
+    return recovered
+
+
+def recover(manifest_path: Path):
+    inbox_count = recover_inbox_orphans(manifest_path, DATA / "inbox")
+    manifest_count = recover_published_orphans(DATA)
+    print(
+        f"Recuperação encerrada: {inbox_count} sidecar(s) reconstruído(s), "
+        f"{manifest_count} manifesto(s) reconciliado(s). Nada foi promovido sem confirmação."
+    )
 
 
 def review():
