@@ -1,0 +1,116 @@
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from apollo.dataset import read_approved_manifest
+from apollo.learning import LocalMemoryStore, TrainingExampleStore
+
+
+class LocalMemoryTests(unittest.TestCase):
+    def test_memory_is_explicit_private_retrieval_and_can_be_deleted(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = LocalMemoryStore(Path(temp))
+            item = store.add("Apollo deve preferir exemplos pequenos e explicar pressupostos.")
+            self.assertEqual(len(store.list()), 1)
+            self.assertEqual(store.search("exemplos pequenos"), [item])
+            self.assertEqual((Path(temp) / "memory.json").stat().st_mode & 0o777, 0o600)
+            self.assertTrue(store.delete(item["id"]))
+            self.assertEqual(store.list(), [])
+
+    def test_memory_refuses_personal_data_and_secrets(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = LocalMemoryStore(Path(temp))
+            with self.assertRaisesRegex(ValueError, "personal data or secret"):
+                store.add("Contato de teste: pessoa@example.com")
+            with self.assertRaisesRegex(ValueError, "personal data or secret"):
+                store.add("API_KEY = " + "s" * 28)
+            self.assertEqual(store.list(), [])
+
+    def test_memory_does_not_capture_chat_automatically(self):
+        with tempfile.TemporaryDirectory() as temp:
+            memory = LocalMemoryStore(Path(temp))
+            # The store exposes only explicit add(); reading/listing never imports
+            # shell history or any other conversation source.
+            self.assertEqual(memory.list(), [])
+            self.assertEqual(memory.search("Apollo tarefa"), [])
+
+
+class TrainingExampleCurationTests(unittest.TestCase):
+    def _add(self, store):
+        return store.add(
+            "def soma(a, b):\\n    return a + b\\n",
+            source="Exemplo escrito especificamente para ensinar Apollo",
+            author="Autoria própria confirmada",
+            license_name="MIT",
+        )
+
+    def test_example_must_be_approved_before_export(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = TrainingExampleStore(root / "home")
+            item = self._add(store)
+            with self.assertRaisesRegex(ValueError, "explicitly reviewed and approved"):
+                store.export_approved(item["id"], root / "data", "corpus")
+            self.assertFalse((root / "data" / "corpus").exists())
+
+    def test_pending_example_can_be_revised_approved_and_exported_to_chosen_split(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = TrainingExampleStore(root / "home")
+            item = self._add(store)
+            edited = store.revise(item["id"], "def soma(a, b):\\n    return int(a) + int(b)\\n")
+            self.assertEqual(edited["status"], "pending_review")
+            self.assertEqual(edited["revisions"], 1)
+            approved = store.approve(item["id"])
+            self.assertEqual(approved["status"], "approved")
+            self.assertTrue(approved["authorship_reviewed"])
+            with self.assertRaisesRegex(ValueError, "Only pending examples can be revised"):
+                store.revise(item["id"], "replacement")
+            result = store.export_approved(item["id"], root / "data", "corpus")
+            self.assertEqual(result["status"], "exported")
+            manifest = read_approved_manifest(root / "data" / "corpus" / "manifest.jsonl", "corpus")
+            self.assertEqual(len(manifest), 1)
+            row = manifest[0]
+            self.assertEqual(row["origin_type"], "user_provided")
+            self.assertEqual(row["split"], "corpus")
+            payload = (root / "data" / "corpus" / row["file"]).read_bytes()
+            self.assertEqual(hashlib.sha256(payload).hexdigest(), row["sha256"])
+            self.assertEqual(store.export_approved(item["id"], root / "data", "corpus")["status"], "already_exported")
+
+    def test_training_example_can_be_deleted_before_approval(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = TrainingExampleStore(Path(temp))
+            item = self._add(store)
+            self.assertTrue(store.delete(item["id"]))
+            self.assertEqual(store.list(), [])
+
+    def test_training_example_rejects_unknown_license_and_private_data(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = TrainingExampleStore(Path(temp))
+            with self.assertRaisesRegex(ValueError, "allowlist"):
+                store.add("synthetic text", source="local", author="author", license_name="Unknown")
+            with self.assertRaisesRegex(ValueError, "personal data or secret"):
+                store.add(
+                    "api_key = " + "x" * 30,
+                    source="local", author="author", license_name="MIT",
+                )
+            self.assertEqual(store.list(), [])
+
+    def test_export_refuses_a_corrupt_or_incomplete_existing_manifest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = TrainingExampleStore(root / "home")
+            item = self._add(store)
+            store.approve(item["id"])
+            target = root / "data" / "corpus"
+            target.mkdir(parents=True)
+            (target / "manifest.jsonl").write_bytes(b'{"incomplete": true}')
+            with self.assertRaisesRegex(ValueError, "incomplete final record"):
+                store.export_approved(item["id"], root / "data", "corpus")
+            self.assertEqual(list(target.glob("*.txt")), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
