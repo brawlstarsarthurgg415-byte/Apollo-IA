@@ -199,7 +199,11 @@ class KaggleNotebookTests(unittest.TestCase):
         notebook = self.load_notebook()
         source = "".join(notebook["cells"][3]["source"])
         source = source.split("\nif DATA_ROOT is None:", 1)[0]
-        namespace = {"Path": Path, "hashlib": hashlib, "json": json, "re": re}
+        namespace = {
+            "Path": Path, "hashlib": hashlib, "json": json, "re": re,
+            # This test executes only the validator cell; exercise it with a bounded synthetic reader.
+            "safe_read_bytes": lambda path, maximum_bytes: path.read_bytes()[: maximum_bytes + 1],
+        }
         exec(compile(source, "notebook-data-validation", "exec"), namespace)
         tasks = namespace["HELD_OUT_EVALUATION_TASKS"]
         prompt, criteria = tasks[0][1], tasks[0][2]
