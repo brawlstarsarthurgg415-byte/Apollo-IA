@@ -1,4 +1,6 @@
 import json
+import hashlib
+import re
 import os
 import tempfile
 import unittest
@@ -89,6 +91,39 @@ class KaggleNotebookTests(unittest.TestCase):
         self.assertIn("HELD_OUT_EVALUATION_TASKS", source)
         self.assertIn('(("training", train_docs), ("validation", val_docs))', source)
         self.assertIn("cannot rule out semantic leakage", source)
+
+    def test_notebook_validator_flags_evaluation_overlap_in_train_and_validation(self):
+        notebook = self.load_notebook()
+        source = "".join(notebook["cells"][3]["source"])
+        namespace = {"Path": Path, "hashlib": hashlib, "json": json, "re": re}
+        exec(compile(source, "notebook-data-validation", "exec"), namespace)
+        tasks = namespace["HELD_OUT_EVALUATION_TASKS"]
+        prompt, criteria = tasks[0][1], tasks[0][2]
+        evaluation_text = prompt + "\n" + "\n".join(criteria)
+
+        for target_split in ("corpus", "validation"):
+            with self.subTest(target_split=target_split), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                train_dir, val_dir = root / "corpus", root / "validation"
+                train_dir.mkdir()
+                val_dir.mkdir()
+                train_text = evaluation_text if target_split == "corpus" else "unrelated training fixture"
+                val_text = evaluation_text if target_split == "validation" else "independent validation fixture"
+                for folder, filename, text, split, source_id, project in (
+                    (train_dir, "train.txt", train_text, "corpus", "train-source", "train-project"),
+                    (val_dir, "validation.txt", val_text, "validation", "validation-source", "validation-project"),
+                ):
+                    (folder / filename).write_text(text, encoding="utf-8")
+                    row = {
+                        "source_id": source_id, "project": project, "split": split,
+                        "license": "MIT", "attribution": "Original synthetic test fixture",
+                        "url": "https://example.invalid/apollo-fixture", "revision": "test-v1",
+                        "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                        "file": filename, "human_reviewed": True,
+                    }
+                    (folder / "manifest.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "held-out evaluation tasks in " + target_split):
+                    namespace["validate_external_data"](root)
 
     def test_notebook_hashes_original_file_bytes_before_decoding(self):
         notebook = self.load_notebook()
