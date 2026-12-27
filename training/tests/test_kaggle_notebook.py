@@ -74,6 +74,14 @@ class KaggleNotebookTests(unittest.TestCase):
         self.assertIn("torch.isfinite(probe_loss)", helper)
         self.assertIn("torch.isfinite(gradient)", helper)
         self.assertIn("backward_finite_device_ids", helper)
+        self.assertIn("cpu_rng = torch.get_rng_state()", helper)
+        self.assertIn("cuda_rng = torch.cuda.get_rng_state_all()", helper)
+        self.assertIn("torch.set_rng_state(cpu_rng)", helper)
+        self.assertIn("torch.cuda.set_rng_state_all(cuda_rng)", helper)
+        self.assertLess(
+            helper.index("model_base.zero_grad(set_to_none=True)"),
+            helper.index("probe_logits = model(probe_x)"),
+        )
         self.assertIn('"probe_is_training_step": False', helper)
         self.assertIn('"status": "verified_probe_forward_backward_finite"', helper)
         self.assertIn('GPU_PROBE.get("probe_gradients_finite") is True', summary)
