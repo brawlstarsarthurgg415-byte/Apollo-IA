@@ -122,8 +122,8 @@ def _near_duplicate_candidates(train_docs: list[tuple[str, str, str]],
 
 
 
-def _evaluation_overlap_candidates(train_docs):
-    """Flag exact or high-overlap text reuse of the held-out programming task prompts."""
+def _evaluation_overlap_candidates(documents):
+    """Flag exact or high-overlap text reuse of held-out task prompts in one split."""
     task_path = Path(__file__).resolve().parent / "evaluation" / "code_tasks.jsonl"
     if not task_path.is_file():
         return []
@@ -144,7 +144,7 @@ def _evaluation_overlap_candidates(train_docs):
         tasks.append((str(row.get("task_id", line_number)), " ".join(tokens), shingles))
 
     matches = []
-    for filename, text, _raw_sha in train_docs:
+    for filename, text, _raw_sha in documents:
         normalized = " ".join(re.findall(r"\w+", text.casefold()))
         for task_id, task_text, shingles in tasks:
             if task_text and task_text in normalized:
@@ -187,17 +187,19 @@ def validate_split(train_dir: str | Path, validation_dir: str | Path):
         pairs = [f"{train_name} ↔ {val_name}" for train_name, val_name in near[:5]]
         raise ValueError("Potential near-duplicate content between training and validation: " + ", ".join(pairs))
 
-    held_out_overlap = _evaluation_overlap_candidates(train_docs)
-    if held_out_overlap:
-        details = [
-            f"{filename} ↔ {task_id} ({ratio:.0%} textual overlap)"
-            for filename, task_id, ratio in held_out_overlap[:5]
-        ]
-        raise ValueError(
-            "Potential textual overlap with held-out evaluation task(s): "
-            + ", ".join(details)
-            + ". Review manually and keep evaluation projects out of training."
-        )
+    for split_name, split_docs in (("training", train_docs), ("validation", val_docs)):
+        held_out_overlap = _evaluation_overlap_candidates(split_docs)
+        if held_out_overlap:
+            details = [
+                f"{filename} ↔ {task_id} ({ratio:.0%} textual overlap)"
+                for filename, task_id, ratio in held_out_overlap[:5]
+            ]
+            raise ValueError(
+                f"Potential textual overlap with held-out evaluation task(s) in {split_name}: "
+                + ", ".join(details)
+                + ". Text comparison is only a heuristic and cannot rule out semantic leakage; "
+                "review projects and content manually."
+            )
     return train_docs, val_docs
 
 
