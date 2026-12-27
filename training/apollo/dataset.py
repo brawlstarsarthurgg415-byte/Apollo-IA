@@ -191,18 +191,111 @@ def collect_one(row: dict, inbox: str | Path) -> dict:
     return metadata
 
 
+def _json_object_without_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def validate_manifest_record(row, expected_split: str, line_number: int = 1) -> dict:
+    """Validate one approved dataset manifest record without coercing invalid types."""
+    if not isinstance(row, dict):
+        raise ValueError(f"Manifest line {line_number}: each record must be a JSON object.")
+    required = (
+        "source_id", "project", "split", "license", "attribution",
+        "url", "revision", "sha256", "file",
+    )
+    for field in required:
+        if not isinstance(row.get(field), str) or not row[field].strip():
+            raise ValueError(f"Manifest line {line_number}: '{field}' must be a non-empty string.")
+    if row.get("human_reviewed") is not True:
+        raise ValueError(f"Manifest line {line_number}: human_reviewed must be true.")
+    if row["split"] != expected_split:
+        raise ValueError(
+            f"Manifest line {line_number}: split must be '{expected_split}', not '{row['split']}'."
+        )
+    if row["license"] not in ALLOWED_LICENSES:
+        raise ValueError(f"Manifest line {line_number}: license is not in the Apollo allowlist.")
+    if not re.fullmatch(r"[0-9a-f]{64}", row["sha256"]):
+        raise ValueError(f"Manifest line {line_number}: sha256 must contain exactly 64 lowercase hex characters.")
+    filename = row["file"]
+    if Path(filename).name != filename or filename in {".", ".."} or not filename.endswith(".txt"):
+        raise ValueError(f"Manifest line {line_number}: file must be a plain .txt filename.")
+    source = dict(row)
+    source.update({
+        "license_verified": True,
+        "terms_reviewed": True,
+        "robots_reviewed": True,
+        "privacy_reviewed": True,
+        "approved": True,
+    })
+    try:
+        validate_source(source)
+    except (KeyError, ValueError) as exc:
+        raise ValueError(f"Manifest line {line_number}: invalid source provenance: {exc}") from exc
+    return row
+
+
+def read_approved_manifest(path: str | Path, expected_split: str) -> list[dict]:
+    """Read strict, complete JSONL records; partial final lines and invalid shapes fail closed."""
+    path = Path(path)
+    try:
+        raw = read_regular_file(path, 64 * 1024 * 1024)
+    except FileNotFoundError:
+        return []
+    if not raw:
+        return []
+    if not raw.endswith(b"\\n"):
+        raise ValueError(f"Manifest {path} ends with an incomplete record (missing final newline).")
+    try:
+        decoded = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"Manifest {path} is not valid UTF-8.") from exc
+    records = []
+    seen_files = set()
+    seen_sources = set()
+    seen_projects = set()
+    for number, line in enumerate(decoded.splitlines(), 1):
+        if not line.strip():
+            raise ValueError(f"Manifest {path}:{number} contains an empty record.")
+        try:
+            row = json.loads(line, object_pairs_hook=_json_object_without_duplicate_keys)
+        except (json.JSONDecodeError, ValueError) as exc:
+            raise ValueError(f"Manifest {path}:{number} has invalid JSON: {exc}") from exc
+        validate_manifest_record(row, expected_split, number)
+        if row["file"] in seen_files:
+            raise ValueError(f"Manifest {path}:{number} duplicates file '{row['file']}'.")
+        if row["source_id"] in seen_sources or row["project"] in seen_projects:
+            raise ValueError(f"Manifest {path}:{number} duplicates source_id or project within the same split.")
+        seen_files.add(row["file"])
+        seen_sources.add(row["source_id"])
+        seen_projects.add(row["project"])
+        records.append(row)
+    return records
+
+
 def read_jsonl(path: str | Path) -> list[dict]:
     path = Path(path)
     try:
         raw = read_regular_file(path, 64 * 1024 * 1024)
     except FileNotFoundError:
         return []
+    try:
+        decoded = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"Invalid UTF-8 JSONL in {path}") from exc
     records = []
-    for number, line in enumerate(raw.decode("utf-8").splitlines(), 1):
+    for number, line in enumerate(decoded.splitlines(), 1):
         if not line.strip():
             continue
         try:
-            records.append(json.loads(line))
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"Invalid JSONL in {path}:{number}") from exc
+            row = json.loads(line, object_pairs_hook=_json_object_without_duplicate_keys)
+        except (json.JSONDecodeError, ValueError) as exc:
+            raise ValueError(f"Invalid JSONL in {path}:{number}: {exc}") from exc
+        if not isinstance(row, dict):
+            raise ValueError(f"Invalid JSONL in {path}:{number}: each record must be a JSON object.")
+        records.append(row)
     return records
