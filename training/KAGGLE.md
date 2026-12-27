@@ -90,3 +90,7 @@ A avaliação registra respostas e análise sintática estática opcional. Teste
 - 100 agentes é meta arquitetural, não promessa de 100 inferências simultâneas no Kaggle gratuito.
 - O custo só pode ser R$ 0 quando o editor mostrar quota gratuita disponível e você selecionar o acelerador gratuito. A disponibilidade varia por conta e horário.
 - Nenhuma sessão Kaggle real foi iniciada ou testada por este trabalho.
+
+
+## Correção do relatório multi-GPU
+O campo gpu_probe é apenas um probe diagnóstico e não conta como passo de treino. Estados RNG de CPU e CUDA são salvos antes e restaurados em finally. O campo gpu_training_evidence coleta IDs separadamente nos hooks de forward e backward durante os passos reais de otimização. multi_gpu_work_verified só é verdadeiro se as duas GPUs escolhidas aparecem nas duas evidências de treino e pelo menos um passo conclui. multi_gpu_training_requested sozinho é somente configuração. Sem execução em hardware físico, não declare teste real com duas GPUs.
