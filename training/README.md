@@ -159,4 +159,13 @@ O armazenamento de tarefas atual é recuperável e marca jobs interrompidos como
 
 Para preservar versões, use um diretório de saída diferente em cada experimento (por exemplo runs/apollo-v001, runs/apollo-v002); não retome nem sobrescreva o único checkpoint que pretende manter como rollback. Avalie cada versão com data/validation independente e com tarefas inéditas de avaliação; compare métricas e faça revisão humana antes de carregá-la. Para voltar manualmente, use /model load runs/apollo-v001/checkpoint.pt. Ainda não há promoção automática, detecção confiável de esquecimento nem rollback automático baseado em benchmark de programação. loss e perplexity não provam competência em código.
 
+A retomada mantém a política estrita por padrão: qualquer alteração no conteúdo ou manifesto do treino/validação bloqueia `--resume`. Depois de revisar e aprovar novos exemplos, pode-se criar uma nova versão copiando o checkpoint e tokenizer anteriores e declarar explicitamente a revisão do dataset:
+```bash
+mkdir -p runs/apollo-v002
+cp runs/apollo-v001/checkpoint.pt runs/apollo-v002/checkpoint.pt
+cp runs/apollo-v001/tokenizer.json runs/apollo-v002/tokenizer.json
+python train.py --data data/corpus --validation-data data/validation --out runs/apollo-v002 --resume --resume-data-policy update --steps 200
+```
+A opção `update` mantém pesos, tokenizer e estado do optimizer, treina com os datasets atualizados após validar novamente a separação treino/validação e registra fingerprints antigos/novos no checkpoint e no resumo. Ela **não** adiciona conversas ao dataset, não aprova dados, não mistura os splits e não inicia em background. Use apenas depois de aprovar manualmente os novos exemplos; mantenha `apollo-v001` intacto para rollback. Sem a flag, a política continua `strict`.
+
 O modelo é inicializado aleatoriamente e o treino implementado não carrega pesos pré-treinados nem usa APIs de inferência de terceiros. A CLI básica, memória e fila de exemplos não importam PyTorch; treino e inferência experimental continuam dependendo de PyTorch. O limite de 10B parâmetros únicos combinados, 100 agentes ativos e 200 cadastrados/aguardando é uma meta arquitetural condicionada a hardware e medições, não capacidade comprovada.
