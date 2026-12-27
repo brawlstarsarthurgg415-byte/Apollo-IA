@@ -112,6 +112,20 @@ class TrainingSmokeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "near-duplicate"):
                 validate_split(train_dir, val_dir)
 
+    def test_validation_split_also_rejects_public_evaluation_task_overlap(self):
+        with tempfile.TemporaryDirectory() as temp:
+            train_dir, val_dir = self._dataset(Path(temp))
+            task_path = Path(__file__).resolve().parents[1] / "evaluation" / "code_tasks.jsonl"
+            task = json.loads(task_path.read_text(encoding="utf-8").splitlines()[0])
+            copied = task["prompt"] + "\n" + "\n".join(task["acceptance_criteria"])
+            (val_dir / "validacao.txt").write_text(copied, encoding="utf-8")
+            self._write_manifest(
+                val_dir, [("validacao.txt", copied)],
+                "project-validacao", "repo-validacao", "validation",
+            )
+            with self.assertRaisesRegex(ValueError, "overlap.*validation"):
+                validate_split(train_dir, val_dir)
+
     def test_real_pytorch_smoke_training_and_checkpoint_evaluation(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
