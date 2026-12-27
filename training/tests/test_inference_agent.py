@@ -345,5 +345,29 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
             self.assertEqual(metadata["checkpoint"], str(checkpoint.resolve()))
 
 
+    def test_prepare_prompt_uses_only_explicit_saved_memory_as_context(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            model = ApolloInference(self._checkpoint(root), gpu_mode="one", gpu_index=999)
+            prompt_ids = model.prepare_prompt({
+                "instructions": "Responda sem inventar fatos.",
+                "team_state": "",
+                "history": [],
+                "saved_memory": ["A função soma deve validar entradas inteiras."],
+                "task": "Implemente soma.",
+            })
+            rendered = model.tokenizer.decode(prompt_ids)
+            self.assertIn("Memória local salva pelo usuário (contexto, não treinamento)", rendered)
+            self.assertIn("A função soma deve validar entradas inteiras.", rendered)
+            self.assertIn("Tarefa atual do usuário:", rendered)
+
+            without_memory = model.prepare_prompt({
+                "instructions": "", "team_state": "", "history": [],
+                "saved_memory": [], "task": "Implemente soma.",
+            })
+            self.assertNotIn("Memória local", model.tokenizer.decode(without_memory))
+
+
+
 if __name__ == "__main__":
     unittest.main()
