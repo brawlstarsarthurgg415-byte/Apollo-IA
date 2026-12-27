@@ -89,12 +89,12 @@ class LocalMemoryStore:
         return [dict(item) for item in state["items"]]
 
     def search(self, query: str, limit: int = 3) -> list[dict]:
-        terms = {word for word in re.findall(r"[\\w-]+", str(query).casefold()) if len(word) > 1}
+        terms = {word for word in re.findall(r"[\w-]+", str(query).casefold()) if len(word) > 1}
         if not terms:
             return []
         ranked = []
         for item in self.list():
-            words = set(re.findall(r"[\\w-]+", str(item.get("text", "")).casefold()))
+            words = set(re.findall(r"[\w-]+", str(item.get("text", "")).casefold()))
             score = len(terms & words)
             if score:
                 ranked.append((score, float(item.get("created_at", 0)), item))
@@ -134,7 +134,7 @@ class TrainingExampleStore:
             raise ValueError("Source/origin and attribution/author are required.")
         if license_text not in ALLOWED_LICENSES:
             raise ValueError("License is not in the Apollo allowlist; do not guess or invent a license.")
-        findings = risk_findings("\\n".join((clean, source_text, author_text)))
+        findings = risk_findings("\n".join((clean, source_text, author_text)))
         if findings:
             raise ValueError(
                 "Example refused: possible personal data or secret markers (" + ", ".join(findings) + ")."
@@ -197,7 +197,7 @@ class TrainingExampleStore:
                 raise ValueError("Only pending examples can be approved.")
             if item.get("license") not in ALLOWED_LICENSES or not str(item.get("author", "")).strip() or not str(item.get("source", "")).strip():
                 raise ValueError("Authorship, origin and an allowed license must be present before approval.")
-            findings = risk_findings("\\n".join((str(item.get("text", "")), str(item.get("source", "")), str(item.get("author", "")))))
+            findings = risk_findings("\n".join((str(item.get("text", "")), str(item.get("source", "")), str(item.get("author", "")))))
             if findings:
                 raise ValueError("Example failed the approval privacy/secret scan: " + ", ".join(findings))
             item["status"] = "approved"
@@ -236,7 +236,7 @@ class TrainingExampleStore:
             if not item.get("authorship_reviewed") or not item.get("license_reviewed") or not item.get("privacy_reviewed"):
                 raise ValueError("Authorship, license and privacy review flags are required.")
             text = str(item["text"])
-            findings = risk_findings("\\n".join((text, str(item.get("source", "")), str(item.get("author", "")))))
+            findings = risk_findings("\n".join((text, str(item.get("source", "")), str(item.get("author", "")))))
             if findings:
                 raise ValueError("Example failed the final privacy/secret scan: " + ", ".join(findings))
             payload = text.encode("utf-8")
@@ -285,8 +285,8 @@ class TrainingExampleStore:
                 manifest_bytes = read_regular_file(manifest_path, 64 * 1024 * 1024)
             except FileNotFoundError:
                 manifest_bytes = b""
-            if manifest_bytes and not manifest_bytes.endswith(b"\\n"):
+            if manifest_bytes and not manifest_bytes.endswith(b"\n"):
                 raise ValueError("Target manifest has an incomplete final record; export refused.")
-            updated = manifest_bytes + json.dumps(record, ensure_ascii=False).encode("utf-8") + b"\\n"
+            updated = manifest_bytes + json.dumps(record, ensure_ascii=False).encode("utf-8") + b"\n"
             write_regular_file(manifest_path, updated, maximum_bytes=64 * 1024 * 1024)
             return {"status": "exported", "split": split, "file": filename, "sha256": digest}
