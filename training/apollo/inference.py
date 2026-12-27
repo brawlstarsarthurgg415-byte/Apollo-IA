@@ -155,12 +155,12 @@ class ApolloInference:
                         rendered_history.append(f"{item[0]}: {item[1]}")
                     else:
                         rendered_history.append(str(item))
-                history = "\\n".join(rendered_history)
+                history = "\n".join(rendered_history)
             if not isinstance(history, str):
                 raise ValueError("O histórico precisa ser texto ou uma lista de turnos.")
             if not isinstance(saved_memory, (list, tuple)) or not all(isinstance(item, str) for item in saved_memory):
                 raise ValueError("A memória recuperada precisa ser uma lista de textos.")
-            saved_memory_text = "\\n".join(item.strip() for item in saved_memory if item.strip())
+            saved_memory_text = "\n".join(item.strip() for item in saved_memory if item.strip())
             sections = {
                 "instructions": instructions,
                 "team_state": team_state,
@@ -184,15 +184,15 @@ class ApolloInference:
                 parts.append(sections["instructions"])
             if include_memory and sections["saved_memory"]:
                 parts.append(
-                    "Memória local salva pelo usuário (contexto, não treinamento):\\n"
+                    "Memória local salva pelo usuário (contexto, não treinamento):\n"
                     + sections["saved_memory"]
                 )
             if include_team and sections["team_state"]:
-                parts.append("Contexto da equipe:\\n" + sections["team_state"])
+                parts.append("Contexto da equipe:\n" + sections["team_state"])
             if include_history and sections["history"]:
-                parts.append("Histórico recente:\\n" + sections["history"])
-            parts.append("Tarefa atual do usuário:\\n" + sections["task"])
-            return "\\n\\n".join(parts)
+                parts.append("Histórico recente:\n" + sections["history"])
+            parts.append("Tarefa atual do usuário:\n" + sections["task"])
+            return "\n\n".join(parts)
 
         include_history = bool(sections["history"])
         include_team = bool(sections["team_state"])
