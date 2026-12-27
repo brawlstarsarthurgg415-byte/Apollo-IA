@@ -70,9 +70,10 @@ class TrainingBackgroundWorker:
         job["status"] = status
         job["message"] = message
         job["updated_at"] = time.time()
-        job.setdefault("events", []).append({
-            "at": job["updated_at"], "status": status, "message": message[:500],
-        })
+        events = job.setdefault("events", [])
+        events.append({"at": job["updated_at"], "status": status, "message": message[:500]})
+        if len(events) > 200:
+            del events[:-200]
 
     def _pid_state(self, job: dict[str, Any]) -> bool | None:
         """True=verified alive, False=dead/different PID, None=not safely inspectable."""
@@ -167,6 +168,8 @@ class TrainingBackgroundWorker:
                 raise ValueError(f"{field} must be a positive integer.") from exc
             if values[field] < 1:
                 raise ValueError(f"{field} must be a positive integer.")
+        if values["cpu_threads"] > max(1, os.cpu_count() or 1):
+            raise ValueError("cpu_threads cannot exceed the available logical CPU count.")
         if values["width"] % values["heads"]:
             raise ValueError("width must be divisible by heads.")
         try:
