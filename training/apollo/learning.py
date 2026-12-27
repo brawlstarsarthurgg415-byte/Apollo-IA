@@ -15,7 +15,7 @@ from pathlib import Path
 from apollo.dataset import ALLOWED_LICENSES, read_approved_manifest, risk_findings, validate_manifest_record
 from apollo.runtime import state_dir
 from apollo.safe_files import (
-    exclusive_file_lock, read_regular_file, write_new_regular_file, write_regular_file,
+    exclusive_file_lock, read_regular_file, unlink_regular_file, write_new_regular_file, write_regular_file,
 )
 
 
@@ -211,18 +211,69 @@ class TrainingExampleStore:
             _save_state(self.path, state)
             return dict(item)
 
-    def delete(self, example_id: str) -> bool:
+    def delete(self, example_id: str, data_root: Path | None = None) -> bool:
         with exclusive_file_lock(self.lock):
             state = _read_state(self.path, "examples")
-            original = len(state["examples"])
             selected = next((item for item in state["examples"] if item.get("id") == example_id), None)
-            if selected and selected.get("exported_to"):
-                raise ValueError(
-                    "Example is already in a dataset; remove it through a reviewed dataset-maintenance operation."
-                )
-            state["examples"] = [item for item in state["examples"] if item.get("id") != example_id]
-            if len(state["examples"]) == original:
+            if selected is None:
                 return False
+            exported = selected.get("exported_to")
+            if exported:
+                if data_root is None:
+                    raise ValueError("This example was exported; data_root is required to retract its dataset file and manifest row.")
+                if not isinstance(exported, dict):
+                    raise ValueError("Export metadata is invalid; refusing to delete an unknown dataset file.")
+                split = exported.get("split")
+                filename = exported.get("file")
+                expected_sha = exported.get("sha256")
+                if split not in {"corpus", "validation"}:
+                    raise ValueError("Export metadata contains an invalid dataset split.")
+                if (not isinstance(filename, str) or Path(filename).name != filename
+                        or not filename.endswith(".txt")):
+                    raise ValueError("Export metadata contains an unsafe dataset filename.")
+                if not isinstance(expected_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
+                    raise ValueError("Export metadata contains an invalid SHA-256.")
+                root = Path(data_root).expanduser()
+                target = root / split
+                manifest_path = target / "manifest.jsonl"
+                with exclusive_file_lock(root / ".promotion.lock"):
+                    records = read_approved_manifest(manifest_path, split)
+                    matching = [
+                        row for row in records
+                        if row.get("file") == filename
+                        and row.get("source_id") == "user-taught-" + example_id
+                        and row.get("project") == "user-teaching-" + example_id
+                    ]
+                    if len(matching) > 1:
+                        raise ValueError("Multiple manifest rows match this teaching example; refusing ambiguous deletion.")
+                    if matching and matching[0].get("sha256") != expected_sha:
+                        raise ValueError("Dataset manifest hash differs from the approved example; refusing deletion.")
+                    payload = None
+                    try:
+                        payload = read_regular_file(target / filename, 20_000)
+                    except FileNotFoundError:
+                        pass
+                    if payload is not None:
+                        actual_sha = hashlib.sha256(payload).hexdigest()
+                        if actual_sha != expected_sha:
+                            raise ValueError("Dataset file hash differs from the approved example; refusing deletion.")
+                        unlink_regular_file(target / filename)
+                    if matching:
+                        remaining = [row for row in records if row.get("file") != filename]
+                        manifest_payload = b"".join(
+                            json.dumps(row, ensure_ascii=False).encode("utf-8") + b"\\n"
+                            for row in remaining
+                        )
+                        write_regular_file(
+                            manifest_path, manifest_payload, maximum_bytes=64 * 1024 * 1024
+                        )
+                    elif payload is not None:
+                        # The exact user-owned file was unregistered already; remove only
+                        # that checksum-matched orphan. Never touch a different file.
+                        pass
+            state["examples"] = [
+                item for item in state["examples"] if item.get("id") != example_id
+            ]
             _save_state(self.path, state)
             return True
 
