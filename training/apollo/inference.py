@@ -163,6 +163,8 @@ class ApolloInference:
                 if not generated:
                     logits[2] = float("-inf")
                 for byte in list(range(0, 32)) + [127]:
+                    if byte in (9, 10, 13):  # tab, LF and CR are valid text formatting
+                        continue
                     token_id = 4 + byte
                     if token_id < logits.shape[-1]:
                         logits[token_id] = float("-inf")
@@ -185,7 +187,9 @@ class ApolloInference:
         readable = bool(stripped) and len(words) >= 3
         if len(stripped) >= 24 and len(set(stripped)) <= 2:
             readable = False
-        useful = readable and "\ufffd" not in text and all(character.isprintable() for character in text)
+        useful = readable and "\ufffd" not in text and all(
+            character in "\t\n\r" or character.isprintable() for character in text
+        )
         self.last_generation = {
             "prompt_tokens": prompt_tokens,
             "tokens_generated": len(generated),
