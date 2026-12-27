@@ -43,6 +43,10 @@ Comandos: `/profile name TEXTO`, `/profile calls TEXTO`, `/profile tone TEXTO`, 
 
 Sem checkpoint carregado, a inferência fica inativa. Com um checkpoint próprio carregado, a conversa principal e um agente programming podem gerar propostas pelo mesmo objeto de modelo. O agente salva um artefato e eventos de progresso, mas não executa o código nem afirma que passou em testes; permanece aguardando revisão humana e validação isolada. A fila de planos continua bloqueada e perfis cadastrados não são agentes executores.
 
+
+## Contexto curto da conversa
+O contexto padrão do modelo é 128 tokens. O prompt do chat usa instruções essenciais compactas e a tarefa atual explícita. Quando o contexto fica cheio, a inferência remove primeiro todo o histórico (inclusive múltiplos turnos/marcadores repetidos) e depois o estado/resumo da equipe. Não remove instruções essenciais nem a tarefa atual em silêncio: se ainda não couber, informa os tokens necessários e o limite configurado. Instruções personalizadas longas também podem exceder um contexto pequeno; nesse caso, reduza o texto ou treine/configure um modelo com contexto maior.
+
 ## Testes e métricas
 `python -m unittest discover -s tests -v` executa testes de tensores PyTorch, causalidade, gradientes, manifests, deduplicação heurística, checkpoint, avaliação, CLI e orquestração. O smoke training usa snippets sintéticos próprios; não é treinamento representativo e não demonstra habilidade de programação.
 
@@ -85,12 +89,12 @@ O avaliador grava as respostas e pode analisar sintaxe Python via ast.parse sem 
 ## Revisão de inferência, checkpoint e avaliação
 - O contexto descarta histórico primeiro e resumo da equipe depois. Instruções essenciais e tarefa atual não são cortadas em silêncio: se não couberem, a chamada é recusada com indicação para reduzir o pedido.
 - Tokens estruturais que não representam texto são mascarados. Saída vazia ou somente espaços é relatada como ausência de resposta útil; isso não promete qualidade de um modelo ainda não treinado.
-- O carregador mantém torch.load com weights_only=True e limita tamanho do checkpoint/tokenizer, dimensões da configuração, quantidade de tensores e tamanho do state_dict. Isso não transforma arquivos desconhecidos em confiáveis: a desserialização ainda pode consumir memória excessiva antes das verificações do state_dict. Carregue somente artefatos de origem conhecida.
+- O carregador compartilhado por chat, agente e generate.py mantém torch.load com weights_only=True e limita tamanho do checkpoint/tokenizer, dimensões da configuração, quantidade de tensores e tamanho do state_dict. Isso não é sandbox: arquivos desconhecidos ainda podem consumir memória excessiva durante a desserialização, antes das verificações do state_dict. Carregue somente artefatos de origem conhecida.
 - O smoke CPU treina um checkpoint do zero por 8 passos, retoma por 4 e executa os comandos de carga, chat e agente com o checkpoint efetivo de passo 12. O artefato registra transcrição, dispositivo, passo, proposta e metadados. Isso verifica integração, não capacidade de programação.
 - As cinco tarefas de evaluation/code_tasks.jsonl verificam texto gerado e sintaxe Python opcional via ast.parse; não verificam correção funcional. Código candidato não é executado. functional_tests_run permanece zero sem sandbox descartável comprovadamente isolada.
 
 ## Dados de avaliação e sobreposição
-O conjunto público contém cinco tarefas sintéticas do projeto apollo-code-evaluation-v1. Atualmente não há corpus real de treino ou validação cadastrado: data/sources.jsonl está vazio e as pastas contêm apenas README. Portanto, não existe material futuro contra o qual comprovar ausência de vazamento. O treinamento deve comparar os arquivos futuros com as tarefas por texto exato e quase duplicatas, além de revisão semântica humana. Nenhuma checagem textual detecta com garantia que uma implementação ensine implicitamente a solução de uma tarefa descrita em linguagem natural.
+O conjunto público contém cinco tarefas sintéticas do projeto apollo-code-evaluation-v1. Atualmente não há corpus real de treino ou validação cadastrado: data/sources.jsonl está vazio e as pastas contêm apenas README. Portanto, não existe material futuro contra o qual comprovar ausência de vazamento. O treinamento compara os arquivos futuros de treino e validação com as cinco tarefas por texto exato e sobreposição de shingles, além de revisão semântica humana. A comparação textual é heurística: não garante ausência de vazamento semântico, de soluções equivalentes ou de paráfrases.
 
 ## Candidatos de corpus original — NÃO APROVADOS
 Lista preliminar para revisão do titular, ainda sem autorização de treino:
@@ -100,3 +104,7 @@ Lista preliminar para revisão do titular, ainda sem autorização de treino:
 - training/tests/ — testes e fixtures, sujeitos a revisão do conteúdo.
 
 Antes de incluir qualquer arquivo, conferir autoria/titularidade, licença e avisos, procedência de cada trecho, privacidade, dados pessoais, segredos/chaves e conteúdo de terceiros. Treino e validação precisam vir de projetos diferentes; o projeto de avaliação continua fora dos splits. Nenhum candidato foi copiado para o corpus ou usado em treinamento. A lista final e os arquivos precisam de aprovação explícita do usuário.
+
+
+## Triagem de segredos e dados pessoais
+A triagem automática de risk_findings sinaliza alguns formatos comuns de chaves privadas, tokens de provedores, JWT, cabeçalhos Bearer, credenciais em URLs de banco, variáveis de ambiente/JSON/YAML, e-mails e telefones. O filtro é somente um auxílio heurístico: pode produzir falsos positivos e falsos negativos, inclusive para formatos desconhecidos, segredos fragmentados ou codificados. **Revisão humana continua obrigatória** para cada arquivo, inclusive após a triagem automática. Não coloque segredos reais nos testes ou no repositório.
