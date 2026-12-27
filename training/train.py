@@ -147,7 +147,7 @@ def _evaluation_overlap_candidates(train_docs):
     for filename, text, _raw_sha in train_docs:
         normalized = " ".join(re.findall(r"\w+", text.casefold()))
         for task_id, task_text, shingles in tasks:
-            if task_text and (task_text in normalized or normalized in task_text):
+            if task_text and task_text in normalized:
                 matches.append((filename, task_id, 1.0))
                 continue
             if not shingles:
