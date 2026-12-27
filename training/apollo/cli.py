@@ -331,12 +331,18 @@ class ApolloShell:
             f"ESTADO DA EQUIPE:\n{team_context}\n"
             f"HISTÓRICO RECENTE:\n{conversation}\nUsuário: {message}\nApollo:"
         )
-        response = self.inference.generate(prompt, max_new_tokens=96, temperature=0.7)
-        self.chat_history.extend([("Usuário", message), ("Apollo", response)])
+        from apollo.inference import NoUsefulResponseError
+        try:
+            response = self.inference.generate(prompt, max_new_tokens=96, temperature=0.7)
+        except NoUsefulResponseError as exc:
+            response = ""
+            print("Sem resposta textual útil: " + str(exc))
+        self.chat_history.extend([("Usuário", message), ("Apollo", response or "[sem resposta útil]")])
         self.chat_history = self.chat_history[-12:]
         print("Apollo (modelo local experimental):")
-        print(response if response.strip() else "(O modelo não gerou uma resposta textual nesta chamada.)")
-        print("Aviso: checkpoint pequeno; a qualidade da resposta ainda não foi validada.")
+        if response:
+            print(response)
+        print("Aviso: checkpoint pequeno e não treinado para programação; qualidade não validada.")
 
     def run_agent(self, args):
         if len(args) < 3 or args[0].lower() != "run" or args[1].lower() != "programming":
@@ -354,6 +360,8 @@ class ApolloShell:
         print(f"Tarefa {result['task_id']} recebeu uma proposta.")
         print(f"Artefato: {result['artifact']}")
         print("Estado: aguardando revisão humana e validação isolada.")
+        if result.get("response_status") == "no_useful_response":
+            print("O checkpoint não produziu uma resposta textual útil; a proposta registra essa ausência.")
         print("Código gerado NÃO foi executado; testes funcionais NÃO foram realizados.")
 
     def command(self, line):
