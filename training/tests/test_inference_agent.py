@@ -16,7 +16,7 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
     def _checkpoint(self, folder):
         text = "def soma(a, b):\n    return a + b\n" * 10
         tokenizer = ByteBPETokenizer.train([text], vocab_size=260)
-        config = ApolloConfig(vocab_size=tokenizer.vocab_size, context=16, width=8, layers=1, heads=2, dropout=0.0)
+        config = ApolloConfig(vocab_size=tokenizer.vocab_size, context=512, width=8, layers=1, heads=2, dropout=0.0)
         torch.manual_seed(13)
         model = ApolloLM(config)
         checkpoint = folder / "checkpoint.pt"
