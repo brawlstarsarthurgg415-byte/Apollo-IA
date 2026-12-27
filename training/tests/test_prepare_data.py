@@ -159,6 +159,142 @@ class PrepareDataEndToEndTests(unittest.TestCase):
                 self.assertTrue(Path(summary.get("checkpoint_path", root / "runs" / "apollo-crlf-e2e" / "checkpoint.pt")).is_file()
                                 if "checkpoint_path" in summary else (root / "runs" / "apollo-crlf-e2e" / "checkpoint.pt").is_file())
 
+    def _write_inbox_candidate(self, data_root, source_id="synthetic-review", project="synthetic-review-project"):
+        import json
+        import hashlib
+        from pathlib import Path
+
+        inbox = data_root / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        content = b"def synthetic_value():\\n    return 42\\n"
+        row = self._source(source_id, project, "candidate")
+        name = f"{source_id}-{hashlib.sha256(content).hexdigest()[:12]}.py.txt"
+        candidate = inbox / name
+        candidate.write_bytes(content)
+        metadata = dict(row)
+        metadata.update({
+            "sha256": hashlib.sha256(content).hexdigest(),
+            "inbox_file": name,
+            "review_status": "pending_human_review",
+        })
+        candidate.with_suffix(candidate.suffix + ".json").write_text(
+            json.dumps(metadata, ensure_ascii=False), encoding="utf-8"
+        )
+        return candidate, content
+
+    def test_review_refuses_candidate_symlink_without_reading_target(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            candidate, content = self._write_inbox_candidate(data_root)
+            outside = root / "outside.py"
+            outside.write_bytes(content)
+            candidate.unlink()
+            try:
+                candidate.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            output = io.StringIO()
+            with patch.object(prepare_data, "DATA", data_root), patch("builtins.input", return_value="t"):
+                with contextlib.redirect_stdout(output):
+                    prepare_data.review()
+            self.assertIn("symlink", output.getvalue())
+            self.assertFalse((data_root / "corpus" / "manifest.jsonl").exists())
+            self.assertEqual(outside.read_bytes(), content)
+
+    def test_review_refuses_metadata_symlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            candidate, _content = self._write_inbox_candidate(data_root)
+            metadata_path = candidate.with_suffix(candidate.suffix + ".json")
+            outside = root / "outside.json"
+            outside.write_bytes(metadata_path.read_bytes())
+            metadata_path.unlink()
+            try:
+                metadata_path.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            output = io.StringIO()
+            with patch.object(prepare_data, "DATA", data_root):
+                with contextlib.redirect_stdout(output):
+                    prepare_data.review()
+            self.assertIn("metadados são link simbólico", output.getvalue())
+            self.assertFalse((data_root / "corpus" / "manifest.jsonl").exists())
+            self.assertTrue(outside.is_file())
+
+    def test_review_refuses_symlink_manifest_before_promoting(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            candidate, _content = self._write_inbox_candidate(data_root)
+            corpus = data_root / "corpus"
+            corpus.mkdir()
+            outside = root / "outside-manifest.jsonl"
+            outside.write_text("", encoding="utf-8")
+            manifest = corpus / "manifest.jsonl"
+            try:
+                manifest.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            with patch.object(prepare_data, "DATA", data_root), patch("builtins.input") as prompt:
+                with self.assertRaises(OSError):
+                    prepare_data.review()
+                prompt.assert_not_called()
+            self.assertFalse((corpus / candidate.name).exists())
+            self.assertEqual(outside.read_text(encoding="utf-8"), "")
+
+    def test_review_refuses_preexisting_predictable_temporary_symlink(self):
+        import apollo.safe_files as safe_files
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            candidate, content = self._write_inbox_candidate(data_root)
+            digest = hashlib.sha256(content).hexdigest()
+            destination = data_root / "corpus" / f"synthetic-review-{digest[:12]}.txt"
+            temporary = destination.with_name(f".{destination.name}.apollo-fixed.tmp")
+            outside = root / "sentinel"
+            outside.write_text("untouched", encoding="utf-8")
+            temporary.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                temporary.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            output = io.StringIO()
+            with (
+                patch.object(prepare_data, "DATA", data_root),
+                patch.object(safe_files.secrets, "token_hex", return_value="fixed"),
+                patch("builtins.input", return_value="t"),
+                contextlib.redirect_stdout(output),
+            ):
+                prepare_data.review()
+            self.assertIn("gravação segura não foi concluída", output.getvalue())
+            self.assertFalse(destination.exists())
+            self.assertFalse((destination.parent / "manifest.jsonl").exists())
+            self.assertEqual(outside.read_text(encoding="utf-8"), "untouched")
+
+    def test_review_refuses_incomplete_manifest_without_publishing_data(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            candidate, _content = self._write_inbox_candidate(data_root)
+            corpus = data_root / "corpus"
+            corpus.mkdir()
+            manifest = corpus / "manifest.jsonl"
+            original_manifest = b'{"source_id":"incomplete"}'
+            manifest.write_bytes(original_manifest)
+            output = io.StringIO()
+            with (
+                patch.object(prepare_data, "DATA", data_root),
+                patch("builtins.input", return_value="t"),
+                contextlib.redirect_stdout(output),
+            ):
+                prepare_data.review()
+            self.assertIn("Manifesto termina em registro incompleto", output.getvalue())
+            self.assertEqual(manifest.read_bytes(), original_manifest)
+            self.assertFalse((corpus / candidate.name).exists())
+
     def test_review_rejects_hash_divergence_after_collection(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
