@@ -232,7 +232,6 @@ class TrainingExampleStore:
         target = data_root / split
         other = data_root / ("validation" if split == "corpus" else "corpus")
         _private_directory(data_root)
-        _private_directory(target)
         with exclusive_file_lock(self.lock), exclusive_file_lock(data_root / ".promotion.lock"):
             state = _read_state(self.path, "examples")
             item = next((row for row in state["examples"] if row.get("id") == example_id), None)
@@ -242,6 +241,7 @@ class TrainingExampleStore:
                 raise ValueError("Example must be explicitly reviewed and approved before export.")
             if not item.get("authorship_reviewed") or not item.get("license_reviewed") or not item.get("privacy_reviewed"):
                 raise ValueError("Authorship, license and privacy review flags are required.")
+            _private_directory(target)
             text = str(item["text"])
             findings = risk_findings("\n".join((text, str(item.get("source", "")), str(item.get("author", "")))))
             if findings:
@@ -267,7 +267,7 @@ class TrainingExampleStore:
             record = {
                 "source_id": source_id,
                 "project": project,
-                "url": "user-provided://" + item["id"],
+                "url": "user-provided://" + source_id,
                 "revision": "user-confirmed-local-example",
                 "license": item["license"],
                 "attribution": item["author"],
