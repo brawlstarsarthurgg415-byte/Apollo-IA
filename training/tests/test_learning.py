@@ -165,7 +165,7 @@ class TrainingExampleCurationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "personal data or secret"):
                 store.add(
                     "api_key = " + "x" * 30,
-                    source="local", author="author", license_name="MIT",
+                    source="local", author="author", license_name="MIT", project_id="apollo-code/tests",
                 )
             self.assertEqual(store.list(), [])
 
