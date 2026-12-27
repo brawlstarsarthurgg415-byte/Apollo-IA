@@ -380,7 +380,6 @@ class TrainingExampleStore:
                 "authorship_reviewed", "license_reviewed", "origin_reviewed", "privacy_reviewed"
             )):
                 raise ValueError("Authorship, license, origin and privacy review flags are required.")
-            _private_directory(target)
             text = str(item["text"])
             findings = risk_findings("\n".join((text, str(item.get("source", "")), str(item.get("author", "")))))
             if findings:
@@ -435,6 +434,7 @@ class TrainingExampleStore:
                 "privacy_reviewed": True,
             }
             validate_manifest_record(record, split, 1)
+            _private_directory(target)
             if destination.exists():
                 existing = read_regular_file(destination, 20_000_000)
                 if hashlib.sha256(existing).hexdigest() != digest:
