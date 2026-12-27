@@ -1,5 +1,7 @@
 # Apollo IA
 
+> Apollo IA é um projeto da marca **Apollo Code**.
+
 Apollo é um projeto experimental para desenvolver um assistente de programação com **modelo próprio**, pesos inicializados aleatoriamente e treinamento do zero. Não usa modelos pré-treinados nem APIs de inferência de terceiros.
 
 ## Alvo principal: Android
