@@ -1,4 +1,4 @@
-"""A local programming proposal agent; generated code is never executed here."""
+"""A local programming proposal agent; generated code is never executed."""
 import json
 import os
 import time
@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 
 from apollo.runtime import state_dir
+from apollo.inference import NoUsefulResponseError
 
 
 class ProgrammingAgent:
@@ -42,8 +43,13 @@ class ProgrammingAgent:
             f"Tarefa:\n{clean}\n\nProposta:"
         )
         report("generating", "Gerando proposta com o checkpoint Apollo local.")
-        response = self.model.generate(prompt, max_new_tokens=192, temperature=0.0)
-        report("proposal_saved", "Proposta gravada; nenhum código foi executado.")
+        try:
+            response = self.model.generate(prompt, max_new_tokens=192, temperature=0.0)
+            report("proposal_generated", "O modelo produziu texto; nenhum código foi executado.")
+        except NoUsefulResponseError as exc:
+            response = ""
+            report("no_useful_response", str(exc))
+
         artifact = directory / "proposal.md"
         body = (
             "# Proposta do agente de programação Apollo\n\n"
@@ -51,7 +57,7 @@ class ProgrammingAgent:
             f"**Checkpoint:** {self.model.checkpoint_path}\n\n"
             f"**Passo de treino:** {self.model.checkpoint_step}\n\n"
             "## Saída gerada\n\n"
-            f"{response or '(O modelo não gerou tokens de texto nesta chamada.)'}\n\n"
+            f"{response or '(Sem resposta útil: o checkpoint não gerou texto nesta chamada.)'}\n\n"
             "## Estado de validação\n\n"
             "- Execução do código: **não realizada**.\n"
             "- Testes funcionais: **não realizados**.\n"
@@ -61,13 +67,18 @@ class ProgrammingAgent:
         temporary.write_text(body, encoding="utf-8")
         os.replace(temporary, artifact)
         metadata = {
-            "task_id": task_id, "role": "programming",
+            "task_id": task_id,
+            "role": "programming",
             "status": "awaiting_review_and_isolated_validation",
-            "task": clean, "artifact": str(artifact.resolve()),
+            "task": clean,
+            "artifact": str(artifact.resolve()),
             "checkpoint": str(self.model.checkpoint_path),
+            "checkpoint_step": self.model.checkpoint_step,
             "generation": dict(self.model.last_generation),
+            "response_status": "useful_text" if response else "no_useful_response",
             "execution": "not_run_no_verified_sandbox",
-            "functional_tests": "not_run", "events": events,
+            "functional_tests": "not_run",
+            "events": events,
         }
         metadata_path = directory / "run.json"
         metadata_tmp = directory / "run.json.tmp"
