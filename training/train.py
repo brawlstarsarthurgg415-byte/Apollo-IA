@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import shutil
 import time
@@ -19,13 +20,30 @@ from apollo.runtime import load_config
 
 
 def load_texts(folder: str | Path) -> list[tuple[str, str, str]]:
-    """Read UTF-8 text but retain SHA-256 of the exact original file bytes."""
+    """Read UTF-8 text without following symlinks or escaping the authorized root."""
     root = Path(folder).expanduser().resolve()
     if not root.exists() or not root.is_dir():
         raise ValueError(f"Dataset directory not found: {root}")
-    paths = sorted(root.rglob("*.txt"))
+    paths = []
+    for current, directory_names, file_names in os.walk(root, followlinks=False):
+        base = Path(current)
+        for directory_name in list(directory_names):
+            candidate = base / directory_name
+            if candidate.is_symlink():
+                raise ValueError("Dataset contains a symbolic-link directory; refusing paths outside the authorized root.")
+        directory_names.sort()
+        for file_name in sorted(file_names):
+            candidate = base / file_name
+            if candidate.suffix.lower() != ".txt":
+                continue
+            if candidate.is_symlink():
+                raise ValueError("Dataset contains a symbolic-link file; refusing paths outside the authorized root.")
+            resolved = candidate.resolve(strict=True)
+            if resolved != root and root not in resolved.parents:
+                raise ValueError("Dataset file resolves outside the authorized root; refusing to read it.")
+            paths.append(candidate)
     items: list[tuple[str, str, str]] = []
-    for path in paths:
+    for path in sorted(paths):
         raw = path.read_bytes()
         if len(raw) > 20_000_000:
             raise ValueError(f"Dataset file exceeds 20 MB limit: {path}")
@@ -237,6 +255,50 @@ def fingerprint(documents) -> str:
     return digest.hexdigest()
 
 
+def _validate_learning_rate(value: float) -> float:
+    try:
+        learning_rate = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Learning rate must be finite and positive.") from exc
+    if not math.isfinite(learning_rate) or learning_rate <= 0:
+        raise ValueError("Learning rate must be finite and positive.")
+    return learning_rate
+
+
+def _require_finite_tensor(tensor: torch.Tensor, label: str) -> None:
+    if not isinstance(tensor, torch.Tensor) or not bool(torch.isfinite(tensor).all().item()):
+        raise FloatingPointError(f"Non-finite {label} detected; training/checkpoint save refused.")
+
+
+def _assert_finite_gradients(model: ApolloLM) -> None:
+    for name, parameter in model.named_parameters():
+        if parameter.grad is not None:
+            _require_finite_tensor(parameter.grad, f"gradient ({name})")
+
+
+def _assert_finite_weights(model: ApolloLM) -> None:
+    for name, parameter in model.named_parameters():
+        _require_finite_tensor(parameter.detach(), f"model weight ({name})")
+
+
+def _validate_checkpoint_payload(payload: dict) -> None:
+    """Reject non-finite floating tensors and scalar values before serialization."""
+    def visit(value, path):
+        if isinstance(value, torch.Tensor):
+            if value.is_floating_point() or value.is_complex():
+                _require_finite_tensor(value, path)
+        elif isinstance(value, float):
+            if not math.isfinite(value):
+                raise FloatingPointError(f"Non-finite value at {path}; checkpoint save refused.")
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                visit(item, f"{path}.{key}")
+        elif isinstance(value, (list, tuple)):
+            for index, item in enumerate(value):
+                visit(item, f"{path}[{index}]")
+    visit(payload, "checkpoint")
+
+
 def _estimated_checkpoint_bytes(model: ApolloLM) -> int:
     # FP32 model + two AdamW moment buffers + metadata and serialization overhead.
     params = sum(parameter.numel() for parameter in model.parameters())
@@ -246,6 +308,7 @@ def _estimated_checkpoint_bytes(model: ApolloLM) -> int:
 def _safe_checkpoint_save(payload: dict, checkpoint_path: Path, estimated_bytes: int,
                           reserve_bytes: int) -> int:
     """Write beside the old checkpoint; keep it intact unless the new file is complete."""
+    _validate_checkpoint_payload(payload)
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
     old_bytes = checkpoint_path.stat().st_size if checkpoint_path.exists() else 0
     free = shutil.disk_usage(checkpoint_path.parent).free
@@ -288,8 +351,7 @@ def train(args) -> dict:
     if min(args.steps, args.batch_size, args.context, args.width, args.layers, args.heads,
            args.checkpoint_every, args.log_every) < 1:
         raise ValueError("steps, batch-size, context, width, layers, heads, checkpoint-every and log-every must be positive.")
-    if args.lr <= 0:
-        raise ValueError("learning rate must be positive.")
+    args.lr = _validate_learning_rate(args.lr)
     if args.width % args.heads:
         raise ValueError("width must be divisible by heads.")
 
@@ -366,27 +428,36 @@ def train(args) -> dict:
     reserve_bytes = max(1, int(args.checkpoint_reserve_mb)) * 1024 * 1024
 
     for step in range(start_step + 1, start_step + args.steps + 1):
+        optimizer.zero_grad(set_to_none=True)
         x, y = batch(train_ids, args.batch_size, args.context, device)
         logits = forward_model(x)
         loss = F.cross_entropy(logits.reshape(-1, config.vocab_size), y.reshape(-1))
-        optimizer.zero_grad(set_to_none=True)
+        _require_finite_tensor(loss, "training loss")
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(base_model.parameters(), 1.0)
+        _assert_finite_gradients(base_model)
+        gradient_norm = torch.nn.utils.clip_grad_norm_(base_model.parameters(), 1.0)
+        _require_finite_tensor(gradient_norm, "gradient norm after clipping")
+        _assert_finite_gradients(base_model)
         optimizer.step()
+        _assert_finite_weights(base_model)
 
         if step == 1 or step % args.log_every == 0:
             forward_model.eval()
             with torch.no_grad():
                 vx, vy = batch(val_ids, min(args.batch_size, 4), args.context, device)
-                val_loss = float(F.cross_entropy(
+                val_loss_tensor = F.cross_entropy(
                     forward_model(vx).reshape(-1, config.vocab_size), vy.reshape(-1)
-                ).item())
+                )
+                _require_finite_tensor(val_loss_tensor, "validation loss")
+                val_loss = float(val_loss_tensor.item())
             forward_model.train()
             record = {"step": step, "train_loss": float(loss.item()), "validation_loss": val_loss}
             history.append(record)
             print(json.dumps(record), flush=True)
 
         if step % args.checkpoint_every == 0 or step == start_step + args.steps:
+            _assert_finite_gradients(base_model)
+            _assert_finite_weights(base_model)
             payload = {
                 "step": step, "config": config.to_dict(), "model": base_model.state_dict(),
                 "optimizer": optimizer.state_dict(), "history": history,
@@ -458,7 +529,7 @@ def main():
     args = build_parser().parse_args()
     try:
         train(args)
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, FloatingPointError) as exc:
         raise SystemExit(f"Training refused: {exc}") from exc
 
 

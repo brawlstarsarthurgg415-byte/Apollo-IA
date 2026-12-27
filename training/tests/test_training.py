@@ -4,8 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from evaluate import evaluate
-from train import build_parser, train, validate_split, _safe_checkpoint_save
+from evaluate import evaluate, perplexity_from_mean_loss
+from train import (
+    build_parser, train, validate_split, load_texts, _safe_checkpoint_save,
+    _validate_learning_rate, _require_finite_tensor, _assert_finite_gradients,
+    _assert_finite_weights,
+)
 
 
 class TrainingSmokeTests(unittest.TestCase):
@@ -243,6 +247,73 @@ class TrainingSmokeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "held-out evaluation task"):
                 validate_split(train_dir, val_dir)
 
+
+    def test_dataset_loader_rejects_symlink_to_file_outside_authorized_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            dataset = root / "dataset"
+            dataset.mkdir()
+            outside = root / "outside.txt"
+            outside.write_text("synthetic external content", encoding="utf-8")
+            (dataset / "leak.txt").symlink_to(outside)
+            with self.assertRaisesRegex(ValueError, "symbolic-link"):
+                load_texts(dataset)
+
+    def test_dataset_loader_rejects_symlink_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            dataset = root / "dataset"
+            outside = root / "outside"
+            dataset.mkdir()
+            outside.mkdir()
+            (outside / "outside.txt").write_text("synthetic external content", encoding="utf-8")
+            (dataset / "linked-dir").symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "symbolic-link directory"):
+                load_texts(dataset)
+
+    def test_learning_rate_rejects_nan_and_infinity(self):
+        for value in (float("nan"), float("inf"), float("-inf"), 0.0, -1.0):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "finite and positive"):
+                    _validate_learning_rate(value)
+
+    def test_non_finite_loss_gradients_and_weights_are_rejected(self):
+        import torch
+        with self.assertRaisesRegex(FloatingPointError, "training loss"):
+            _require_finite_tensor(torch.tensor(float("nan")), "training loss")
+        model = torch.nn.Linear(2, 1)
+        model.weight.grad = torch.full_like(model.weight, float("inf"))
+        with self.assertRaisesRegex(FloatingPointError, "gradient"):
+            _assert_finite_gradients(model)
+        model.weight.grad = None
+        model.bias.data.fill_(float("nan"))
+        with self.assertRaisesRegex(FloatingPointError, "model weight"):
+            _assert_finite_weights(model)
+
+    def test_non_finite_checkpoint_is_refused_before_file_creation(self):
+        import torch
+        with tempfile.TemporaryDirectory() as temp:
+            checkpoint = Path(temp) / "checkpoint.pt"
+            with self.assertRaisesRegex(FloatingPointError, "checkpoint.model.weight"):
+                _safe_checkpoint_save(
+                    {"model": {"weight": torch.tensor([float("nan")])}},
+                    checkpoint,
+                    estimated_bytes=1024,
+                    reserve_bytes=1,
+                )
+            self.assertFalse(checkpoint.exists())
+
+    def test_perplexity_is_omitted_instead_of_saturated_above_limit(self):
+        import math
+        value, status, note = perplexity_from_mean_loss(20.0)
+        self.assertEqual(status, "reported")
+        self.assertAlmostEqual(value, math.exp(20.0))
+        value, status, note = perplexity_from_mean_loss(21.0)
+        self.assertIsNone(value)
+        self.assertEqual(status, "not_reported_above_limit")
+        self.assertIn("rather than saturated", note)
+        with self.assertRaisesRegex(ValueError, "finite"):
+            perplexity_from_mean_loss(float("inf"))
 
 if __name__ == "__main__":
     unittest.main()

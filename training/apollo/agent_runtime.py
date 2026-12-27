@@ -17,11 +17,12 @@ class ProgrammingAgent:
         self.home = Path(home) if home is not None else state_dir()
 
     def run(self, task, team_summary=""):
-        clean = " ".join(str(task).split())
-        if not clean:
+        task_text = str(task)
+        if not task_text.strip():
             raise ValueError("Descreva a tarefa de programação.")
-        if len(clean) > 3000:
+        if len(task_text) > 3000:
             raise ValueError("A tarefa não pode exceder 3.000 caracteres.")
+        team_text = str(team_summary)
         task_id = uuid.uuid4().hex[:12]
         directory = self.home / "agent_runs" / task_id
         directory.mkdir(parents=True, exist_ok=False)
@@ -35,29 +36,42 @@ class ProgrammingAgent:
             events.append({"at": time.time(), "status": status, "message": message})
 
         report("accepted", "Tarefa recebida pelo modelo local.")
-        prompt = (
-            "Você é o agente de programação da Apollo. Produza uma proposta pequena para a tarefa. "
-            "Prefira Python quando a linguagem não for especificada. Explique pressupostos. "
-            "Não afirme que executou testes. Retorne código e explicação curta.\n\n"
-            f"Resumo da equipe (pode estar incompleto):\n{str(team_summary)[:2500]}\n\n"
-            f"Tarefa:\n{clean}\n\nProposta:"
-        )
+        prompt = {
+            "instructions": (
+                "Você é o agente de programação da Apollo. Produza uma proposta pequena para a tarefa. "
+                "Prefira Python quando a linguagem não for especificada. Explique pressupostos. "
+                "Não afirme que executou testes. Retorne código e explicação curta."
+            ),
+            "team_state": team_text,
+            "history": [],
+            "task": task_text,
+        }
         report("generating", "Gerando proposta com o checkpoint Apollo local.")
+        response_status = "useful_text"
+        response_error = ""
         try:
             response = self.model.generate(prompt, max_new_tokens=192, temperature=0.0)
             report("proposal_generated", "O modelo produziu texto; nenhum código foi executado.")
         except NoUsefulResponseError as exc:
             response = ""
-            report("no_useful_response", str(exc))
+            response_status = "no_useful_response"
+            response_error = str(exc)
+            report("no_useful_response", response_error)
+        except ValueError as exc:
+            # Context overflow is a failed run, not an empty directory or a lost task.
+            response = ""
+            response_status = "generation_failed"
+            response_error = str(exc)
+            report("generation_failed", response_error)
 
         artifact = directory / "proposal.md"
         body = (
             "# Proposta do agente de programação Apollo\n\n"
-            f"**ID:** {task_id}\n\n**Tarefa:** {clean}\n\n"
+            f"**ID:** {task_id}\n\n**Tarefa:** {task_text}\n\n"
             f"**Checkpoint:** {self.model.checkpoint_path}\n\n"
             f"**Passo de treino:** {self.model.checkpoint_step}\n\n"
             "## Saída gerada\n\n"
-            f"{response or '(Sem resposta útil: o checkpoint não gerou texto nesta chamada.)'}\n\n"
+            f"{response or ('Falha na geração: ' + response_error if response_status == 'generation_failed' else '(Sem resposta útil: o checkpoint não gerou texto nesta chamada.)')}\n\n"
             "## Estado de validação\n\n"
             "- Execução do código: **não realizada**.\n"
             "- Testes funcionais: **não realizados**.\n"
@@ -70,12 +84,13 @@ class ProgrammingAgent:
             "task_id": task_id,
             "role": "programming",
             "status": "awaiting_review_and_isolated_validation",
-            "task": clean,
+            "task": task_text,
             "artifact": str(artifact.resolve()),
             "checkpoint": str(self.model.checkpoint_path),
             "checkpoint_step": self.model.checkpoint_step,
             "generation": dict(self.model.last_generation),
-            "response_status": "useful_text" if response else "no_useful_response",
+            "response_status": response_status,
+            "generation_error": response_error if response_status == "generation_failed" else "",
             "execution": "not_run_no_verified_sandbox",
             "functional_tests": "not_run",
             "events": events,

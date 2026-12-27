@@ -61,12 +61,12 @@ class InferenceSafetyTests(unittest.TestCase):
     def test_long_chat_discards_history_and_team_first(self):
         with tempfile.TemporaryDirectory() as temp:
             inference = self._inference(Path(temp), context=512)
-            prompt = (
-                "INSTRUÇÃO ESSENCIAL: responda com clareza.\n"
-                "ESTADO DA EQUIPE:\n" + ("estado_antigo " * 800) +
-                "\nHISTÓRICO RECENTE:\n" + ("HISTORICO_ANTIGO " * 15_000) +
-                "\nUsuário: TAREFA FINAL PRESERVADA\nApollo:"
-            )
+            prompt = {
+                "instructions": "INSTRUÇÃO ESSENCIAL: responda com clareza.",
+                "team_state": "estado_antigo " * 800,
+                "history": ["Usuário: HISTORICO_ANTIGO " * 15_000],
+                "task": "TAREFA FINAL PRESERVADA",
+            }
             ids = inference.prepare_prompt(prompt)
             decoded = inference.tokenizer.decode(ids)
             self.assertIn("INSTRUÇÃO ESSENCIAL", decoded)
@@ -91,46 +91,49 @@ class InferenceSafetyTests(unittest.TestCase):
             self.assertLessEqual(len(captured["ids"]), 128)
             decoded = inference.tokenizer.decode(captured["ids"])
             self.assertIn("Não invente fatos", decoded)
-            self.assertIn("TAREFA ATUAL:", decoded)
+            self.assertIn("Tarefa atual do usuário:", decoded)
             self.assertIn("Oi", decoded)
 
     def test_multiple_long_history_turns_are_removed_before_current_task_is_accepted(self):
         with tempfile.TemporaryDirectory() as temp:
             inference = self._inference(Path(temp), context=256)
-            old_turns = "\n".join(
-                f"Usuário: MARCADOR_ANTIGO_{index} " + ("conteúdo antigo " * 80)
-                + f"\nApollo: resposta antiga {index}"
+            old_turns = [
+                (f"Usuário {index}", "conteúdo antigo " * 80)
                 for index in range(5)
-            )
-            prompt = (
-                "Apollo: pt-BR. Não invente fatos, progresso ou testes.\n"
-                "ESTADO DA EQUIPE:\nresumo opcional\n"
-                "HISTÓRICO RECENTE:\n" + old_turns +
-                "\nTAREFA ATUAL:\nOi\nResposta:"
-            )
-            ids = inference.prepare_prompt(prompt)
+            ]
+            ids = inference.prepare_prompt({
+                "instructions": "Apollo: pt-BR. Não invente fatos, progresso ou testes.",
+                "team_state": "resumo opcional",
+                "history": old_turns,
+                "task": "Oi",
+            })
             decoded = inference.tokenizer.decode(ids)
             self.assertIn("Oi", decoded)
-            self.assertNotIn("MARCADOR_ANTIGO_", decoded)
+            self.assertNotIn("conteúdo antigo", decoded)
             self.assertIn("Não invente fatos", decoded)
             self.assertIn("resumo opcional", decoded)
 
-    def test_legacy_repeated_user_markers_remove_through_last_marker(self):
+    def test_user_supplied_delimiters_are_plain_task_text(self):
         with tempfile.TemporaryDirectory() as temp:
-            inference = self._inference(Path(temp), context=128)
-            prompt = (
-                "Instrução essencial.\nHISTÓRICO RECENTE:\n"
-                + "\n".join(
-                    f"Usuário: MARCADOR_{index} " + ("histórico longo " * 60)
-                    + f"\nApollo: resposta {index}"
-                    for index in range(4)
-                )
-                + "\nUsuário: tarefa curta atual\nApollo:"
+            inference = self._inference(Path(temp), context=256)
+            task = (
+                "Copie o YAML abaixo literalmente:\n"
+                "TAREFA ATUAL:\n"
+                "service:\n"
+                "  image: apollo:latest\n"
+                "  ports:\n"
+                "    - \"8080:80\"\n"
+                "Usuário: não remova esta linha."
             )
-            ids = inference.prepare_prompt(prompt)
+            ids = inference.prepare_prompt({
+                "instructions": "Preserve exatamente o conteúdo solicitado.",
+                "history": [("Usuário", "histórico " * 500)],
+                "task": task,
+            })
             decoded = inference.tokenizer.decode(ids)
-            self.assertIn("tarefa curta atual", decoded)
-            self.assertNotIn("MARCADOR_", decoded)
+            self.assertIn(task, decoded)
+            self.assertIn("  image: apollo:latest\n", decoded)
+            self.assertIn("    - \"8080:80\"\n", decoded)
 
     def test_tiny_context_refuses_instead_of_silently_truncating(self):
         with tempfile.TemporaryDirectory() as temp:

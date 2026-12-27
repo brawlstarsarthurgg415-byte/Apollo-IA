@@ -52,6 +52,57 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
             self.assertEqual(persisted["task_id"], result["task_id"])
             self.assertGreaterEqual(len(persisted["events"]), 3)
 
+    def test_programming_agent_preserves_multiline_task_and_indentation(self):
+        class RecordingModel:
+            checkpoint_path = Path("/tmp/synthetic-checkpoint.pt")
+            checkpoint_step = 7
+            last_generation = {"useful_text": True}
+
+            def generate(self, prompt, **kwargs):
+                self.prompt = prompt
+                return "Proposta sintética para revisão humana."
+
+        with tempfile.TemporaryDirectory() as temp:
+            model = RecordingModel()
+            task = (
+                "Crie um manifesto YAML mantendo a indentação:\n"
+                "services:\n"
+                "  api:\n"
+                "    image: example:latest\n"
+                "    ports:\n"
+                "      - \"8080:80\"\n"
+                "TAREFA ATUAL: este texto faz parte da tarefa."
+            )
+            result = ProgrammingAgent(model, home=Path(temp)).run(task, "equipe\n  - agente")
+            self.assertEqual(model.prompt["task"], task)
+            self.assertEqual(result["task"], task)
+            proposal = Path(result["artifact"]).read_text(encoding="utf-8")
+            self.assertIn(task, proposal)
+            self.assertEqual(result["response_status"], "useful_text")
+
+    def test_context_refusal_is_persisted_as_generation_failure(self):
+        class RefusingModel:
+            checkpoint_path = Path("/tmp/synthetic-checkpoint.pt")
+            checkpoint_step = 0
+            last_generation = {}
+
+            def generate(self, prompt, **kwargs):
+                self.prompt = prompt
+                raise ValueError("Tarefa essencial excede o contexto configurado. Nada foi truncado.")
+
+        with tempfile.TemporaryDirectory() as temp:
+            model = RefusingModel()
+            task = "YAML original:\n  key: value"
+            result = ProgrammingAgent(model, home=Path(temp)).run(task)
+            directory = Path(result["artifact"]).parent
+            self.assertTrue((directory / "run.json").is_file())
+            self.assertTrue(Path(result["artifact"]).is_file())
+            self.assertEqual(result["response_status"], "generation_failed")
+            persisted = json.loads((directory / "run.json").read_text(encoding="utf-8"))
+            self.assertEqual(persisted["task"], task)
+            self.assertEqual(persisted["events"][-1]["status"], "generation_failed")
+            self.assertIn("Falha na geração", Path(result["artifact"]).read_text(encoding="utf-8"))
+
     def test_python_syntax_inspection_does_not_execute_candidate(self):
         fence = chr(96) * 3
         good = inspect_python_syntax(f"{fence}python\ndef soma(a, b):\n    return a + b\n{fence}")

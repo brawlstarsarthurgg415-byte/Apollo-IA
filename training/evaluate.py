@@ -14,6 +14,25 @@ from apollo.runtime import load_config
 from train import encode_documents, fingerprint, validate_split
 
 
+
+MAX_PERPLEXITY_MEAN_LOSS = 20.0
+
+
+def perplexity_from_mean_loss(mean_loss: float) -> tuple[float | None, str, str]:
+    """Avoid silently capping perplexity when exp(mean_loss) is over the safe limit."""
+    value = float(mean_loss)
+    if not math.isfinite(value) or value < 0:
+        raise ValueError("Validation mean loss must be finite and non-negative.")
+    if value > MAX_PERPLEXITY_MEAN_LOSS:
+        return (
+            None,
+            "not_reported_above_limit",
+            f"Mean loss exceeds {MAX_PERPLEXITY_MEAN_LOSS:g}; perplexity is omitted rather than saturated.",
+        )
+    return math.exp(value), "reported", ""
+
+
+
 def evaluate(data_dir, validation_dir, checkpoint, gpu_mode="auto", gpu_index=0):
     train_docs, val_docs = validate_split(data_dir, validation_dir)
     plan = resolve_device_plan(torch, gpu_mode, "evaluation", batch_size=1, gpu_index=gpu_index)
@@ -50,10 +69,13 @@ def evaluate(data_dir, validation_dir, checkpoint, gpu_mode="auto", gpu_index=0)
     if total_tokens == 0:
         raise ValueError("Independent validation set contains no evaluable tokens.")
     mean_loss = total_loss / total_tokens
+    perplexity, perplexity_status, perplexity_note = perplexity_from_mean_loss(mean_loss)
     result = {
         "tokens_evaluated": total_tokens,
         "mean_loss": mean_loss,
-        "perplexity": math.exp(min(mean_loss, 20)),
+        "perplexity": perplexity,
+        "perplexity_status": perplexity_status,
+        "perplexity_note": perplexity_note,
         "checkpoint_step": int(state["step"]),
         "validation_documents": len(val_docs),
         "gpu_index_requested": gpu_index,

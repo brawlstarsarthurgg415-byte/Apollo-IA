@@ -321,23 +321,23 @@ class ApolloShell:
                 for item in agent_runs
             )
         history = self.chat_history[-6:]
-        conversation = "\n".join(f"{role}: {content}" for role, content in history)
-        # Keep the invariant instruction and current task compact enough for the
-        # default 128-token context. Optional team/history are removed by inference
-        # only when they prevent the essential prompt from fitting.
-        prompt = (
+        instructions = (
             f"{profile['assistant_name']}: pt-BR. Não invente fatos, progresso ou testes. "
-            "Se não souber, diga.\n"
+            "Se não souber, diga."
             + (
-                f"Perfil: tom={profile['tone']}; nome={profile['user_call_name']}; "
-                f"instruções={profile['custom_instructions']}\n"
+                f"\nPerfil: tom={profile['tone']}; nome={profile['user_call_name']}; "
+                f"instruções={profile['custom_instructions']}"
                 if profile["custom_instructions"] or profile["tone"] != "natural, claro e direto em português brasileiro"
                 or profile["user_call_name"] else ""
             )
-            + f"ESTADO DA EQUIPE:\n{team_context}\n"
-            + f"HISTÓRICO RECENTE:\n{conversation}\n"
-            + f"TAREFA ATUAL:\n{message}\nResposta:"
         )
+        # Optional content is removed by field, never by scanning user text.
+        prompt = {
+            "instructions": instructions,
+            "team_state": team_context,
+            "history": history,
+            "task": message,
+        }
         from apollo.inference import NoUsefulResponseError
         try:
             response = self.inference.generate(prompt, max_new_tokens=96, temperature=0.7)
@@ -356,7 +356,7 @@ class ApolloShell:
             raise ValueError('Uso: /agent run programming "descreva a tarefa"')
         if self.inference is None:
             raise RuntimeError("Carregue primeiro um checkpoint com /model load CAMINHO_DO_CHECKPOINT.")
-        task = " ".join(args[2:])
+        task = args[2] if len(args) == 3 else " ".join(args[2:])
         snapshot = self.team.snapshot()
         summary = (
             f"Perfis cadastrados={snapshot['registered_agents']}; "

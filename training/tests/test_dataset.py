@@ -38,6 +38,13 @@ class DatasetPolicyTests(unittest.TestCase):
             "gitlab_token": ["glpat-" + "g" * 26],
             "slack_token": ["xoxb-" + "x" * 32],
             "npm_token": ["npm_" + "n" * 36],
+            "github_fine_grained_token": ["github_pat_" + "g" * 35],
+            "openai_api_key": ["sk-proj-" + "o" * 36],
+            "stripe_secret_key": ["sk_live_" + "s" * 32],
+            "huggingface_token": ["hf_" + "h" * 32],
+            "pypi_token": ["pypi-" + "p" * 55],
+            "telegram_bot_token": ["123456789:" + "t" * 35],
+            "discord_bot_token": ["M" + "d" * 24 + "." + "e" * 6 + "." + "f" * 28],
             "google_api_key": ["AIza" + "K" * 35],
             "bearer_token": ["Authorization: Bearer " + "b" * 32],
             "database_url_credentials": ["postgresql://apollo:" + "d" * 16 + "@db.example.invalid/app"],
@@ -48,6 +55,20 @@ class DatasetPolicyTests(unittest.TestCase):
             for sample in values:
                 with self.subTest(expected=expected, sample=sample[:40]):
                     self.assertIn(expected, risk_findings(sample))
+
+    def test_isolated_tokens_return_only_secret_categories_not_values(self):
+        samples = {
+            "github_fine_grained_token": "github_pat_" + "g" * 35,
+            "openai_api_key": "sk-proj-" + "o" * 36,
+            "stripe_secret_key": "sk_live_" + "s" * 32,
+            "huggingface_token": "hf_" + "h" * 32,
+            "pypi_token": "pypi-" + "p" * 55,
+            "telegram_bot_token": "123456789:" + "t" * 35,
+        }
+        for expected, token in samples.items():
+            findings = risk_findings(token)
+            self.assertIn(expected, findings)
+            self.assertNotIn(token, repr(findings))
 
     def test_secret_screening_is_a_heuristic_and_plain_public_text_is_not_flagged(self):
         self.assertEqual(risk_findings("def add(a, b): return a + b"), [])
