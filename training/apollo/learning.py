@@ -195,6 +195,11 @@ class TrainingExampleStore:
                 raise KeyError("Training example not found.")
             if item.get("status") != "pending_review":
                 raise ValueError("Only pending examples can be approved.")
+            if item.get("license") not in ALLOWED_LICENSES or not str(item.get("author", "")).strip() or not str(item.get("source", "")).strip():
+                raise ValueError("Authorship, origin and an allowed license must be present before approval.")
+            findings = risk_findings("\\n".join((str(item.get("text", "")), str(item.get("source", "")), str(item.get("author", "")))))
+            if findings:
+                raise ValueError("Example failed the approval privacy/secret scan: " + ", ".join(findings))
             item["status"] = "approved"
             item["approved_at"] = time.time()
             item["authorship_reviewed"] = True
@@ -231,7 +236,7 @@ class TrainingExampleStore:
             if not item.get("authorship_reviewed") or not item.get("license_reviewed") or not item.get("privacy_reviewed"):
                 raise ValueError("Authorship, license and privacy review flags are required.")
             text = str(item["text"])
-            findings = risk_findings(text)
+            findings = risk_findings("\\n".join((text, str(item.get("source", "")), str(item.get("author", "")))))
             if findings:
                 raise ValueError("Example failed the final privacy/secret scan: " + ", ".join(findings))
             payload = text.encode("utf-8")
