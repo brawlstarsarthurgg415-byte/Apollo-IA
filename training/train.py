@@ -169,7 +169,7 @@ def _manifest_sources(folder: Path, documents: list[tuple[str, str, str]]) -> se
             raise ValueError(f"Manifest SHA-256 mismatch for original file bytes: {filename}")
         seen_files.add(filename)
         ids.add(f"source_id:{row['source_id']}")
-        ids.add(f"project:{row['project']}")
+        ids.add(f"project:{row['project'].strip().casefold()}")
     missing_files = set(expected) - seen_files
     if missing_files:
         raise ValueError("Manifest does not cover every dataset file: " + ", ".join(sorted(missing_files)[:5]))
