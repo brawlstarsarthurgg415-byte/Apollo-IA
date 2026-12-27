@@ -133,3 +133,30 @@ Um lock consultivo POSIX `flock` em `data/.promotion.lock` serializa instâncias
 **Diretórios compartilhados não são suportados como fronteira de segurança.** Use um diretório local, privado ao usuário e não gravável por processos não confiáveis. O lock é consultivo: outro programa que ignore o lock, remova/recrie o arquivo de lock ou tenha permissão para alterar o diretório pode concorrer com a operação. Sistemas de arquivos de rede/remotos podem ter semântica de `flock` diferente e não foram validados. A substituição atômica também mantém a janela POSIX documentada entre a checagem final do destino e `rename`; ela não é compare-and-swap.
 
 A publicação do conteúdo e a atualização do manifesto são duas operações de filesystem, não uma transação única. Se o conteúdo for publicado e a atualização atômica do manifesto falhar ou o processo for interrompido, pode sobrar um arquivo sem entrada no manifesto. Isso é fail-closed: o treino recusa arquivos não cobertos pelo manifesto. O operador deve revisar e remover/reconciliar manualmente esse órfão antes de retomar; não edite o manifesto à mão em diretório compartilhado.
+
+## Memória e ciclo de exemplos ensinados
+
+A memória local (/memory add, /memory list, /memory search, /memory delete, /memory on|off) é **recuperação de contexto**, não treinamento. Somente textos adicionados explicitamente entram nela. A conversa não é gravada automaticamente. Os itens ficam em ~/.apollo/memory.json com permissão privada; não há criptografia em repouso, portanto não guarde senhas, tokens, chaves ou dados sensíveis. O detector de dados pessoais/segredos é heurístico e pode errar.
+
+Exemplos destinados a futuros pesos usam uma fila separada:
+```text
+/learn add --license MIT --author "Autoria própria confirmada" --source "Exemplo escrito para Apollo" --text "def soma(a, b): return a + b"
+/learn list
+/learn show ID
+/learn revise ID --text "versão corrigida"
+/learn approve ID
+/learn delete ID
+/learn export ID --split train
+/learn export ID --split validation
+```
+Use somente uma licença que realmente tenha direito de aplicar; a CLI não escolhe uma licença pelo usuário. A aprovação exige confirmação humana de autoria, origem, licença e privacidade. Exportar é outra ação explícita e escolhe exatamente um split. Nada da fila é exportado ou treinado automaticamente. O manifesto registra a origem como user_provided; o treino ainda aplica validação de formato, hash, separação e scan heurístico.
+
+Para fontes públicas opt-in, python prepare_data.py review aceita treino [t], validação [v], exclusão [d] ou ignorar. python prepare_data.py recover --manifest data/sources.jsonl tenta reconstruir sidecars ausentes da inbox apenas com uma fonte já revisada e nome/hash correspondente; esses itens continuam pendentes. Para arquivos já publicados sem linha no manifesto, a recuperação exige os bytes e metadados originais da inbox e confirmação humana. Sem proveniência verificável, não inventa metadados nem altera o manifesto.
+
+## Background, versões e rollback
+
+O armazenamento de tarefas atual é recuperável e marca jobs interrompidos como pausados, mas **ainda não existe worker persistente que execute treino em background**. A conversa não é afetada por um worker inexistente; não confunda uma tarefa salva com treinamento executado. Um worker futuro precisa respeitar limites do dispositivo, checkpoint/retomada, cancelamento e a suspensão do Android.
+
+Para preservar versões, use um diretório de saída diferente em cada experimento (por exemplo runs/apollo-v001, runs/apollo-v002); não retome nem sobrescreva o único checkpoint que pretende manter como rollback. Avalie cada versão com data/validation independente e com tarefas inéditas de avaliação; compare métricas e faça revisão humana antes de carregá-la. Para voltar manualmente, use /model load runs/apollo-v001/checkpoint.pt. Ainda não há promoção automática, detecção confiável de esquecimento nem rollback automático baseado em benchmark de programação. loss e perplexity não provam competência em código.
+
+O modelo é inicializado aleatoriamente e o treino implementado não carrega pesos pré-treinados nem usa APIs de inferência de terceiros. A CLI básica, memória e fila de exemplos não importam PyTorch; treino e inferência experimental continuam dependendo de PyTorch. O limite de 10B parâmetros únicos combinados, 100 agentes ativos e 200 cadastrados/aguardando é uma meta arquitetural condicionada a hardware e medições, não capacidade comprovada.
