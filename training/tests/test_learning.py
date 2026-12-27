@@ -79,8 +79,10 @@ class TrainingExampleCurationTests(unittest.TestCase):
             payload = (root / "data" / "corpus" / row["file"]).read_bytes()
             self.assertEqual(hashlib.sha256(payload).hexdigest(), row["sha256"])
             self.assertEqual(store.export_approved(item["id"], root / "data", "corpus")["status"], "already_exported")
-            with self.assertRaisesRegex(ValueError, "already in a dataset"):
-                store.delete(item["id"])
+            self.assertTrue(store.delete(item["id"], data_root=root / "data"))
+            self.assertFalse((root / "data" / "corpus" / row["file"]).exists())
+            self.assertEqual(read_approved_manifest(root / "data" / "corpus" / "manifest.jsonl", "corpus"), [])
+            self.assertEqual(store.list(), [])
 
     def test_training_example_can_be_deleted_before_approval(self):
         with tempfile.TemporaryDirectory() as temp:
