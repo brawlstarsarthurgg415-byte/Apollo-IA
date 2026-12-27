@@ -183,6 +183,36 @@ def write_new_regular_file(path, content, maximum_bytes=None):
     )
 
 
+def unlink_regular_file(path):
+    """Remove one regular file using a pinned parent descriptor and no-follow checks."""
+    target = _absolute_path(path)
+    parent_fd = _open_directory_chain(target.parent)
+    descriptor = None
+    try:
+        before = _entry_signature(parent_fd, target.name)
+        if before is None:
+            raise FileNotFoundError(os.fspath(target))
+        flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+        descriptor = os.open(target.name, flags, dir_fd=parent_fd)
+        opened = os.fstat(descriptor)
+        if not stat.S_ISREG(opened.st_mode) or _signature(opened) != before:
+            raise UnsafeFileError(f"File changed before safe removal: {target}")
+        current = _entry_signature(parent_fd, target.name)
+        if current != before:
+            raise UnsafeFileError(f"File changed before safe removal: {target}")
+        os.close(descriptor)
+        descriptor = None
+        os.unlink(target.name, dir_fd=parent_fd)
+        try:
+            os.fsync(parent_fd)
+        except OSError:
+            pass
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        os.close(parent_fd)
+
+
 @contextmanager
 def exclusive_file_lock(path):
     """Cooperative process lock; safe only while the containing directory is private."""
