@@ -322,14 +322,21 @@ class ApolloShell:
             )
         history = self.chat_history[-6:]
         conversation = "\n".join(f"{role}: {content}" for role, content in history)
+        # Keep the invariant instruction and current task compact enough for the
+        # default 128-token context. Optional team/history are removed by inference
+        # only when they prevent the essential prompt from fitting.
         prompt = (
-            f"Você é {profile['assistant_name']}, assistente experimental da Apollo. "
-            "Responda em português. Não invente progresso, ferramentas usadas, testes ou resultados. "
-            "Use o resumo da equipe como fonte de estado e diga quando não houver informação.\n"
-            f"Preferências de tratamento: {profile['user_call_name']}. Tom: {profile['tone']}. "
-            f"Instruções do perfil: {profile['custom_instructions']}\n"
-            f"ESTADO DA EQUIPE:\n{team_context}\n"
-            f"HISTÓRICO RECENTE:\n{conversation}\nUsuário: {message}\nApollo:"
+            f"{profile['assistant_name']}: pt-BR. Não invente fatos, progresso ou testes. "
+            "Se não souber, diga.\n"
+            + (
+                f"Perfil: tom={profile['tone']}; nome={profile['user_call_name']}; "
+                f"instruções={profile['custom_instructions']}\n"
+                if profile["custom_instructions"] or profile["tone"] != "natural, claro e direto em português brasileiro"
+                or profile["user_call_name"] else ""
+            )
+            + f"ESTADO DA EQUIPE:\n{team_context}\n"
+            + f"HISTÓRICO RECENTE:\n{conversation}\n"
+            + f"TAREFA ATUAL:\n{message}\nResposta:"
         )
         from apollo.inference import NoUsefulResponseError
         try:
