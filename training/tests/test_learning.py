@@ -75,7 +75,7 @@ class TrainingExampleCurationTests(unittest.TestCase):
             project_id = "ApolloCode/BlockTech"
             first = self._add(store, "def soma(a, b): return a + b", project_id)
             second = self._add(store, "def dobro(value): return value * 2", project_id)
-            third = self._add(store, "def triplo(value): return value * 3", project_id)
+            third = self._add(store, "def triplo(value): return value * 3", project_id.lower())
             for item in (first, second, third):
                 store.approve(item["id"])
             one = store.export_approved(first["id"], root / "data", "corpus")
@@ -91,6 +91,8 @@ class TrainingExampleCurationTests(unittest.TestCase):
     def test_project_id_is_required_and_must_be_a_stable_identifier(self):
         with tempfile.TemporaryDirectory() as temp:
             store = TrainingExampleStore(Path(temp))
+            with self.assertRaises(TypeError):
+                store.add("synthetic example", source="synthetic", author="fixture", license_name="MIT")
             with self.assertRaisesRegex(ValueError, "stable project ID"):
                 store.add(
                     "synthetic example", source="synthetic", author="fixture",
