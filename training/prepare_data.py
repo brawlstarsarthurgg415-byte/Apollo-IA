@@ -176,7 +176,7 @@ def recover_published_orphans(data_root: Path) -> int:
                     }
                     # Rebuild from the latest complete manifest under the cooperative lock.
                     manifest_bytes = read_regular_file(manifest_path, 64 * 1024 * 1024) if manifest_path.exists() else b""
-                    updated = manifest_bytes + json.dumps(record, ensure_ascii=False).encode("utf-8") + b"\\n"
+                    updated = manifest_bytes + json.dumps(record, ensure_ascii=False).encode("utf-8") + b"\n"
                     write_regular_file(manifest_path, updated, maximum_bytes=64 * 1024 * 1024)
             except (OSError, ValueError) as exc:
                 print(f"RECUPERAÇÃO DO MANIFESTO FALHOU para {published.name}: {exc}")
