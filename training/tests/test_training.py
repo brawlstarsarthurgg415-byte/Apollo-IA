@@ -142,7 +142,7 @@ class TrainingSmokeTests(unittest.TestCase):
                 manifest.symlink_to(outside)
             except (OSError, NotImplementedError):
                 self.skipTest("symlink creation is not supported")
-            with self.assertRaises(OSError):
+            with self.assertRaisesRegex(ValueError, "symbolic-link"):
                 validate_split(train_dir, val_dir)
             self.assertTrue(outside.is_file())
 

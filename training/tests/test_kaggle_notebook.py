@@ -236,7 +236,7 @@ class KaggleNotebookTests(unittest.TestCase):
             "".join(cell["source"])
             for cell in notebook["cells"] if cell["cell_type"] == "code"
         )
-        self.assertIn("original_bytes = path.read_bytes()", source)
+        self.assertIn("original_bytes = safe_read_bytes(path, 20_000_000)", source)
         self.assertIn("hashlib.sha256(original_bytes).hexdigest()", source)
 
     def test_end_to_end_cpu_smoke_training_and_evaluation(self):
