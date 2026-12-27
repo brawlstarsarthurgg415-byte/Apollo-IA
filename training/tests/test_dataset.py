@@ -25,6 +25,33 @@ class DatasetPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_source(row)
 
+    def test_secret_screening_covers_common_env_json_yaml_and_token_formats(self):
+        samples = {
+            "generic_secret": [
+                "export OPENAI_API_KEY=" + "s" * 28,
+                '{"client_secret": "' + "c" * 28 + '"}',
+                "SUPABASE_SERVICE_ROLE_KEY: " + "r" * 28,
+                "password = " + "p" * 28,
+                "auth_token: " + "t" * 28,
+            ],
+            "aws_secret_key": ["aws_secret_access_key=" + "A" * 40],
+            "gitlab_token": ["glpat-" + "g" * 26],
+            "slack_token": ["xoxb-" + "x" * 32],
+            "npm_token": ["npm_" + "n" * 36],
+            "google_api_key": ["AIza" + "K" * 35],
+            "bearer_token": ["Authorization: Bearer " + "b" * 32],
+            "database_url_credentials": ["postgresql://apollo:" + "d" * 16 + "@db.example.invalid/app"],
+            "jwt": ["eyJ" + "a" * 12 + "." + "b" * 12 + "." + "c" * 12],
+            "private_key": ["-----BEGIN OPENSSH PRIVATE KEY-----"],
+        }
+        for expected, values in samples.items():
+            for sample in values:
+                with self.subTest(expected=expected, sample=sample[:40]):
+                    self.assertIn(expected, risk_findings(sample))
+
+    def test_secret_screening_is_a_heuristic_and_plain_public_text_is_not_flagged(self):
+        self.assertEqual(risk_findings("def add(a, b): return a + b"), [])
+
     def test_secrets_and_personal_data_markers_are_flagged(self):
         self.assertIn("github_token",risk_findings("token = ghp_123456789012345678901234567890"))
         self.assertIn("email_address",risk_findings("contact: person@example.com"))
