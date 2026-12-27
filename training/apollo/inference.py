@@ -109,9 +109,9 @@ class ApolloInference:
         """Discard history first, team summary second; never silently slice essential text."""
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("O prompt não pode estar vazio.")
-        if len(prompt) > MAX_PROMPT_CHARS * 4:
+        if len(prompt) > MAX_PROMPT_CHARS * 10:
             raise ValueError(
-                f"Prompt bruto excede o limite de segurança de {MAX_PROMPT_CHARS * 4:,} caracteres."
+                f"Prompt bruto excede o limite de segurança de {MAX_PROMPT_CHARS * 10:,} caracteres."
             )
         text = prompt
         text = _replace_section(
