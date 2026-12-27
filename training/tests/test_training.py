@@ -23,6 +23,8 @@ class TrainingSmokeTests(unittest.TestCase):
                 "url": "https://raw.githubusercontent.com/apollo-fixtures/synthetic-training/main/fixture.py", "revision": "test-fixture-v1",
                 "sha256": hashlib.sha256((folder / name).read_bytes()).hexdigest(),
                 "file": name, "human_reviewed": True,
+                "license_verified": True, "terms_reviewed": True, "robots_reviewed": True,
+                "privacy_reviewed": True, "approved": True,
             })
         (folder / "manifest.jsonl").write_text(
             "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
