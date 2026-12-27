@@ -109,8 +109,10 @@ class ApolloInference:
         """Discard history first, team summary second; never silently slice essential text."""
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("O prompt não pode estar vazio.")
-        if len(prompt) > MAX_PROMPT_CHARS:
-            raise ValueError(f"Prompt excede {MAX_PROMPT_CHARS:,} caracteres; reduza o pedido.")
+        if len(prompt) > MAX_PROMPT_CHARS * 4:
+            raise ValueError(
+                f"Prompt bruto excede o limite de segurança de {MAX_PROMPT_CHARS * 4:,} caracteres."
+            )
         text = prompt
         text = _replace_section(
             text, "HISTÓRICO RECENTE:\n", "\nUsuário:",
@@ -124,6 +126,11 @@ class ApolloInference:
             text, "Resumo da equipe (pode estar incompleto):\n", "\nTarefa:",
             "[resumo da equipe removido para caber no contexto]",
         )
+        if len(text) > MAX_PROMPT_CHARS:
+            raise ValueError(
+                f"Pedido essencial excede {MAX_PROMPT_CHARS:,} caracteres após remover histórico/resumo; "
+                "reduza a tarefa. Nada foi truncado."
+            )
         ids = self.tokenizer.encode(text, add_special_tokens=False)
         if len(ids) > self.config.context:
             text = _replace_section(text, "ESTADO DA EQUIPE:\n", "\nUsuário:", "")
