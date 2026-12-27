@@ -83,7 +83,7 @@ class TrainingExampleCurationTests(unittest.TestCase):
             self.assertEqual(one["status"], "exported")
             self.assertEqual(two["status"], "exported")
             rows = read_approved_manifest(root / "data" / "corpus" / "manifest.jsonl", "corpus")
-            self.assertEqual({row["project"] for row in rows}, {"user-teaching:apollocode/blocktech"})
+            self.assertEqual({row["project"] for row in rows}, {"apollocode/blocktech"})
             with self.assertRaisesRegex(ValueError, "examples from one project cannot enter both"):
                 store.export_approved(third["id"], root / "data", "validation")
             self.assertFalse((root / "data" / "validation").exists())
