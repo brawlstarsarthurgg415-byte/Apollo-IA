@@ -15,8 +15,9 @@ class TrainingBackgroundWorkerTests(unittest.TestCase):
         training = root / "training"
         training.mkdir()
         (training / "train.py").write_text(
-            "import os\nfrom pathlib import Path\n"
-            "Path(os.environ['APOLLO_TEST_MARKER']).write_text('spawned', encoding='utf-8')\n",
+            "import os, time\nfrom pathlib import Path\n"
+            "Path(os.environ['APOLLO_TEST_MARKER']).write_text('spawned', encoding='utf-8')\n"
+            "time.sleep(0.75)\n",
             encoding="utf-8",
         )
         return TrainingBackgroundWorker(home=root / "home", training_dir=training), training
@@ -54,6 +55,7 @@ class TrainingBackgroundWorkerTests(unittest.TestCase):
             self.assertTrue(Path(job["log"]).is_file())
             self.assertEqual(job["command"][1], str(training / "train.py"))
             self.assertNotIn("shell", job)
+            self.assertIs(worker._pid_state(job), True)
             deadline = time.time() + 5
             status = "running"
             while time.time() < deadline:
