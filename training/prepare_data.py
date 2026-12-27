@@ -172,7 +172,12 @@ def recover_published_orphans(data_root: Path) -> int:
                         "url": meta["url"], "revision": meta["revision"],
                         "license": meta["license"], "attribution": meta["attribution"],
                         "sha256": digest, "file": published.name, "split": split,
-                        "human_reviewed": True, "recovered_after_interruption": True,
+                        "human_reviewed": True,
+                        "license_verified": meta["license_verified"],
+                        "terms_reviewed": meta["terms_reviewed"],
+                        "robots_reviewed": meta["robots_reviewed"],
+                        "privacy_reviewed": meta["privacy_reviewed"],
+                        "approved": meta["approved"], "recovered_after_interruption": True,
                     }
                     validate_manifest_record(record, split, len(refreshed) + 1)
                     # Rebuild from the latest complete manifest under the cooperative lock.
@@ -331,6 +336,11 @@ def review():
                     "file": destination.name,
                     "split": split,
                     "human_reviewed": True,
+                        "license_verified": meta["license_verified"],
+                        "terms_reviewed": meta["terms_reviewed"],
+                        "robots_reviewed": meta["robots_reviewed"],
+                        "privacy_reviewed": meta["privacy_reviewed"],
+                        "approved": meta["approved"],
                 }
                 validate_manifest_record(record, split, 1)
                 updated_manifest = manifest_bytes + (
