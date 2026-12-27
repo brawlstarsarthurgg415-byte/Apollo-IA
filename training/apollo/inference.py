@@ -8,6 +8,20 @@ MAX_CHECKPOINT_BYTES = 256 * 1024 * 1024
 MAX_TOKENIZER_BYTES = 16 * 1024 * 1024
 MAX_STATE_TENSORS = 512
 MAX_STATE_ELEMENTS = 40_000_000
+
+
+def _looks_repetitive(text: str) -> bool:
+    compact = "".join(character for character in text if not character.isspace()).casefold()
+    if len(compact) >= 12 and len(set(compact)) <= 2:
+        return True
+    tokens = text.casefold().split()
+    for width in range(1, min(4, len(tokens) // 3 + 1)):
+        if len(tokens) % width:
+            continue
+        repetitions = len(tokens) // width
+        if repetitions >= 3 and tokens == tokens[:width] * repetitions:
+            return True
+    return False
 MAX_PROMPT_CHARS = 100_000
 
 
@@ -238,15 +252,13 @@ class ApolloInference:
 
         text = self.tokenizer.decode(generated)
         stripped = text.strip()
-        words = [
-            token for token in stripped.split()
-            if any(character.isalnum() for character in token)
-        ]
-        readable = bool(stripped) and len(words) >= 3
-        if len(stripped) >= 24 and len(set(stripped)) <= 2:
-            readable = False
-        useful = readable and "\ufffd" not in text and all(
-            character in "\t\n\r" or character.isprintable() for character in text
+        # Short answers and minimal code fragments are valid output. Reject only
+        # empty/whitespace, replacement characters, controls, or clearly repeated text.
+        useful = (
+            bool(stripped)
+            and "\\ufffd" not in text
+            and all(character in "\\t\\n\\r" or character.isprintable() for character in text)
+            and not _looks_repetitive(stripped)
         )
         self.last_generation = {
             "prompt_tokens": prompt_tokens,
