@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import stat
 import time
 import uuid
 from pathlib import Path
@@ -15,16 +17,24 @@ from pathlib import Path
 from apollo.dataset import ALLOWED_LICENSES, read_approved_manifest, risk_findings, validate_manifest_record
 from apollo.runtime import state_dir
 from apollo.safe_files import (
-    exclusive_file_lock, read_regular_file, unlink_regular_file, write_new_regular_file, write_regular_file,
+    _open_directory_chain, exclusive_file_lock, read_regular_file, unlink_regular_file,
+    write_new_regular_file, write_regular_file,
 )
 
 
 def _private_directory(path: Path) -> None:
+    path = Path(path).expanduser()
     path.mkdir(parents=True, exist_ok=True)
+    descriptor = _open_directory_chain(path)
     try:
-        path.chmod(0o700)
-    except OSError:
-        pass
+        info = os.fstat(descriptor)
+        if not stat.S_ISDIR(info.st_mode):
+            raise OSError(f"Private state path is not a directory: {path}")
+        if info.st_uid != os.getuid():
+            raise PermissionError(f"Private state directory is not owned by the current user: {path}")
+        os.fchmod(descriptor, 0o700)
+    finally:
+        os.close(descriptor)
 
 
 def _read_state(path: Path, collection: str) -> dict:
