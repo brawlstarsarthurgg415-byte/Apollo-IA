@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 from apollo.profile import get_profile, update_profile
 from apollo.learning import LocalMemoryStore, TrainingExampleStore
+from apollo.training_worker import TrainingBackgroundWorker
 from apollo.dataset import ALLOWED_LICENSES
 from apollo.team import AgentCatalog
 from apollo.agent_runtime import ProgrammingAgent
@@ -33,6 +34,9 @@ class ApolloShell:
         self.team = AgentCatalog(self.jobs.directory)
         self.memory = LocalMemoryStore(self.jobs.directory)
         self.learning_examples = TrainingExampleStore(self.jobs.directory)
+        self.training_worker = TrainingBackgroundWorker(
+            home=self.jobs.directory, training_dir=Path(__file__).resolve().parents[1]
+        )
         self.inference = None
         self.chat_history = []
         self.last_failed_chat = None
@@ -364,6 +368,79 @@ class ApolloShell:
             print(f"Exportação: {result['status']} — data/{result['split']}/{result['file']}")
             print("Treino não iniciado. A validação independente e o comando de treino continuam explícitos.")
 
+
+    def training_command(self, args):
+        if not args or args[0].lower() == "status":
+            jobs = self.training_worker.list_jobs()
+            if not jobs:
+                print("Nenhum treino em background registrado.")
+                return
+            for job in jobs[:10]:
+                print(
+                    f"{job['id']} [{job['status']}] PID={job.get('pid', '?')} | "
+                    f"checkpoint={job.get('checkpoint', '?')}"
+                )
+                print(f"  {job.get('message', '')}")
+                print(f"  log: {job.get('log', '')}")
+            return
+
+        parser = argparse.ArgumentParser(prog="/train", add_help=False)
+        commands = parser.add_subparsers(dest="action", required=True)
+        start = commands.add_parser("start")
+        start.add_argument("--out", required=True, help="Diretório exclusivo desta versão/checkpoint.")
+        start.add_argument("--data", default="data/corpus")
+        start.add_argument("--validation-data", default="data/validation")
+        start.add_argument("--steps", type=int, default=100)
+        start.add_argument("--batch-size", type=int, default=4)
+        start.add_argument("--context", type=int, default=128)
+        start.add_argument("--width", type=int, default=64)
+        start.add_argument("--layers", type=int, default=2)
+        start.add_argument("--heads", type=int, default=2)
+        start.add_argument("--vocab-size", type=int, default=512)
+        start.add_argument("--lr", type=float, default=3e-4)
+        start.add_argument("--checkpoint-every", type=int, default=10)
+        start.add_argument("--checkpoint-reserve-mb", type=int, default=64)
+        start.add_argument("--log-every", type=int, default=10)
+        start.add_argument("--seed", type=int, default=42)
+        start.add_argument("--gpu-mode", choices=("auto", "one", "two"), default="auto")
+        start.add_argument("--gpu-index", type=int, default=0)
+        start.add_argument("--resume-lr-policy", choices=("checkpoint", "requested"), default="checkpoint")
+        start.add_argument("--resume-data-policy", choices=("strict", "update"), default="strict")
+        start.add_argument("--cpu-threads", type=int, default=1)
+        start.add_argument("--cpu-only", action="store_true")
+        for action in ("pause", "continue", "stop"):
+            command = commands.add_parser(action)
+            command.add_argument("id")
+        resume = commands.add_parser("resume")
+        resume.add_argument("id")
+        resume.add_argument("--steps", type=int, help="Passos adicionais a executar.")
+        parsed = parser.parse_args(args)
+
+        if parsed.action == "start":
+            options = vars(parsed).copy()
+            options.pop("action", None)
+            job = self.training_worker.start(options)
+            print(
+                f"Treino {job['id']} iniciado em segundo plano (PID {job['pid']}). "
+                "A conversa continua disponível."
+            )
+            print(f"Checkpoint: {job['checkpoint']}")
+            print(f"Log: {job['log']}")
+        elif parsed.action == "pause":
+            job = self.training_worker.pause(parsed.id)
+            print(f"{job['id']}: pausado. O checkpoint anterior permanece intacto.")
+        elif parsed.action == "continue":
+            job = self.training_worker.continue_job(parsed.id)
+            print(f"{job['id']}: processo continuado.")
+        elif parsed.action == "stop":
+            job = self.training_worker.stop(parsed.id)
+            print(f"{job['id']}: parada solicitada. Retome depois do último checkpoint completo.")
+        elif parsed.action == "resume":
+            job = self.training_worker.resume(parsed.id, additional_steps=parsed.steps)
+            print(f"Treino retomado em novo processo: {job['id']} (PID {job['pid']}).")
+            print(f"Checkpoint: {job['checkpoint']}")
+            print(f"Log: {job['log']}")
+
     def model_command(self, args):
         if not args or args[0].lower() == "status":
             configured = self.config.get("model_checkpoint") or "(não configurado)"
@@ -546,6 +623,7 @@ class ApolloShell:
             print("/budget memory MB|cpu CORES|runtime SEG|cost USD /persist on 24h|indefinido|off")
             print("/model status|load CAMINHO|unload /chat TEXTO /retry")
             print("/memory add TEXTO|list|search TEXTO|delete ID|on|off")
+            print("/train start --out runs/VERSAO [opções] | status | pause ID | continue ID | stop ID | resume ID [--steps N]")
             print('/learn add --license LICENÇA --author AUTOR --source ORIGEM --text TEXTO')
             print("/learn list|show ID|revise ID --text TEXTO|approve ID|delete ID|export ID --split train|validation")
             print('/agent run programming "TAREFA" /gpu auto|one|two [ÍNDICE] /tools /exit')
@@ -558,6 +636,7 @@ class ApolloShell:
         elif cmd == "/model": self.model_command(args)
         elif cmd == "/memory": self.memory_command(args)
         elif cmd == "/learn": self.learn(args)
+        elif cmd == "/train": self.training_command(args)
         elif cmd == "/chat": self.chat(" ".join(args))
         elif cmd == "/retry": self.retry_chat()
         elif cmd == "/agent" and args and args[0].lower() == "run": self.run_agent(args)
