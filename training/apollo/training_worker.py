@@ -5,8 +5,10 @@ primitives. PyTorch is loaded only by the child training process, never by the C
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import stat
 import os
 import secrets
 import signal
@@ -99,7 +101,9 @@ class TrainingBackgroundWorker:
                 return_code = process.poll()
                 if return_code is not None:
                     job["exit_code"] = int(return_code)
-                    if return_code == 0:
+                    if job.get("status") == "stopping":
+                        self._event(job, "stopped", "Processo encerrado; retome pelo último checkpoint completo.")
+                    elif return_code == 0:
                         self._event(job, "completed", "Treino finalizado; resumo/checkpoint gravados pelo train.py.")
                     else:
                         self._event(job, "failed", f"Processo terminou com código {return_code}; confira o log e o último checkpoint.")
@@ -110,8 +114,15 @@ class TrainingBackgroundWorker:
                 summary = Path(job.get("out", "")) / "training-summary.json"
                 completed = False
                 try:
-                    result = json.loads(read_regular_file(summary, 256_000).decode("utf-8"))
-                    completed = isinstance(result, dict) and result.get("status") == "experimental_training_completed"
+                    summary_raw = read_regular_file(summary, 256_000)
+                    summary_stat = os.stat(summary, follow_symlinks=False)
+                    signature = (hashlib.sha256(summary_raw).hexdigest(), int(summary_stat.st_mtime_ns), int(summary_stat.st_ino))
+                    result = json.loads(summary_raw.decode("utf-8"))
+                    completed = (
+                        isinstance(result, dict)
+                        and result.get("status") == "experimental_training_completed"
+                        and signature != job.get("summary_signature_before")
+                    )
                 except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
                     pass
                 if completed:
@@ -211,7 +222,9 @@ class TrainingBackgroundWorker:
 
     @staticmethod
     def _open_log(path: Path):
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        if not hasattr(os, "O_NOFOLLOW"):
+            raise OSError("Background training requires O_NOFOLLOW for safe log creation.")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
         fd = os.open(path, flags, 0o600)
         return os.fdopen(fd, "ab")
 
@@ -223,11 +236,14 @@ class TrainingBackgroundWorker:
                 f"Já existe um treino ativo ({active[0].get('id')}, estado {active[0].get('status')})."
             )
         if options["resume"]:
+            if not hasattr(os, "O_NOFOLLOW"):
+                raise OSError("Resume requires O_NOFOLLOW to inspect checkpoint inputs safely.")
             for path in (Path(options["out"]) / "checkpoint.pt", Path(options["out"]) / "tokenizer.json"):
-                fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+                fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
                 try:
-                    if not __import__("stat").S_ISREG(os.fstat(fd).st_mode):
-                        raise ValueError(f"Resume input is not a regular file: {path.name}")
+                    info = os.fstat(fd)
+                    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                        raise ValueError(f"Resume input is not a unique regular file: {path.name}")
                 finally:
                     os.close(fd)
         elif (Path(options["out"]) / "checkpoint.pt").exists():
@@ -251,13 +267,20 @@ class TrainingBackgroundWorker:
         if options["cpu_only"]:
             env["CUDA_VISIBLE_DEVICES"] = ""
         process = None
+        summary_path = Path(options["out"]) / "training-summary.json"
+        summary_signature_before = None
         try:
-            with self._open_log(log_path) as log_handle:
+            old_summary = read_regular_file(summary_path, 256_000)
+            old_stat = os.stat(summary_path, follow_symlinks=False)
+            summary_signature_before = (hashlib.sha256(old_summary).hexdigest(), int(old_stat.st_mtime_ns), int(old_stat.st_ino))
+        except FileNotFoundError:
+            pass
+        with self._open_log(log_path) as log_handle:
                 process = subprocess.Popen(
-                    argv, cwd=str(self.training_dir), env=env,
-                    stdin=subprocess.DEVNULL, stdout=log_handle, stderr=subprocess.STDOUT,
-                    close_fds=True, start_new_session=True,
-                )
+                argv, cwd=str(self.training_dir), env=env,
+                stdin=subprocess.DEVNULL, stdout=log_handle, stderr=subprocess.STDOUT,
+                close_fds=True, start_new_session=True,
+            )
             job = {
                 "id": job_id, "parent_job_id": parent_job_id,
                 "status": "running", "message": "Treino iniciado em processo separado; a CLI permanece disponível.",
@@ -265,6 +288,7 @@ class TrainingBackgroundWorker:
                 "pid": process.pid, "out": options["out"], "log": str(log_path),
                 "checkpoint": str(Path(options["out"]) / "checkpoint.pt"),
                 "options": options, "command": argv,
+                "summary_signature_before": summary_signature_before,
                 "events": [{"at": time.time(), "status": "running", "message": "Processo de treino iniciado."}],
             }
             state["jobs"].insert(0, job)
