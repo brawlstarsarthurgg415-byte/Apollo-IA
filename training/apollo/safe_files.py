@@ -1,5 +1,9 @@
 """Descriptor-relative file access that refuses symbolic links and open-time swaps."""
 import os
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - unsupported non-POSIX runtime
+    fcntl = None
 import secrets
 import stat
 from contextlib import contextmanager
@@ -10,6 +14,7 @@ SAFE_FILE_API = (
     os.name == "posix" and hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY")
     and os.open in os.supports_dir_fd and os.stat in os.supports_dir_fd
     and os.rename in os.supports_dir_fd
+    and fcntl is not None
 )
 
 
@@ -96,7 +101,7 @@ def read_regular_file(path, maximum_bytes):
     return content
 
 
-def atomic_write_file(path, writer, maximum_bytes=None, mode=0o600):
+def atomic_write_file(path, writer, maximum_bytes=None, mode=0o600, replace_existing=True):
     """Write using a random exclusive temp descriptor; refuse detected target changes.
 
     The final destination check is immediately before rename. POSIX rename is not
@@ -110,6 +115,8 @@ def atomic_write_file(path, writer, maximum_bytes=None, mode=0o600):
     descriptor = None
     try:
         previous = _entry_signature(parent_fd, target.name)
+        if previous is not None and not replace_existing:
+            raise FileExistsError(os.fspath(target))
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
         for _ in range(8):
             candidate = f".{target.name}.apollo-{secrets.token_hex(16)}.tmp"
@@ -160,5 +167,47 @@ def atomic_write_file(path, writer, maximum_bytes=None, mode=0o600):
 
 
 def write_regular_file(path, content, maximum_bytes=None):
+    """Atomically replace a regular destination, refusing symlinks and partial output."""
     payload = bytes(content)
     return atomic_write_file(path, lambda handle: handle.write(payload), maximum_bytes=maximum_bytes)
+
+
+def write_new_regular_file(path, content, maximum_bytes=None):
+    """Publish a new file only if the destination was absent and remains unchanged."""
+    payload = bytes(content)
+    return atomic_write_file(
+        path,
+        lambda handle: handle.write(payload),
+        maximum_bytes=maximum_bytes,
+        replace_existing=False,
+    )
+
+
+@contextmanager
+def exclusive_file_lock(path):
+    """Cooperative process lock; safe only while the containing directory is private."""
+    target = _absolute_path(path)
+    parent_fd = _open_directory_chain(target.parent)
+    descriptor = None
+    try:
+        flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        descriptor = os.open(target.name, flags, 0o600, dir_fd=parent_fd)
+        opened = os.fstat(descriptor)
+        if not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1:
+            raise UnsafeFileError(f"Lock file is not a private regular file: {target}")
+        os.fchmod(descriptor, 0o600)
+        entry = os.stat(target.name, dir_fd=parent_fd, follow_symlinks=False)
+        if (entry.st_dev, entry.st_ino) != (opened.st_dev, opened.st_ino):
+            raise UnsafeFileError(f"Lock file changed while opening: {target}")
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        current = os.stat(target.name, dir_fd=parent_fd, follow_symlinks=False)
+        if stat.S_ISLNK(current.st_mode) or (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino):
+            raise UnsafeFileError(f"Lock file entry changed while acquiring lock: {target}")
+        yield
+    finally:
+        if descriptor is not None:
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_UN)
+            finally:
+                os.close(descriptor)
+        os.close(parent_fd)
