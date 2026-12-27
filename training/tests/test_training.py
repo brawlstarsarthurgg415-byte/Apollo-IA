@@ -100,7 +100,7 @@ class TrainingSmokeTests(unittest.TestCase):
             train_dir, val_dir = self._dataset(Path(temp))
             self._write_manifest(
                 val_dir, [("validacao.txt", (val_dir / "validacao.txt").read_text(encoding="utf-8"))],
-                "other-source", "repo-treino", "validation",
+                "other-source", "REPO-TREINO", "validation",
             )
             with self.assertRaisesRegex(ValueError, "same source/project"):
                 validate_split(train_dir, val_dir)
