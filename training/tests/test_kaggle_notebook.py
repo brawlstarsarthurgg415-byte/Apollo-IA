@@ -95,6 +95,7 @@ class KaggleNotebookTests(unittest.TestCase):
     def test_notebook_validator_flags_evaluation_overlap_in_train_and_validation(self):
         notebook = self.load_notebook()
         source = "".join(notebook["cells"][3]["source"])
+        source = source.split("\nif DATA_ROOT is None:", 1)[0]
         namespace = {"Path": Path, "hashlib": hashlib, "json": json, "re": re}
         exec(compile(source, "notebook-data-validation", "exec"), namespace)
         tasks = namespace["HELD_OUT_EVALUATION_TASKS"]
