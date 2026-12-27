@@ -256,8 +256,8 @@ class ApolloInference:
         # empty/whitespace, replacement characters, controls, or clearly repeated text.
         useful = (
             bool(stripped)
-            and "\\ufffd" not in text
-            and all(character in "\\t\\n\\r" or character.isprintable() for character in text)
+            and "\ufffd" not in text
+            and all(character in "\t\n\r" or character.isprintable() for character in text)
             and not _looks_repetitive(stripped)
         )
         self.last_generation = {
