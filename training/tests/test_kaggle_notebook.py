@@ -46,6 +46,28 @@ class KaggleNotebookTests(unittest.TestCase):
         self.assertIn("weights_only=True", source)
 
 
+    def test_notebook_checkpoint_tokenizer_and_manifest_paths_use_no_follow_helpers(self):
+        notebook = self.load_notebook()
+        helpers = "".join(notebook["cells"][1]["source"])
+        data_cell = "".join(notebook["cells"][3]["source"])
+        tokenizer_cell = "".join(notebook["cells"][4]["source"])
+        checkpoint_cell = "".join(notebook["cells"][5]["source"])
+        resume_cell = "".join(notebook["cells"][6]["source"])
+        summary_cell = "".join(notebook["cells"][7]["source"])
+        self.assertIn("O_NOFOLLOW", helpers)
+        self.assertIn("O_EXCL", helpers)
+        self.assertIn("secrets.token_hex(16)", helpers)
+        self.assertIn("safe_read_bytes(manifest", data_cell)
+        self.assertIn("safe_read_bytes(path", data_cell)
+        self.assertIn("atomic_write_file(path", tokenizer_cell)
+        self.assertIn("safe_read_bytes(path", tokenizer_cell)
+        self.assertIn("atomic_write_file(", checkpoint_cell)
+        self.assertIn("open_verified_file(checkpoint_path", resume_cell)
+        self.assertIn("atomic_write_file(summary_path", summary_cell)
+        self.assertNotIn("checkpoint.pt.tmp", checkpoint_cell)
+        self.assertNotIn("tokenizer.json.tmp", checkpoint_cell)
+        self.assertNotIn("os.replace(", checkpoint_cell)
+
     def test_notebook_supports_selected_primary_gpu_for_one_and_two_modes(self):
         import ast
         notebook = self.load_notebook()
