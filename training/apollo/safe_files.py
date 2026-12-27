@@ -190,7 +190,7 @@ def exclusive_file_lock(path):
     parent_fd = _open_directory_chain(target.parent)
     descriptor = None
     try:
-        flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
         descriptor = os.open(target.name, flags, 0o600, dir_fd=parent_fd)
         opened = os.fstat(descriptor)
         if not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1:
