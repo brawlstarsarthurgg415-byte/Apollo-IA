@@ -28,6 +28,8 @@ class ApolloShell:
         self.env = inspect_environment()
         self.jobs = PersistentJobStore()
         self.team = AgentCatalog(self.jobs.directory)
+        self.memory = LocalMemoryStore(self.jobs.directory)
+        self.learning_examples = TrainingExampleStore(self.jobs.directory)
         self.inference = None
         self.chat_history = []
         self.last_failed_chat = None
@@ -244,6 +246,109 @@ class ApolloShell:
 
 
 
+    def memory_command(self, args):
+        if not args or args[0].lower() == "list":
+            items = self.memory.list()
+            if not items:
+                print("Memória vazia. Adicione algo explicitamente com /memory add TEXTO.")
+                return
+            for item in items:
+                print(f"{item['id']}: {item['text']}")
+            print("Memórias são consultadas como contexto; não alteram os pesos.")
+            return
+        action = args[0].lower()
+        if action == "add":
+            if len(args) < 2:
+                raise ValueError("Uso: /memory add TEXTO")
+            item = self.memory.add(" ".join(args[1:]))
+            print(f"Memória local salva: {item['id']}. Não foi adicionada ao treino.")
+        elif action == "delete":
+            if len(args) != 2:
+                raise ValueError("Uso: /memory delete ID")
+            if not self.memory.delete(args[1]):
+                raise KeyError("Memória não encontrada.")
+            print("Memória removida.")
+        elif action in {"on", "off"}:
+            self.config["memory_recall_enabled"] = action == "on"
+            save_config(self.config)
+            print("Consulta de memórias " + ("ativada." if action == "on" else "desativada."))
+        elif action == "search":
+            if len(args) < 2:
+                raise ValueError("Uso: /memory search TEXTO")
+            items = self.memory.search(" ".join(args[1:]))
+            for item in items:
+                print(f"{item['id']}: {item['text']}")
+            if not items:
+                print("Nenhuma memória relacionada foi encontrada.")
+        else:
+            raise ValueError("Uso: /memory add TEXTO | list | search TEXTO | delete ID | on | off")
+
+    def learn(self, args):
+        parser = argparse.ArgumentParser(prog="/learn", add_help=False)
+        commands = parser.add_subparsers(dest="action", required=True)
+        add = commands.add_parser("add")
+        add.add_argument("--license", required=True, choices=sorted(__import__("apollo.dataset", fromlist=["ALLOWED_LICENSES"]).ALLOWED_LICENSES))
+        add.add_argument("--author", required=True)
+        add.add_argument("--source", required=True)
+        add.add_argument("--text", required=True)
+        revise = commands.add_parser("revise")
+        revise.add_argument("id")
+        revise.add_argument("--text", required=True)
+        for action in ("approve", "delete", "show"):
+            command = commands.add_parser(action)
+            command.add_argument("id")
+        export = commands.add_parser("export")
+        export.add_argument("id")
+        export.add_argument("--split", choices=("train", "validation"), required=True)
+        commands.add_parser("list")
+        parsed = parser.parse_args(args)
+
+        if parsed.action == "add":
+            item = self.learning_examples.add(
+                parsed.text, source=parsed.source, author=parsed.author,
+                license_name=parsed.license,
+            )
+            print(f"Exemplo {item['id']} entrou como pending_review; ainda não faz parte do dataset.")
+        elif parsed.action == "list":
+            items = self.learning_examples.list()
+            for item in items:
+                print(
+                    f"{item['id']} [{item['status']}] {item['license']} | "
+                    f"{item['author']} | origem: {item['source']} | {item['text'][:180]}"
+                )
+            if not items:
+                print("Nenhum exemplo cadastrado.")
+        elif parsed.action == "show":
+            item = self.learning_examples.get(parsed.id)
+            print(f"ID: {item['id']} | estado: {item['status']}")
+            print(f"Autoria: {item['author']} | licença: {item['license']} | origem: {item['source']}")
+            print(item["text"])
+        elif parsed.action == "revise":
+            item = self.learning_examples.revise(parsed.id, parsed.text)
+            print(f"Exemplo {item['id']} revisado; continua pendente de aprovação.")
+        elif parsed.action == "approve":
+            item = self.learning_examples.get(parsed.id)
+            print(f"Autoria: {item['author']} | licença: {item['license']} | origem: {item['source']}")
+            print("Confirme que você tem direito de usar o conteúdo e revisou privacidade/segredos.")
+            if input("Aprovar este exemplo? [s/N] ").strip().lower() != "s":
+                print("Aprovação cancelada.")
+                return
+            self.learning_examples.approve(parsed.id)
+            print("Exemplo aprovado, mas ainda não exportado nem treinado.")
+        elif parsed.action == "delete":
+            if input("Excluir definitivamente este exemplo da fila local? [s/N] ").strip().lower() != "s":
+                print("Exclusão cancelada.")
+                return
+            if not self.learning_examples.delete(parsed.id):
+                raise KeyError("Exemplo não encontrado.")
+            print("Exemplo removido.")
+        elif parsed.action == "export":
+            split = "corpus" if parsed.split == "train" else "validation"
+            data_root = Path(__file__).resolve().parents[1] / "data"
+            result = self.learning_examples.export_approved(parsed.id, data_root, split)
+            print(f"Exportação: {result['status']} — data/{result['split']}/{result['file']}")
+            print("Treino não iniciado. A validação independente e o comando de treino continuam explícitos.")
+
     def model_command(self, args):
         if not args or args[0].lower() == "status":
             configured = self.config.get("model_checkpoint") or "(não configurado)"
@@ -347,6 +452,12 @@ class ApolloShell:
             "history": history,
             "task": message,
         }
+        # Only explicitly saved items are retrieved. Chat turns are never added
+        # to memory, the pending learning queue, or training data automatically.
+        if self.config.get("memory_recall_enabled", True):
+            remembered = self.memory.search(message, limit=3)
+            if remembered:
+                prompt["saved_memory"] = [item["text"] for item in remembered]
         from apollo.inference import NoUsefulResponseError
         try:
             response = self.inference.generate(prompt, max_new_tokens=96, temperature=0.7)
@@ -419,6 +530,9 @@ class ApolloShell:
             print("/task TEXTO /pause [ID] /resume [ID] /stop [ID]")
             print("/budget memory MB|cpu CORES|runtime SEG|cost USD /persist on 24h|indefinido|off")
             print("/model status|load CAMINHO|unload /chat TEXTO /retry")
+            print("/memory add TEXTO|list|search TEXTO|delete ID|on|off")
+            print('/learn add --license LICENÇA --author AUTOR --source ORIGEM --text TEXTO')
+            print("/learn list|show ID|revise ID --text TEXTO|approve ID|delete ID|export ID --split train|validation")
             print('/agent run programming "TAREFA" /gpu auto|one|two [ÍNDICE] /tools /exit')
         elif cmd == "/setup": self.setup()
         elif cmd == "/status": self.status()
@@ -427,6 +541,8 @@ class ApolloShell:
         elif cmd == "/roles": self.roles()
         elif cmd == "/role": self.role(args)
         elif cmd == "/model": self.model_command(args)
+        elif cmd == "/memory": self.memory_command(args)
+        elif cmd == "/learn": self.learn(args)
         elif cmd == "/chat": self.chat(" ".join(args))
         elif cmd == "/retry": self.retry_chat()
         elif cmd == "/agent" and args and args[0].lower() == "run": self.run_agent(args)
