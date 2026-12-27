@@ -258,7 +258,7 @@ def read_approved_manifest(path: str | Path, expected_split: str) -> list[dict]:
         return []
     if not raw:
         return []
-    if not raw.endswith(b"\\n"):
+    if not raw.endswith(b"\n"):
         raise ValueError(f"Manifest {path} ends with an incomplete record (missing final newline).")
     try:
         decoded = raw.decode("utf-8", errors="strict")
