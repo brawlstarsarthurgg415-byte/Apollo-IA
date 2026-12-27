@@ -263,11 +263,19 @@ class TrainingBackgroundWorker:
             if not hasattr(os, "O_NOFOLLOW"):
                 raise OSError("Resume requires O_NOFOLLOW to inspect checkpoint inputs safely.")
             for path in (Path(options["out"]) / "checkpoint.pt", Path(options["out"]) / "tokenizer.json"):
-                fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+                # Reject obvious special files before open, then keep O_NONBLOCK so
+                # a concurrent FIFO substitution cannot hang the CLI while holding
+                # the worker lock. The opened descriptor is identity-checked too.
+                before = os.stat(path, follow_symlinks=False)
+                if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+                    raise ValueError(f"Resume input is not a unique regular file: {path.name}")
+                flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
+                fd = os.open(path, flags)
                 try:
                     info = os.fstat(fd)
-                    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                        raise ValueError(f"Resume input is not a unique regular file: {path.name}")
+                    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                            or (info.st_dev, info.st_ino) != (before.st_dev, before.st_ino)):
+                        raise ValueError(f"Resume input changed or is not a unique regular file: {path.name}")
                 finally:
                     os.close(fd)
         elif (Path(options["out"]) / "checkpoint.pt").exists():
