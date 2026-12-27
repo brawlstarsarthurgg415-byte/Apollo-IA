@@ -406,7 +406,7 @@ class TrainingExampleStore:
                     raise ValueError("This approved example is already registered with a different export; refusing a second publication.")
 
             for row in other_rows:
-                if row["source_id"] == source_id or row["project"] == project:
+                if row["source_id"] == source_id or row["project"].strip().casefold() == project:
                     raise ValueError(
                         f"Project '{project_id}' is already assigned to {other_split}; examples from one project cannot enter both training and validation."
                     )
