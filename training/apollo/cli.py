@@ -322,7 +322,7 @@ class ApolloShell:
             for item in items:
                 print(
                     f"{item['id']} [{item['status']}] {item['license']} | "
-                    f"{item['author']} | origem: {item['source']} | {item['text'][:180]}"
+                    f"{item['author']} | projeto: {item.get('project_id', 'ID antigo ausente')} | origem: {item['source']} | {item['text'][:180]}"
                 )
             if not items:
                 print("Nenhum exemplo cadastrado.")
