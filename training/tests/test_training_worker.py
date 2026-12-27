@@ -76,6 +76,15 @@ class TrainingBackgroundWorkerTests(unittest.TestCase):
             self.assertEqual(job["command"][1], str(training / "train.py"))
             self.assertNotIn("shell", job)
             self.assertIs(worker._pid_state(job), True)
+            marker = root / "started.txt"
+            deadline = time.time() + 5
+            while time.time() < deadline and not marker.exists():
+                self.assertIs(worker._pid_state(job), True)
+                time.sleep(0.02)
+            self.assertTrue(
+                marker.is_file(),
+                Path(job["log"]).read_text(encoding="utf-8", errors="replace"),
+            )
             stopped = worker.stop(job["id"])
             self.assertEqual(stopped["status"], "stopping")
             deadline = time.time() + 5
@@ -87,7 +96,7 @@ class TrainingBackgroundWorkerTests(unittest.TestCase):
                     break
                 time.sleep(0.02)
             self.assertEqual(status, "stopped")
-            self.assertEqual((root / "started.txt").read_text(encoding="utf-8"), "spawned")
+            self.assertEqual(marker.read_text(encoding="utf-8"), "spawned")
 
     def test_start_uses_argument_list_cpu_limits_and_no_shell(self):
         class FakeProcess:
