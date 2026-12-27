@@ -8,6 +8,7 @@ import torch
 from apollo.inference import ApolloInference, NoUsefulResponseError
 from apollo.model import ApolloConfig, ApolloLM
 from apollo.tokenizer import ByteBPETokenizer
+from apollo.cli import ApolloShell
 
 
 class FakeLogitsModel:
@@ -72,6 +73,62 @@ class InferenceSafetyTests(unittest.TestCase):
             self.assertNotIn("HISTORICO_ANTIGO", decoded)
             self.assertNotIn("estado_antigo", decoded)
             self.assertLessEqual(len(ids), inference.config.context)
+
+    def test_default_128_token_context_accepts_short_real_cli_chat_prompt(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inference = self._inference(Path(temp), context=128)
+            shell = ApolloShell(color=False)
+            shell.inference = inference
+            captured = {}
+
+            def deterministic_generate(prompt, max_new_tokens=96, temperature=0.0):
+                captured["ids"] = inference.prepare_prompt(prompt)
+                return "Resposta determinística útil."
+
+            inference.generate = deterministic_generate
+            shell.chat("Oi")
+            self.assertLessEqual(len(captured["ids"]), 128)
+            decoded = inference.tokenizer.decode(captured["ids"])
+            self.assertIn("Não invente fatos", decoded)
+            self.assertIn("TAREFA ATUAL:", decoded)
+            self.assertIn("Oi", decoded)
+
+    def test_multiple_long_history_turns_are_removed_before_current_task_refusal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inference = self._inference(Path(temp), context=128)
+            old_turns = "\n".join(
+                f"Usuário: MARCADOR_ANTIGO_{index} " + ("conteúdo antigo " * 80)
+                + f"\nApollo: resposta antiga {index}"
+                for index in range(5)
+            )
+            prompt = (
+                "Apollo: pt-BR. Não invente fatos, progresso ou testes.\n"
+                "ESTADO DA EQUIPE:\nresumo opcional\n"
+                "HISTÓRICO RECENTE:\n" + old_turns +
+                "\nTAREFA ATUAL:\nOi\nResposta:"
+            )
+            ids = inference.prepare_prompt(prompt)
+            decoded = inference.tokenizer.decode(ids)
+            self.assertIn("Oi", decoded)
+            self.assertNotIn("MARCADOR_ANTIGO_", decoded)
+            self.assertIn("Não invente fatos", decoded)
+
+    def test_legacy_repeated_user_markers_remove_through_last_marker(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inference = self._inference(Path(temp), context=128)
+            prompt = (
+                "Instrução essencial.\nHISTÓRICO RECENTE:\n"
+                + "\n".join(
+                    f"Usuário: MARCADOR_{index} " + ("histórico longo " * 60)
+                    + f"\nApollo: resposta {index}"
+                    for index in range(4)
+                )
+                + "\nUsuário: tarefa curta atual\nApollo:"
+            )
+            ids = inference.prepare_prompt(prompt)
+            decoded = inference.tokenizer.decode(ids)
+            self.assertIn("tarefa curta atual", decoded)
+            self.assertNotIn("MARCADOR_", decoded)
 
     def test_tiny_context_refuses_instead_of_silently_truncating(self):
         with tempfile.TemporaryDirectory() as temp:
