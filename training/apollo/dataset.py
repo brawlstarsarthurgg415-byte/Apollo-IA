@@ -218,7 +218,7 @@ def validate_manifest_record(row, expected_split: str, line_number: int = 1) -> 
             f"Manifest line {line_number}: split must be '{expected_split}', not '{row['split']}'."
         )
     if row["license"] not in ALLOWED_LICENSES:
-        raise ValueError(f"Manifest line {line_number}: license is not in the Apollo allowlist.")
+        raise ValueError(f"Manifest line {line_number}: License is not in the Apollo allowlist.")
     if not re.fullmatch(r"[0-9a-f]{64}", row["sha256"]):
         raise ValueError(f"Manifest line {line_number}: sha256 must contain exactly 64 lowercase hex characters.")
     filename = row["file"]
