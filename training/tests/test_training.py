@@ -213,5 +213,21 @@ class TrainingSmokeTests(unittest.TestCase):
         self.assertEqual(args.gpu_index, 1)
 
 
+    def test_training_rejects_public_held_out_task_text_overlap(self):
+        with tempfile.TemporaryDirectory() as temp:
+            train_dir, val_dir = self._dataset(Path(temp))
+            task_path = Path(__file__).resolve().parents[1] / "evaluation" / "code_tasks.jsonl"
+            task = json.loads(task_path.read_text(encoding="utf-8").splitlines()[0])
+            copied = task["prompt"] + "\n" + "\n".join(task["acceptance_criteria"])
+            (train_dir / "train_a.txt").write_text(copied, encoding="utf-8")
+            documents = [
+                (item.name, item.read_text(encoding="utf-8"))
+                for item in sorted(train_dir.glob("*.txt"))
+            ]
+            self._write_manifest(train_dir, documents, "project-treino", "repo-treino", "corpus")
+            with self.assertRaisesRegex(ValueError, "held-out evaluation task"):
+                validate_split(train_dir, val_dir)
+
+
 if __name__ == "__main__":
     unittest.main()
