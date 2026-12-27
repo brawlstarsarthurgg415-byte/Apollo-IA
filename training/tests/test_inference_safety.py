@@ -1,0 +1,107 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import torch
+
+from apollo.inference import ApolloInference, NoUsefulResponseError
+from apollo.model import ApolloConfig, ApolloLM
+from apollo.tokenizer import ByteBPETokenizer
+
+
+class FakeLogitsModel:
+    def __init__(self, torch_module, vocab_size, preferred_id, fallback_id=124):
+        self.torch = torch_module
+        self.vocab_size = vocab_size
+        self.preferred_id = preferred_id
+        self.fallback_id = fallback_id
+
+    def __call__(self, context):
+        logits = self.torch.full((1, context.shape[1], self.vocab_size), -10.0, device=context.device)
+        logits[:, -1, self.preferred_id] = 20.0
+        logits[:, -1, self.fallback_id] = 10.0
+        return logits
+
+
+class InferenceSafetyTests(unittest.TestCase):
+    def _inference(self, folder, context=96):
+        tokenizer = ByteBPETokenizer.train(["texto original para tokenizer"], vocab_size=260)
+        config = ApolloConfig(tokenizer.vocab_size, context=context, width=8, layers=1, heads=2, dropout=0.0)
+        torch.manual_seed(4)
+        model = ApolloLM(config)
+        checkpoint = folder / "checkpoint.pt"
+        torch.save({"step": 12, "config": config.to_dict(), "model": model.state_dict()}, checkpoint)
+        tokenizer.save(folder / "tokenizer.json")
+        return ApolloInference(checkpoint, gpu_mode="one", gpu_index=999)
+
+    def test_long_chat_discards_history_and_team_first(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inference = self._inference(Path(temp), context=96)
+            prompt = (
+                "INSTRUÇÃO ESSENCIAL: responda com clareza.\n"
+                "ESTADO DA EQUIPE:\n" + ("estado_antigo " * 80) +
+                "\nHISTÓRICO RECENTE:\n" + ("HISTORICO_ANTIGO " * 200) +
+                "\nUsuário: TAREFA FINAL PRESERVADA\nApollo:"
+            )
+            ids = inference.prepare_prompt(prompt)
+            decoded = inference.tokenizer.decode(ids)
+            self.assertIn("INSTRUÇÃO ESSENCIAL", decoded)
+            self.assertIn("TAREFA FINAL PRESERVADA", decoded)
+            self.assertNotIn("HISTORICO_ANTIGO", decoded)
+            self.assertNotIn("estado_antigo", decoded)
+            self.assertLessEqual(len(ids), inference.config.context)
+
+    def test_tiny_context_refuses_instead_of_silently_truncating(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inference = self._inference(Path(temp), context=16)
+            prompt = "INSTRUÇÃO ESSENCIAL. Usuário: " + ("tarefa essencial " * 30)
+            with self.assertRaisesRegex(ValueError, "Nada foi truncado"):
+                inference.prepare_prompt(prompt)
+
+    def test_non_text_special_token_is_masked(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inference = self._inference(Path(temp))
+            inference.model = FakeLogitsModel(torch, inference.config.vocab_size, preferred_id=0)
+            self.assertEqual(inference.generate("responda", max_new_tokens=1, temperature=0), "x")
+
+    def test_eos_and_whitespace_do_not_count_as_useful_response(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inference = self._inference(Path(temp))
+            inference.model = FakeLogitsModel(
+                torch, inference.config.vocab_size, preferred_id=2, fallback_id=36
+            )
+            with self.assertRaisesRegex(NoUsefulResponseError, "não produziu texto útil"):
+                inference.generate("responda", max_new_tokens=1, temperature=0)
+
+    def test_model_config_rejects_dimensions_and_resource_overflow(self):
+        with self.assertRaisesRegex(ValueError, "context"):
+            ApolloConfig(260, context=9000, width=8, layers=1, heads=2)
+        with self.assertRaisesRegex(ValueError, "divisible"):
+            ApolloConfig(260, context=16, width=9, layers=1, heads=2)
+        with self.assertRaisesRegex(ValueError, "limite local"):
+            ApolloConfig(65_536, context=8192, width=4096, layers=64, heads=64)
+
+    def test_checkpoint_loader_keeps_weights_only_true(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inference = self._inference(Path(temp))
+            with patch("torch.load", wraps=torch.load) as loader:
+                ApolloInference(inference.checkpoint_path, gpu_mode="one", gpu_index=999)
+            self.assertTrue(loader.call_args.kwargs["weights_only"])
+
+    def test_checkpoint_with_wrong_tensor_shape_is_refused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            tokenizer = ByteBPETokenizer.train(["fixture"], vocab_size=260)
+            config = ApolloConfig(tokenizer.vocab_size, context=16, width=8, layers=1, heads=2)
+            model = ApolloLM(config)
+            state = {"step": 1, "config": config.to_dict(), "model": model.state_dict()}
+            state["model"]["token.weight"] = torch.zeros((1, 1))
+            torch.save(state, root / "checkpoint.pt")
+            tokenizer.save(root / "tokenizer.json")
+            with self.assertRaisesRegex(ValueError, "Dimensão incompatível"):
+                ApolloInference(root / "checkpoint.pt", gpu_mode="one", gpu_index=999)
+
+
+if __name__ == "__main__":
+    unittest.main()
