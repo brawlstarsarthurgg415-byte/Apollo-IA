@@ -460,13 +460,16 @@ class TrainingSmokeTests(unittest.TestCase):
             v2.mkdir(parents=True)
             shutil.copy2(v1 / "checkpoint.pt", v2 / "checkpoint.pt")
             shutil.copy2(v1 / "tokenizer.json", v2 / "tokenizer.json")
-            args.out = str(v2)
             args.resume = True
             args.steps = 1
             with self.assertRaisesRegex(ValueError, "strict resume refused"):
                 train(args)
 
             args.resume_data_policy = "update"
+            with self.assertRaisesRegex(ValueError, "new --out directory"):
+                train(args)
+
+            args.out = str(v2)
             second = train(args)
             self.assertTrue(second["optimizer_resumed"])
             self.assertTrue(second["dataset_changed_on_resume"])
