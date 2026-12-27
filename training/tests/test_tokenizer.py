@@ -9,4 +9,65 @@ class Tests(unittest.TestCase):
   t=ByteBPETokenizer.train(["abc abc","def def"],270,1)
   with tempfile.TemporaryDirectory() as d:
    p=Path(d)/"tok.json"; t.save(p); self.assertEqual(ByteBPETokenizer.load(p).decode(t.encode("abc def")),"abc def")
+ def test_save_rejects_symlink_destination_without_following_it(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d); target=root/"tokenizer.json"; outside=root/"outside.json"
+   outside.write_text("sentinel")
+   try:
+    target.symlink_to(outside)
+   except (OSError, NotImplementedError):
+    self.skipTest("symlink creation is not supported")
+   tokenizer=ByteBPETokenizer.train(["fixture fixture"],270,1)
+   with self.assertRaises(OSError):
+    tokenizer.save(target)
+   self.assertEqual(outside.read_text(),"sentinel")
+
+ def test_save_rejects_predictable_temporary_symlink(self):
+  from unittest.mock import patch
+  import apollo.safe_files as safe_files
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d); target=root/"tokenizer.json"; outside=root/"outside.json"
+   outside.write_text("sentinel")
+   temporary=root/".tokenizer.json.apollo-fixed.tmp"
+   try:
+    temporary.symlink_to(outside)
+   except (OSError, NotImplementedError):
+    self.skipTest("symlink creation is not supported")
+   tokenizer=ByteBPETokenizer.train(["fixture fixture"],270,1)
+   with patch.object(safe_files.secrets,"token_hex",return_value="fixed"):
+    with self.assertRaises(OSError):
+     tokenizer.save(target)
+   self.assertEqual(outside.read_text(),"sentinel")
+
+ def test_load_rejects_symlink_and_open_time_swap(self):
+  from unittest.mock import patch
+  import apollo.safe_files as safe_files
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d); target=root/"tokenizer.json"; outside=root/"outside.json"
+   tokenizer=ByteBPETokenizer.train(["fixture fixture"],270,1)
+   tokenizer.save(target)
+   outside.write_bytes(target.read_bytes())
+   target.unlink()
+   try:
+    target.symlink_to(outside)
+   except (OSError, NotImplementedError):
+    self.skipTest("symlink creation is not supported")
+   with self.assertRaises(OSError):
+    ByteBPETokenizer.load(target)
+   target.unlink()
+   tokenizer.save(target)
+   real_open=safe_files.os.open
+   swapped={"done":False}
+   def racing_open(path,*args,**kwargs):
+    if path=="tokenizer.json" and kwargs.get("dir_fd") is not None and not swapped["done"]:
+     swapped["done"]=True
+     target.unlink()
+     target.symlink_to(outside)
+    return real_open(path,*args,**kwargs)
+   with patch.object(safe_files.os,"open",side_effect=racing_open):
+    with self.assertRaises(OSError):
+     ByteBPETokenizer.load(target)
+   self.assertTrue(swapped["done"])
+   self.assertGreater(outside.stat().st_size,0)
+
 if __name__=="__main__": unittest.main()
