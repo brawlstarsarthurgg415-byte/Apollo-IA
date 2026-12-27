@@ -387,9 +387,9 @@ class PrepareDataEndToEndTests(unittest.TestCase):
                 contextlib.redirect_stdout(output),
             ):
                 recovered = prepare_data.recover_published_orphans(data_root)
+                rows = prepare_data.approved_source_ids()
 
             self.assertEqual(recovered, 1)
-            rows = prepare_data.approved_source_ids()
             self.assertEqual(rows[("recover-published", "recover-published-project")], "corpus")
             record = json.loads((corpus / "manifest.jsonl").read_text(encoding="utf-8"))
             self.assertEqual(record["file"], published.name)
