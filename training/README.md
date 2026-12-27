@@ -75,7 +75,7 @@ Comandos dentro da CLI:
 - /team
 - /model unload
 
-A conversa principal e o agente programming compartilham a mesma instância do checkpoint; pesos compartilhados são contados uma única vez. O agente gera uma proposta em ~/.apollo/agent_runs/ID/proposal.md (ou $APOLLO_HOME/agent_runs/ID/) e persiste estado/eventos em run.json. Respostas úteis ficam awaiting_review_and_isolated_validation; ausência de texto útil é registrada como no_useful_response e falhas de runtime como generation_failed. Não há executor de código habilitado.
+A conversa principal e o agente programming compartilham a mesma instância do checkpoint; pesos compartilhados são contados uma única vez. O agente gera uma proposta em ~/.apollo/agent_runs/ID/proposal.md (ou $APOLLO_HOME/agent_runs/ID/) e persiste estado/eventos em run.json. Respostas úteis ficam awaiting_review_and_isolated_validation; ausência de texto útil é registrada como no_useful_response e falhas de runtime como generation_failed. Não há executor de código habilitado. A validação do texto aceita respostas curtas e snippets mínimos (por exemplo, `42` e `x=1`); rejeita texto vazio/branco, caracteres inválidos/não imprimíveis e padrões claramente repetitivos. A resposta vazia é registrada como `no_useful_response`, não como uma proposta aguardando revisão.
 
 ## Avaliação separada de código
 
