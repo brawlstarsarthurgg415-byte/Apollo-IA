@@ -49,6 +49,8 @@ Nenhuma conta, GPU paga, serviço, deploy ou gasto foi iniciado.
 - [x] Fila separada de exemplos ensinados: origem, autoria e licença obrigatórias; edição enquanto pendente; aprovação explícita; exclusão; exportação manual para um único split.
 - [x] Validação estrita de manifesto, hash, split, licença, autoria revisada e origem; recuperação conservadora de arquivos órfãos, sem aprovação silenciosa.
 - [x] Checkpoints/retomada e validação independente já fazem parte do treino experimental.
+- [x] Retomada estrita por padrão e opção explícita `--resume-data-policy update` para continuar pesos/optimizer com uma nova revisão de datasets aprovados, preservando uma cópia anterior do checkpoint.
+
 - [ ] Worker persistente de treinamento em background com supervisão de processo, pausa/cancelamento e retomada sem afetar a conversa.
 - [ ] Registro automático de versões, promoção somente após benchmark funcional independente e rollback automático baseado em regressão/esquecimento.
 - [ ] Benchmark funcional com execução apenas em sandbox descartável comprovadamente isolada. Nenhum código gerado é executado atualmente.
