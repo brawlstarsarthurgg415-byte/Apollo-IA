@@ -46,7 +46,7 @@ python evaluate.py --data data/corpus --validation-data data/validation --checkp
 python generate.py --checkpoint runs/apollo-small/checkpoint.pt --prompt "def soma(a, b):" --gpu-mode one --gpu-index 1
 ```
 
-O notebook faz um forward + backward de verificação e registra quais dispositivos receberam batches na camada do modelo. Só marca trabalho multi-GPU como verificado se observou operações nas duas GPUs e gradientes finitos. O campo multi_gpu_training_requested isolado é configuração, não evidência; consulte gpu_work_verification, gpu_devices_observed e multi_gpu_work_verified. As placas não compartilham automaticamente VRAM: cada T4 tem sua própria memória e DataParallel divide o batch.
+O notebook faz um probe diagnóstico de forward + backward, separado dos passos reais de otimização. O probe só recebe status validado depois de verificar loss finita, gradientes finitos e evidência de backward finito nos dois dispositivos. O estado RNG CPU/CUDA é restaurado em finally e o probe não incrementa o contador de treino. Durante o treino, zero_grad ocorre antes do forward; cada passo real verifica loss e gradientes finitos e registra forward/backward por dispositivo. multi_gpu_work_verified exige probe finito e evidência dos dois dispositivos nos passos reais. multi_gpu_training_requested sozinho é apenas configuração. As placas não compartilham automaticamente VRAM: cada T4 tem sua própria memória e DataParallel divide o batch.
 
 ## Retomar checkpoint anexado automaticamente
 
@@ -94,3 +94,10 @@ A avaliação registra respostas e análise sintática estática opcional. Teste
 
 ## Correção do relatório multi-GPU
 O campo gpu_probe é apenas um probe diagnóstico e não conta como passo de treino. Estados RNG de CPU e CUDA são salvos antes e restaurados em finally. O campo gpu_training_evidence coleta IDs separadamente nos hooks de forward e backward durante os passos reais de otimização. multi_gpu_work_verified só é verdadeiro se as duas GPUs escolhidas aparecem nas duas evidências de treino e pelo menos um passo conclui. multi_gpu_training_requested sozinho é somente configuração. Sem execução em hardware físico, não declare teste real com duas GPUs.
+
+
+## Contexto padrão da CLI
+O contexto padrão da Apollo é 128 tokens. O chat usa um prompt compacto; quando necessário, remove todo o histórico primeiro e o estado da equipe depois. As instruções essenciais e a mensagem atual nunca são descartadas silenciosamente. Se ainda não couberem, a CLI informa o limite e pede uma tarefa/instrução menor. Instruções personalizadas muito longas podem exceder esse contexto.
+
+## Sobreposição e segredos
+A comparação das tarefas públicas com treino e validação é textual e heurística; não prova ausência de vazamento semântico. A triagem de segredos cobre formatos comuns (chaves privadas, tokens, JWT, Bearer, variáveis de ambiente, JSON/YAML e URLs com credenciais), mas não garante detecção completa. Revisão humana de autoria, licença, privacidade e segredos é obrigatória para cada arquivo.
