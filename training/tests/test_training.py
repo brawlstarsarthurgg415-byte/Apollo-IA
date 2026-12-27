@@ -448,7 +448,7 @@ class TrainingSmokeTests(unittest.TestCase):
             old_fingerprint = old_state["train_fingerprint"]
 
             # Add a new, synthetic, manually reviewed training example after v1.
-            extra_text = "def triplo(valor):\\n    return valor * 3\\n" * 20
+            extra_text = "def triplo(valor):\n    return valor * 3\n" * 20
             (train_dir / "train_extra.txt").write_text(extra_text, encoding="utf-8")
             documents = [
                 (path.name, path.read_text(encoding="utf-8"))
