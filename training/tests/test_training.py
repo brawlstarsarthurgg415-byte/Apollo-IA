@@ -20,7 +20,7 @@ class TrainingSmokeTests(unittest.TestCase):
             rows.append({
                 "source_id": source_id, "project": project, "split": split,
                 "license": "MIT", "attribution": "Apollo IA original synthetic test fixture",
-                "url": "https://example.invalid/apollo-synthetic-fixture", "revision": "test-fixture-v1",
+                "url": "https://raw.githubusercontent.com/apollo-fixtures/synthetic-training/main/fixture.py", "revision": "test-fixture-v1",
                 "sha256": hashlib.sha256((folder / name).read_bytes()).hexdigest(),
                 "file": name, "human_reviewed": True,
             })
