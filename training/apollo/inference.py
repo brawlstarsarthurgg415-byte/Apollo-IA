@@ -177,7 +177,15 @@ class ApolloInference:
                 generated.append(next_id)
 
         text = self.tokenizer.decode(generated)
-        useful = bool(text.strip()) and any(character.isprintable() for character in text)
+        stripped = text.strip()
+        words = [
+            token for token in stripped.split()
+            if any(character.isalnum() for character in token)
+        ]
+        readable = bool(stripped) and len(words) >= 2
+        if len(stripped) >= 24 and len(set(stripped)) <= 2:
+            readable = False
+        useful = readable and all(character.isprintable() for character in text)
         self.last_generation = {
             "prompt_tokens": prompt_tokens,
             "tokens_generated": len(generated),
