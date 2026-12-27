@@ -93,7 +93,7 @@ A avaliação registra respostas e análise sintática estática opcional. Teste
 
 
 ## Correção do relatório multi-GPU
-O campo gpu_probe é apenas um probe diagnóstico e não conta como passo de treino. Estados RNG de CPU e CUDA são salvos antes e restaurados em finally. O campo gpu_training_evidence coleta IDs separadamente nos hooks de forward e backward durante os passos reais de otimização. multi_gpu_work_verified só é verdadeiro se as duas GPUs escolhidas aparecem nas duas evidências de treino e pelo menos um passo conclui. multi_gpu_training_requested sozinho é somente configuração. Sem execução em hardware físico, não declare teste real com duas GPUs.
+O campo gpu_probe é apenas um probe diagnóstico e não conta como passo de treino. Estados RNG de CPU e CUDA são salvos antes e restaurados em finally. O campo gpu_training_evidence coleta IDs separadamente nos hooks de forward e backward durante os passos reais de otimização. multi_gpu_work_verified só é verdadeiro se o probe tiver loss/gradientes finitos e as duas GPUs escolhidas aparecerem em forward e backward finitos durante pelo menos um passo real de treino. multi_gpu_training_requested sozinho é somente configuração. Sem execução em hardware físico, não declare teste real com duas GPUs.
 
 
 ## Contexto padrão da CLI
