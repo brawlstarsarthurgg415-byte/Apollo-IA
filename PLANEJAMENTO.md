@@ -18,14 +18,14 @@ Construir um assistente de programação com modelo próprio, pesos aleatórios 
 - [ ] Implementar inferência própria Android e conectar ao agente chefe.
 - [ ] Fazer benchmark independente por linguagem (Kotlin, Java, Flutter/Dart, React Native/TypeScript, Python etc.).
 - [ ] Implementar executores/sandbox realmente isolados por ambiente; ferramentas continuam desativadas.
-- [ ] Worker persistente supervisionado no Android e recuperação com execução real.
+- [x] MVP de worker POSIX local para um treino por vez, em processo separado, com status, log, pausa/continuação, parada e retomada por checkpoint (sem garantia de serviço permanente no Android).
 
 ## Limites explícitos
 - Agentes de IA funcionais: **0**. Perfis/slots e filas não são agentes inteligentes.
 - O chefe ainda não conversa como LLM; roteamento de planos é heurística de palavras-chave.
 - Os planos aprovados entram na fila, mas não executam nem criam arquivos.
 - Ferramentas de leitura/escrita, comandos, rede genérica e Git estão desativadas. O Gate de aprovação é protótipo, não segurança.
-- O modo persistente armazena estado, não mantém serviço em background. Android pode suspender/encerrar; servidores também podem ficar indisponíveis.
+- O modo /persist da sessão armazena estado; separadamente, /train tem um worker POSIX MVP que inicia um processo filho local. Isso não é daemon Android nem garante sobrevivência à suspensão, encerramento ou reinicialização do aparelho.
 - Termux CLI usa biblioteca padrão Python. PyTorch no Android ARM64 não está confirmado.
 - O teto de 100 não representa capacidade do telefone; limite prático depende de CPU/RAM/energia/temperatura.
 
@@ -51,8 +51,8 @@ Nenhuma conta, GPU paga, serviço, deploy ou gasto foi iniciado.
 - [x] Checkpoints/retomada e validação independente já fazem parte do treino experimental.
 - [x] Retomada estrita por padrão e opção explícita `--resume-data-policy update` para continuar pesos/optimizer com uma nova revisão de datasets aprovados, preservando uma cópia anterior do checkpoint.
 
-- [ ] Worker persistente de treinamento em background com supervisão de processo, pausa/cancelamento e retomada sem afetar a conversa.
-- [ ] Registro automático de versões, promoção somente após benchmark funcional independente e rollback automático baseado em regressão/esquecimento.
+- [x] Worker MVP de treinamento em background: processo filho com limite de threads, um treino ativo, log/estado persistentes, pausa/continuação/parada e retomada do último checkpoint. Ainda não é daemon Android e depende de POSIX/process groups.
+- [ ] Registro automático de resultados/versionamento integrado, promoção após benchmark funcional independente e rollback automático baseado em regressão/esquecimento.
 - [ ] Benchmark funcional com execução apenas em sandbox descartável comprovadamente isolada. Nenhum código gerado é executado atualmente.
 
 Memória é contexto recuperado; não altera pesos. A fila de exemplos não usa conversas automaticamente. Um item precisa ser revisado, aprovado e exportado explicitamente antes de poder integrar um dataset. Não use conteúdo cuja autoria/licença/origem não possa ser confirmada; o scanner de segredos é heurístico e não substitui revisão humana.
