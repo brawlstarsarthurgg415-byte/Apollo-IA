@@ -62,7 +62,7 @@ class InferenceSafetyTests(unittest.TestCase):
             inference = self._inference(Path(temp), context=512)
             prompt = (
                 "INSTRUÇÃO ESSENCIAL: responda com clareza.\n"
-                "ESTADO DA EQUIPE:\n" + ("estado_antigo " * 80) +
+                "ESTADO DA EQUIPE:\n" + ("estado_antigo " * 800) +
                 "\nHISTÓRICO RECENTE:\n" + ("HISTORICO_ANTIGO " * 15_000) +
                 "\nUsuário: TAREFA FINAL PRESERVADA\nApollo:"
             )
