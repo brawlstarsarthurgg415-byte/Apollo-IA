@@ -1,0 +1,287 @@
+"""Explicit local memory and manually curated training examples.
+
+Memory is prompt context only. Training examples stay pending until reviewed,
+approved, and explicitly exported to a selected train/validation split.
+"""
+import hashlib
+import json
+import re
+import time
+import uuid
+from pathlib import Path
+
+from apollo.dataset import ALLOWED_LICENSES, read_approved_manifest, risk_findings, validate_manifest_record
+from apollo.runtime import state_dir
+from apollo.safe_files import (
+    exclusive_file_lock, read_regular_file, write_new_regular_file, write_regular_file,
+)
+
+
+def _private_directory(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    try:
+        path.chmod(0o700)
+    except OSError:
+        pass
+
+
+def _read_state(path: Path, collection: str) -> dict:
+    try:
+        raw = read_regular_file(path, 8 * 1024 * 1024)
+    except FileNotFoundError:
+        return {"version": 1, collection: []}
+    try:
+        value = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Local {collection} store is corrupt; refusing to overwrite it.") from exc
+    if not isinstance(value, dict) or value.get("version") != 1 or not isinstance(value.get(collection), list):
+        raise ValueError(f"Local {collection} store has an invalid format; refusing to overwrite it.")
+    if not all(isinstance(item, dict) for item in value[collection]):
+        raise ValueError(f"Local {collection} store contains a non-object record; refusing to overwrite it.")
+    return value
+
+
+def _save_state(path: Path, value: dict) -> None:
+    write_regular_file(
+        path,
+        json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8"),
+        maximum_bytes=8 * 1024 * 1024,
+    )
+
+
+class LocalMemoryStore:
+    """Small, private retrieval memory. It never writes chat turns or trains weights."""
+
+    def __init__(self, home: Path | None = None):
+        self.home = Path(home) if home is not None else state_dir()
+        _private_directory(self.home)
+        self.path = self.home / "memory.json"
+        self.lock = self.home / ".memory.lock"
+
+    def add(self, text: str) -> dict:
+        clean = str(text).strip()
+        if not clean:
+            raise ValueError("Memory text cannot be empty.")
+        if len(clean) > 2000:
+            raise ValueError("Memory text cannot exceed 2,000 characters.")
+        findings = risk_findings(clean)
+        if findings:
+            raise ValueError(
+                "Memory refused: possible personal data or secret markers (" + ", ".join(findings) + ")."
+            )
+        with exclusive_file_lock(self.lock):
+            state = _read_state(self.path, "items")
+            if any(item.get("text", "").casefold() == clean.casefold() for item in state["items"]):
+                raise ValueError("That memory is already saved.")
+            if len(state["items"]) >= 100:
+                raise ValueError("Memory is full (100 items); delete an item before adding another.")
+            item = {
+                "id": uuid.uuid4().hex[:10],
+                "text": clean,
+                "created_at": time.time(),
+            }
+            state["items"].append(item)
+            _save_state(self.path, state)
+            return dict(item)
+
+    def list(self) -> list[dict]:
+        state = _read_state(self.path, "items")
+        return [dict(item) for item in state["items"]]
+
+    def search(self, query: str, limit: int = 3) -> list[dict]:
+        terms = {word for word in re.findall(r"[\\w-]+", str(query).casefold()) if len(word) > 1}
+        if not terms:
+            return []
+        ranked = []
+        for item in self.list():
+            words = set(re.findall(r"[\\w-]+", str(item.get("text", "")).casefold()))
+            score = len(terms & words)
+            if score:
+                ranked.append((score, float(item.get("created_at", 0)), item))
+        ranked.sort(key=lambda value: (-value[0], -value[1], value[2].get("id", "")))
+        return [dict(item) for _score, _created, item in ranked[:max(1, min(10, int(limit)))]]
+
+    def delete(self, item_id: str) -> bool:
+        with exclusive_file_lock(self.lock):
+            state = _read_state(self.path, "items")
+            original = len(state["items"])
+            state["items"] = [item for item in state["items"] if item.get("id") != item_id]
+            if len(state["items"]) == original:
+                return False
+            _save_state(self.path, state)
+            return True
+
+
+class TrainingExampleStore:
+    """Human-curated teaching examples kept separate from conversation and memory."""
+
+    def __init__(self, home: Path | None = None):
+        self.home = Path(home) if home is not None else state_dir()
+        _private_directory(self.home)
+        self.path = self.home / "learning-examples.json"
+        self.lock = self.home / ".learning-examples.lock"
+
+    def add(self, text: str, *, source: str, author: str, license_name: str) -> dict:
+        clean = str(text).strip()
+        source_text = str(source).strip()
+        author_text = str(author).strip()
+        license_text = str(license_name).strip()
+        if not clean:
+            raise ValueError("Example text cannot be empty.")
+        if len(clean) > 20000:
+            raise ValueError("Example text cannot exceed 20,000 characters.")
+        if not source_text or not author_text:
+            raise ValueError("Source/origin and attribution/author are required.")
+        if license_text not in ALLOWED_LICENSES:
+            raise ValueError("License is not in the Apollo allowlist; do not guess or invent a license.")
+        findings = risk_findings("\\n".join((clean, source_text, author_text)))
+        if findings:
+            raise ValueError(
+                "Example refused: possible personal data or secret markers (" + ", ".join(findings) + ")."
+            )
+        with exclusive_file_lock(self.lock):
+            state = _read_state(self.path, "examples")
+            if len(state["examples"]) >= 500:
+                raise ValueError("Curated example queue is full (500 items).")
+            item = {
+                "id": uuid.uuid4().hex[:10],
+                "text": clean,
+                "source": source_text,
+                "author": author_text,
+                "license": license_text,
+                "status": "pending_review",
+                "created_at": time.time(),
+                "updated_at": time.time(),
+            }
+            state["examples"].append(item)
+            _save_state(self.path, state)
+            return dict(item)
+
+    def list(self) -> list[dict]:
+        state = _read_state(self.path, "examples")
+        return [dict(item) for item in state["examples"]]
+
+    def get(self, example_id: str) -> dict:
+        for item in self.list():
+            if item.get("id") == example_id:
+                return item
+        raise KeyError("Training example not found.")
+
+    def revise(self, example_id: str, text: str) -> dict:
+        clean = str(text).strip()
+        if not clean or len(clean) > 20000:
+            raise ValueError("Revised example must contain 1 to 20,000 characters.")
+        findings = risk_findings(clean)
+        if findings:
+            raise ValueError("Revised example refused: possible personal data or secret markers (" + ", ".join(findings) + ").")
+        with exclusive_file_lock(self.lock):
+            state = _read_state(self.path, "examples")
+            item = next((row for row in state["examples"] if row.get("id") == example_id), None)
+            if item is None:
+                raise KeyError("Training example not found.")
+            if item.get("status") != "pending_review":
+                raise ValueError("Only pending examples can be revised; delete and resubmit an approved example.")
+            item["text"] = clean
+            item["updated_at"] = time.time()
+            item["revisions"] = int(item.get("revisions", 0)) + 1
+            _save_state(self.path, state)
+            return dict(item)
+
+    def approve(self, example_id: str) -> dict:
+        with exclusive_file_lock(self.lock):
+            state = _read_state(self.path, "examples")
+            item = next((row for row in state["examples"] if row.get("id") == example_id), None)
+            if item is None:
+                raise KeyError("Training example not found.")
+            if item.get("status") != "pending_review":
+                raise ValueError("Only pending examples can be approved.")
+            item["status"] = "approved"
+            item["approved_at"] = time.time()
+            item["authorship_reviewed"] = True
+            item["license_reviewed"] = True
+            item["privacy_reviewed"] = True
+            _save_state(self.path, state)
+            return dict(item)
+
+    def delete(self, example_id: str) -> bool:
+        with exclusive_file_lock(self.lock):
+            state = _read_state(self.path, "examples")
+            original = len(state["examples"])
+            state["examples"] = [item for item in state["examples"] if item.get("id") != example_id]
+            if len(state["examples"]) == original:
+                return False
+            _save_state(self.path, state)
+            return True
+
+    def export_approved(self, example_id: str, data_root: Path, split: str) -> dict:
+        if split not in {"corpus", "validation"}:
+            raise ValueError("Split must be 'corpus' or 'validation'.")
+        data_root = Path(data_root).expanduser()
+        target = data_root / split
+        other = data_root / ("validation" if split == "corpus" else "corpus")
+        _private_directory(data_root)
+        _private_directory(target)
+        with exclusive_file_lock(data_root / ".learning-export.lock"):
+            state = _read_state(self.path, "examples")
+            item = next((row for row in state["examples"] if row.get("id") == example_id), None)
+            if item is None:
+                raise KeyError("Training example not found.")
+            if item.get("status") != "approved":
+                raise ValueError("Example must be explicitly reviewed and approved before export.")
+            if not item.get("authorship_reviewed") or not item.get("license_reviewed") or not item.get("privacy_reviewed"):
+                raise ValueError("Authorship, license and privacy review flags are required.")
+            text = str(item["text"])
+            findings = risk_findings(text)
+            if findings:
+                raise ValueError("Example failed the final privacy/secret scan: " + ", ".join(findings))
+            payload = text.encode("utf-8")
+            digest = hashlib.sha256(payload).hexdigest()
+            source_id = "user-taught-" + item["id"]
+            project = "user-teaching-" + item["id"]
+            filename = f"user-{item['id']}-{digest[:12]}.txt"
+            destination = target / filename
+
+            current = read_approved_manifest(target / "manifest.jsonl", split)
+            other_split = "validation" if split == "corpus" else "corpus"
+            other_rows = read_approved_manifest(other / "manifest.jsonl", other_split)
+            for row in current + other_rows:
+                if row["source_id"] == source_id or row["project"] == project:
+                    if row["split"] == split and row["file"] == filename and row["sha256"] == digest:
+                        return {"status": "already_exported", "split": split, "file": filename, "sha256": digest}
+                    raise ValueError("This approved example is already assigned to a different dataset location/split.")
+
+            record = {
+                "source_id": source_id,
+                "project": project,
+                "url": "user-provided://" + item["id"],
+                "revision": "user-confirmed-local-example",
+                "license": item["license"],
+                "attribution": item["author"],
+                "sha256": digest,
+                "file": filename,
+                "split": split,
+                "human_reviewed": True,
+                "origin_type": "user_provided",
+                "source": item["source"],
+                "authorship_reviewed": True,
+                "license_reviewed": True,
+                "privacy_reviewed": True,
+            }
+            validate_manifest_record(record, split, 1)
+            if destination.exists():
+                existing = read_regular_file(destination, 20_000_000)
+                if hashlib.sha256(existing).hexdigest() != digest:
+                    raise ValueError("Existing export destination has different content; it was not replaced.")
+            else:
+                write_new_regular_file(destination, payload, maximum_bytes=20_000)
+
+            manifest_path = target / "manifest.jsonl"
+            try:
+                manifest_bytes = read_regular_file(manifest_path, 64 * 1024 * 1024)
+            except FileNotFoundError:
+                manifest_bytes = b""
+            if manifest_bytes and not manifest_bytes.endswith(b"\\n"):
+                raise ValueError("Target manifest has an incomplete final record; export refused.")
+            updated = manifest_bytes + json.dumps(record, ensure_ascii=False).encode("utf-8") + b"\\n"
+            write_regular_file(manifest_path, updated, maximum_bytes=64 * 1024 * 1024)
+            return {"status": "exported", "split": split, "file": filename, "sha256": digest}
