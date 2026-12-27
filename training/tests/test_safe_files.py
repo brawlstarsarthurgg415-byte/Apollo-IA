@@ -1,0 +1,85 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import apollo.safe_files as safe_files
+
+
+class SafeFileTests(unittest.TestCase):
+    def test_refuses_symlink_reads_and_writes_without_touching_target(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            outside = root / "outside"
+            outside.write_text("sentinel", encoding="utf-8")
+            link = root / "linked"
+            try:
+                link.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            with self.assertRaises(OSError):
+                safe_files.read_regular_file(link, 1024)
+            with self.assertRaises(OSError):
+                safe_files.write_regular_file(link, b"changed")
+            self.assertEqual(outside.read_text(encoding="utf-8"), "sentinel")
+
+    def test_refuses_symlink_substituted_between_inspection_and_open(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "manifest.jsonl"
+            outside = root / "outside.jsonl"
+            target.write_text('{"safe": true}', encoding="utf-8")
+            outside.write_text("sentinel", encoding="utf-8")
+            real_open = safe_files.os.open
+            swapped = {"done": False}
+
+            def racing_open(path, *args, **kwargs):
+                if path == target.name and kwargs.get("dir_fd") is not None and not swapped["done"]:
+                    swapped["done"] = True
+                    target.unlink()
+                    target.symlink_to(outside)
+                return real_open(path, *args, **kwargs)
+
+            with patch.object(safe_files.os, "open", side_effect=racing_open):
+                with self.assertRaises(OSError):
+                    safe_files.read_regular_file(target, 1024)
+            self.assertTrue(swapped["done"])
+            self.assertEqual(outside.read_text(encoding="utf-8"), "sentinel")
+
+    def test_refuses_predictable_temporary_symlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sentinel = root / "sentinel"
+            sentinel.write_text("untouched", encoding="utf-8")
+            link = root / ".tokenizer.json.apollo-fixed.tmp"
+            try:
+                link.symlink_to(sentinel)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            with patch.object(safe_files.secrets, "token_hex", return_value="fixed"):
+                with self.assertRaises(OSError):
+                    safe_files.write_regular_file(root / "tokenizer.json", b"new")
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), "untouched")
+
+    def test_refuses_to_replace_a_destination_changed_during_serialization(self):
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "checkpoint.pt"
+
+            def writer(handle):
+                handle.write(b"new checkpoint")
+                target.write_text("concurrent writer", encoding="utf-8")
+
+            with self.assertRaises(OSError):
+                safe_files.atomic_write_file(target, writer)
+            self.assertEqual(target.read_text(encoding="utf-8"), "concurrent writer")
+
+    def test_publishes_regular_file_with_private_permissions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "tokenizer.json"
+            safe_files.write_regular_file(target, b'{"format":"test"}')
+            self.assertEqual(safe_files.read_regular_file(target, 1024), b'{"format":"test"}')
+            self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+
+
+if __name__ == "__main__":
+    unittest.main()
