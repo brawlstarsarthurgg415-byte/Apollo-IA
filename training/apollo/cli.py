@@ -2,7 +2,10 @@
 import argparse
 import shlex
 import sys
+from pathlib import Path
 from apollo.profile import get_profile, update_profile
+from apollo.learning import LocalMemoryStore, TrainingExampleStore
+from apollo.dataset import ALLOWED_LICENSES
 from apollo.team import AgentCatalog
 from apollo.agent_runtime import ProgrammingAgent
 
