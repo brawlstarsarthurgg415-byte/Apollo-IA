@@ -339,12 +339,24 @@ class ApolloShell:
             self.learning_examples.approve(parsed.id)
             print("Exemplo aprovado, mas ainda não exportado nem treinado.")
         elif parsed.action == "delete":
-            if input("Excluir definitivamente este exemplo da fila local? [s/N] ").strip().lower() != "s":
+            item = self.learning_examples.get(parsed.id)
+            if item.get("exported_to"):
+                exported = item["exported_to"]
+                print(
+                    f"Este exemplo também será removido de data/{exported.get('split')}/"
+                    f"{exported.get('file')} e do manifesto correspondente."
+                )
+                print(
+                    "Isso não apaga o que um checkpoint já treinado possa ter aprendido; "
+                    "para desfazer isso, carregue uma versão anterior."
+                )
+            if input("Excluir definitivamente este exemplo e, se exportado, seu registro/arquivo do dataset? [s/N] ").strip().lower() != "s":
                 print("Exclusão cancelada.")
                 return
-            if not self.learning_examples.delete(parsed.id):
+            data_root = Path(__file__).resolve().parents[1] / "data"
+            if not self.learning_examples.delete(parsed.id, data_root=data_root):
                 raise KeyError("Exemplo não encontrado.")
-            print("Exemplo removido.")
+            print("Exemplo, arquivo exportado e registro de manifesto removidos (quando aplicável).")
         elif parsed.action == "export":
             split = "corpus" if parsed.split == "train" else "validation"
             data_root = Path(__file__).resolve().parents[1] / "data"
