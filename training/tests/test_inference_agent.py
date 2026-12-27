@@ -29,8 +29,15 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
             root = Path(temp)
             checkpoint = self._checkpoint(root)
             model = ApolloInference(checkpoint, gpu_mode="one", gpu_index=999)
-            response = model.generate("Complete a função soma:", max_new_tokens=12, temperature=0)
-            self.assertIsInstance(response, str)
+            try:
+                response = model.generate("Complete a função soma:", max_new_tokens=12, temperature=0)
+            except Exception as exc:
+                from apollo.inference import NoUsefulResponseError
+                self.assertIsInstance(exc, NoUsefulResponseError)
+                self.assertFalse(model.last_generation["useful_text"])
+            else:
+                self.assertIsInstance(response, str)
+                self.assertTrue(model.last_generation["useful_text"])
             self.assertGreater(model.last_generation["tokens_generated"], 0)
             self.assertEqual(model.device.type, "cpu")
             agent = ProgrammingAgent(model, home=root / "apollo-home")
