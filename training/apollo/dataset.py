@@ -9,7 +9,9 @@ import urllib.request
 import urllib.robotparser
 from pathlib import Path
 
-from apollo.safe_files import read_regular_file
+from apollo.safe_files import (
+    exclusive_file_lock, read_regular_file, write_new_regular_file, write_regular_file,
+)
 
 ALLOWED_LICENSES = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC-BY-4.0", "CC-BY-SA-4.0"}
 ALLOWED_HOSTS = {"raw.githubusercontent.com", "gitlab.com", "codeberg.org"}
@@ -111,18 +113,31 @@ def check_robots(url: str) -> float:
 
 def _respect_host_rate(host: str, inbox: Path, minimum_interval: float) -> None:
     rate_file = inbox / ".host-rate.json"
-    try:
-        history = json.loads(rate_file.read_text(encoding="utf-8"))
-    except (OSError, ValueError, TypeError):
-        history = {}
-    last = float(history.get(host, 0))
-    wait_seconds = max(0.0, float(minimum_interval) - (time.time() - last))
-    if wait_seconds > 120:
-        raise ValueError("Site rate limit requires a long delay; retry manually later.")
-    if wait_seconds:
-        time.sleep(wait_seconds)
-    history[host] = time.time()
-    rate_file.write_text(json.dumps(history), encoding="utf-8")
+    lock_file = inbox / ".host-rate.lock"
+    with exclusive_file_lock(lock_file):
+        try:
+            raw = read_regular_file(rate_file, 1_000_000)
+        except FileNotFoundError:
+            history = {}
+        else:
+            try:
+                history = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError("Host rate state is corrupt; intake stopped safely.") from exc
+            if not isinstance(history, dict):
+                raise ValueError("Host rate state has an invalid format; intake stopped safely.")
+        last = float(history.get(host, 0))
+        wait_seconds = max(0.0, float(minimum_interval) - (time.time() - last))
+        if wait_seconds > 120:
+            raise ValueError("Site rate limit requires a long delay; retry manually later.")
+        if wait_seconds:
+            time.sleep(wait_seconds)
+        history[host] = time.time()
+        write_regular_file(
+            rate_file,
+            json.dumps(history, ensure_ascii=False).encode("utf-8"),
+            maximum_bytes=1_000_000,
+        )
 
 
 def collect_one(row: dict, inbox: str | Path) -> dict:
@@ -158,7 +173,7 @@ def collect_one(row: dict, inbox: str | Path) -> dict:
     digest = hashlib.sha256(content).hexdigest()
     slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", str(row["source_id"]))[:48].strip("-") or "source"
     destination = inbox_path / f"{slug}-{digest[:12]}{suffix}.txt"
-    destination.write_bytes(content)
+    write_new_regular_file(destination, content, maximum_bytes=MAX_BYTES)
     metadata = dict(row)
     metadata.update({
         "sha256": digest,
@@ -167,7 +182,12 @@ def collect_one(row: dict, inbox: str | Path) -> dict:
         "inbox_file": destination.name,
         "review_status": "pending_human_review",
     })
-    destination.with_suffix(destination.suffix + ".json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+    metadata_path = destination.with_suffix(destination.suffix + ".json")
+    write_new_regular_file(
+        metadata_path,
+        json.dumps(metadata, ensure_ascii=False, indent=2).encode("utf-8"),
+        maximum_bytes=256_000,
+    )
     return metadata
 
 
