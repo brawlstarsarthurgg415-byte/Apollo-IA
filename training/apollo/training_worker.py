@@ -18,7 +18,22 @@ import time
 from pathlib import Path
 from typing import Any
 
-from apollo.safe_files import exclusive_file_lock, read_regular_file, write_regular_file
+from apollo.safe_files import _open_directory_chain, exclusive_file_lock, read_regular_file, write_regular_file
+
+
+def _private_directory(path: Path) -> None:
+    path = Path(path).expanduser()
+    path.mkdir(parents=True, exist_ok=True)
+    descriptor = _open_directory_chain(path)
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISDIR(info.st_mode):
+            raise OSError(f"Training state path is not a directory: {path}")
+        if info.st_uid != os.getuid():
+            raise PermissionError(f"Training state directory is not owned by the current user: {path}")
+        os.fchmod(descriptor, 0o700)
+    finally:
+        os.close(descriptor)
 
 
 class TrainingBackgroundWorker:
@@ -35,13 +50,8 @@ class TrainingBackgroundWorker:
         self.state_path = self.home / "training-worker.json"
         self.lock_path = self.home / ".training-worker.lock"
         self._processes: dict[str, subprocess.Popen] = {}
-        self.home.mkdir(parents=True, exist_ok=True)
-        self.jobs_dir.mkdir(parents=True, exist_ok=True)
-        for directory in (self.home, self.jobs_dir):
-            try:
-                directory.chmod(0o700)
-            except OSError:
-                pass
+        _private_directory(self.home)
+        _private_directory(self.jobs_dir)
 
     def _load(self) -> dict[str, Any]:
         try:
@@ -260,10 +270,7 @@ class TrainingBackgroundWorker:
         job_id = secrets.token_hex(6)
         job_dir = self.jobs_dir / job_id
         job_dir.mkdir(mode=0o700, parents=False, exist_ok=False)
-        try:
-            job_dir.chmod(0o700)
-        except OSError:
-            pass
+        _private_directory(job_dir)
         log_path = job_dir / "train.log"
         argv = self._argv(options)
         env = os.environ.copy()
