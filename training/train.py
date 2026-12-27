@@ -19,6 +19,7 @@ from apollo.tokenizer import ByteBPETokenizer
 from apollo.dataset import ALLOWED_LICENSES, risk_findings
 from apollo.devices import resolve_device_plan, print_device_plan
 from apollo.runtime import load_config
+from apollo.safe_files import open_regular_file, read_regular_file
 
 
 SAFE_DATASET_FD_API = (
@@ -149,12 +150,14 @@ def load_texts(folder: str | Path) -> list[tuple[str, str, str]]:
 
 def _manifest_sources(folder: Path, documents: list[tuple[str, str, str]]) -> set[str]:
     manifest = folder / "manifest.jsonl"
-    if not manifest.is_file():
-        raise ValueError(f"Required provenance manifest is missing: {manifest}")
+    try:
+        manifest_bytes = read_regular_file(manifest, 64 * 1024 * 1024)
+    except FileNotFoundError as exc:
+        raise ValueError(f"Required provenance manifest is missing: {manifest}") from exc
     expected = {name: (text, raw_sha256) for name, text, raw_sha256 in documents}
     seen_files: set[str] = set()
     ids: set[str] = set()
-    lines = manifest.read_text(encoding="utf-8").splitlines()
+    lines = manifest_bytes.decode("utf-8").splitlines()
     if not lines:
         raise ValueError(f"Provenance manifest is empty: {manifest}")
     required = ("source_id", "project", "split", "license", "attribution", "url", "revision", "sha256", "file")
@@ -589,9 +592,11 @@ def train(args) -> dict:
     checkpoint_path = out / "checkpoint.pt"
 
     if args.resume:
-        if not checkpoint_path.exists() or not tokenizer_path.exists():
-            raise ValueError("--resume was specified, but checkpoint.pt/tokenizer.json does not exist.")
-        state = torch.load(checkpoint_path, map_location=device, weights_only=True)
+        try:
+            with open_regular_file(checkpoint_path) as checkpoint_handle:
+                state = torch.load(checkpoint_handle, map_location=device, weights_only=True)
+        except FileNotFoundError as exc:
+            raise ValueError("--resume was specified, but checkpoint.pt does not exist.") from exc
         tok = ByteBPETokenizer.load(tokenizer_path)
         if state.get("train_fingerprint") != train_fp or state.get("validation_fingerprint") != val_fp:
             raise ValueError("Dataset changed since checkpoint; refusing unsafe resume.")

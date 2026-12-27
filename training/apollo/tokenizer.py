@@ -3,6 +3,8 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from apollo.safe_files import read_regular_file, write_regular_file
+
 SPECIAL = 4
 MAX_TOKENIZER_BYTES = 16 * 1024 * 1024
 MAX_MERGES = 65_536 - SPECIAL - 256
@@ -83,17 +85,15 @@ class ByteBPETokenizer:
         return output.decode("utf-8", errors="replace")
 
     def save(self, path):
-        Path(path).write_text(
-            json.dumps({"format": "apollo-byte-bpe-v1", "merges": self.merges}),
-            encoding="utf-8",
-        )
+        payload = json.dumps(
+            {"format": "apollo-byte-bpe-v1", "merges": self.merges},
+            ensure_ascii=False,
+        ).encode("utf-8")
+        write_regular_file(path, payload, maximum_bytes=MAX_TOKENIZER_BYTES)
 
     @classmethod
     def load(cls, path):
-        source = Path(path)
-        if source.stat().st_size > MAX_TOKENIZER_BYTES:
-            raise ValueError("Tokenizer excede o limite de 16 MiB.")
-        data = json.loads(source.read_text(encoding="utf-8"))
+        data = json.loads(read_regular_file(path, MAX_TOKENIZER_BYTES).decode("utf-8"))
         if not isinstance(data, dict) or data.get("format") != "apollo-byte-bpe-v1":
             raise ValueError("Unsupported tokenizer format")
         merges = data.get("merges")

@@ -1,6 +1,8 @@
 """Local Apollo checkpoint inference with bounded context and resource validation."""
 from pathlib import Path
 
+from apollo.safe_files import open_regular_file
+
 MAX_CHECKPOINT_BYTES = 256 * 1024 * 1024
 MAX_TOKENIZER_BYTES = 16 * 1024 * 1024
 MAX_STATE_TENSORS = 512
@@ -40,19 +42,22 @@ class ApolloInference:
         selected = Path(checkpoint).expanduser()
         if selected.is_dir():
             selected = selected / "checkpoint.pt"
-        if not selected.is_file():
-            raise FileNotFoundError(f"Checkpoint Apollo não encontrado: {selected}")
-        size = selected.stat().st_size
-        if size <= 0 or size > MAX_CHECKPOINT_BYTES:
-            raise ValueError(f"Checkpoint tem {size:,} bytes; limite local permitido: {MAX_CHECKPOINT_BYTES:,}.")
         tokenizer_path = selected.parent / "tokenizer.json"
-        if not tokenizer_path.is_file():
-            raise FileNotFoundError(f"Tokenizer não encontrado: {tokenizer_path}")
-        if tokenizer_path.stat().st_size > MAX_TOKENIZER_BYTES:
-            raise ValueError("Tokenizer excede o limite local de 16 MiB.")
 
+        # Pin every parent directory and open the final entry without following symlinks.
         # weights_only=True narrows deserialization types; it is not a sandbox.
-        state = torch.load(selected, map_location="cpu", weights_only=True)
+        try:
+            with open_regular_file(selected, maximum_bytes=MAX_CHECKPOINT_BYTES) as handle:
+                if os.fstat(handle.fileno()).st_size <= 0:
+                    raise ValueError("Checkpoint Apollo está vazio.")
+                state = torch.load(handle, map_location="cpu", weights_only=True)
+        except FileNotFoundError:
+            raise FileNotFoundError(f"Checkpoint Apollo não encontrado: {selected}") from None
+
+        try:
+            tokenizer = ByteBPETokenizer.load(tokenizer_path)
+        except FileNotFoundError:
+            raise FileNotFoundError(f"Tokenizer não encontrado: {tokenizer_path}") from None
         if not isinstance(state, dict) or not {"config", "model", "step"}.issubset(state):
             raise ValueError("Formato de checkpoint Apollo inválido.")
         if not isinstance(state["config"], dict) or not isinstance(state["model"], dict):
@@ -65,7 +70,6 @@ class ApolloInference:
         except (TypeError, ValueError) as exc:
             raise ValueError(f"Configuração do checkpoint inválida: {exc}") from exc
 
-        tokenizer = ByteBPETokenizer.load(tokenizer_path)
         if tokenizer.vocab_size != config.vocab_size:
             raise ValueError("Tokenizer e checkpoint têm vocabulários diferentes.")
         supplied = state["model"]
@@ -195,6 +199,8 @@ class ApolloInference:
 
     def generate(self, prompt, max_new_tokens=96, temperature=0.0):
         """Generate a continuation; generated code is never executed."""
+        # Failed calls must never expose metrics left by a previous generation.
+        self.last_generation = {}
         if isinstance(max_new_tokens, bool) or not 1 <= int(max_new_tokens) <= 512:
             raise ValueError("max_new_tokens precisa ficar entre 1 e 512.")
         if not 0.0 <= float(temperature) <= 2.0:

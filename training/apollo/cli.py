@@ -30,6 +30,7 @@ class ApolloShell:
         self.team = AgentCatalog(self.jobs.directory)
         self.inference = None
         self.chat_history = []
+        self.last_failed_chat = None
 
     def banner(self):
         print(styled(r"""
@@ -301,10 +302,12 @@ class ApolloShell:
             })
         return results
 
-    def chat(self, message):
+    def chat(self, message, retry=False):
         if self.inference is None:
             print("Modelo próprio não carregado. Use /model load CAMINHO_DO_CHECKPOINT.")
             return
+        message = str(message)
+        retrying = bool(retry and self.last_failed_chat == message)
         profile = get_profile(self.config)
         team = self.team.snapshot()
         recent_tasks = self.team.state.get("tasks", [])[-8:]
@@ -326,6 +329,8 @@ class ApolloShell:
                 for item in agent_runs
             )
         history = self.chat_history[-6:]
+        if retrying and history and history[-1] == ("Usuário", message):
+            history = history[:-1]
         instructions = (
             f"{profile['assistant_name']}: pt-BR. Não invente fatos, progresso ou testes. "
             "Se não souber, diga."
@@ -336,7 +341,6 @@ class ApolloShell:
                 or profile["user_call_name"] else ""
             )
         )
-        # Optional content is removed by field, never by scanning user text.
         prompt = {
             "instructions": instructions,
             "team_state": team_context,
@@ -349,12 +353,32 @@ class ApolloShell:
         except NoUsefulResponseError as exc:
             response = ""
             print("Sem resposta textual útil: " + str(exc))
-        self.chat_history.extend([("Usuário", message), ("Apollo", response or "[sem resposta útil]")])
+        except Exception as exc:
+            if not retrying:
+                self.chat_history.append(("Usuário", message))
+                self.chat_history = self.chat_history[-12:]
+            self.last_failed_chat = message
+            print(f"Falha na geração ({type(exc).__name__}): {exc}")
+            print("A mensagem foi preservada no histórico. Use /retry para tentar novamente; nenhuma resposta foi inventada.")
+            return
+
+        if retrying:
+            self.chat_history.append(("Apollo", response or "[sem resposta útil]"))
+        else:
+            self.chat_history.extend([("Usuário", message), ("Apollo", response or "[sem resposta útil]")])
         self.chat_history = self.chat_history[-12:]
+        self.last_failed_chat = None
         print("Apollo (modelo local experimental):")
         if response:
             print(response)
         print("Aviso: checkpoint pequeno e não treinado para programação; qualidade não validada.")
+
+    def retry_chat(self):
+        if not self.last_failed_chat:
+            print("Não há mensagem com falha para tentar novamente nesta sessão.")
+            return
+        print("Tentando novamente a última mensagem preservada...")
+        self.chat(self.last_failed_chat, retry=True)
 
     def run_agent(self, args):
         if len(args) < 3 or args[0].lower() != "run" or args[1].lower() != "programming":
@@ -394,7 +418,7 @@ class ApolloShell:
             print("/plan draft TAREFA | /plan approve ID | /plan reject ID")
             print("/task TEXTO /pause [ID] /resume [ID] /stop [ID]")
             print("/budget memory MB|cpu CORES|runtime SEG|cost USD /persist on 24h|indefinido|off")
-            print("/model status|load CAMINHO|unload /chat TEXTO")
+            print("/model status|load CAMINHO|unload /chat TEXTO /retry")
             print('/agent run programming "TAREFA" /gpu auto|one|two [ÍNDICE] /tools /exit')
         elif cmd == "/setup": self.setup()
         elif cmd == "/status": self.status()
@@ -404,6 +428,7 @@ class ApolloShell:
         elif cmd == "/role": self.role(args)
         elif cmd == "/model": self.model_command(args)
         elif cmd == "/chat": self.chat(" ".join(args))
+        elif cmd == "/retry": self.retry_chat()
         elif cmd == "/agent" and args and args[0].lower() == "run": self.run_agent(args)
         elif cmd == "/agent": self.agent(args)
         elif cmd == "/plan": self.plan(args)

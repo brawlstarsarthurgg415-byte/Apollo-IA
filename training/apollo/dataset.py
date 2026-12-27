@@ -9,6 +9,8 @@ import urllib.request
 import urllib.robotparser
 from pathlib import Path
 
+from apollo.safe_files import read_regular_file
+
 ALLOWED_LICENSES = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC-BY-4.0", "CC-BY-SA-4.0"}
 ALLOWED_HOSTS = {"raw.githubusercontent.com", "gitlab.com", "codeberg.org"}
 ALLOWED_EXTENSIONS = {".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".go", ".rs", ".c", ".h", ".cpp", ".cs", ".rb", ".php", ".swift", ".kt", ".sh", ".sql"}
@@ -171,10 +173,12 @@ def collect_one(row: dict, inbox: str | Path) -> dict:
 
 def read_jsonl(path: str | Path) -> list[dict]:
     path = Path(path)
-    if not path.exists():
+    try:
+        raw = read_regular_file(path, 64 * 1024 * 1024)
+    except FileNotFoundError:
         return []
     records = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(raw.decode("utf-8").splitlines(), 1):
         if not line.strip():
             continue
         try:

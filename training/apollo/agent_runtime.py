@@ -7,6 +7,7 @@ from pathlib import Path
 
 from apollo.runtime import state_dir
 from apollo.inference import NoUsefulResponseError
+from apollo.safe_files import write_regular_file
 
 
 class ProgrammingAgent:
@@ -79,9 +80,7 @@ class ProgrammingAgent:
             "- Testes funcionais: **não realizados**.\n"
             "- Revisão humana e validação em sandbox descartável: pendentes.\n"
         )
-        temporary = artifact.with_suffix(".md.tmp")
-        temporary.write_text(body, encoding="utf-8")
-        os.replace(temporary, artifact)
+        write_regular_file(artifact, body.encode("utf-8"), maximum_bytes=2 * 1024 * 1024)
         metadata = {
             "task_id": task_id,
             "role": "programming",
@@ -103,7 +102,6 @@ class ProgrammingAgent:
             "events": events,
         }
         metadata_path = directory / "run.json"
-        metadata_tmp = directory / "run.json.tmp"
-        metadata_tmp.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(metadata_tmp, metadata_path)
+        metadata_bytes = json.dumps(metadata, ensure_ascii=False, indent=2).encode("utf-8")
+        write_regular_file(metadata_path, metadata_bytes, maximum_bytes=2 * 1024 * 1024)
         return metadata
