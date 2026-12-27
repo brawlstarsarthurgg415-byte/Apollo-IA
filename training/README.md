@@ -75,7 +75,7 @@ Comandos dentro da CLI:
 - /team
 - /model unload
 
-A conversa principal e o agente programming compartilham a mesma instância do checkpoint; pesos compartilhados são contados uma única vez. O agente gera uma proposta em ~/.apollo/agent_runs/ID/proposal.md (ou $APOLLO_HOME/agent_runs/ID/) e persiste estado/eventos em run.json. O resultado permanece awaiting_review_and_isolated_validation. Não há executor de código habilitado.
+A conversa principal e o agente programming compartilham a mesma instância do checkpoint; pesos compartilhados são contados uma única vez. O agente gera uma proposta em ~/.apollo/agent_runs/ID/proposal.md (ou $APOLLO_HOME/agent_runs/ID/) e persiste estado/eventos em run.json. Respostas úteis ficam awaiting_review_and_isolated_validation; ausência de texto útil é registrada como no_useful_response e falhas de runtime como generation_failed. Não há executor de código habilitado.
 
 ## Avaliação separada de código
 
@@ -120,3 +120,16 @@ A gravação do tokenizer, dos artefatos do agente e dos arquivos produzidos pel
 A proteção também depende das primitivas POSIX fornecidas pela build do Python/Android. A disponibilidade e o comportamento exato no Termux/S23+ ainda não foram testados fisicamente. Os testes sintéticos em Linux não equivalem a validação Android.
 
 O detector `risk_findings` e a detecção de quase-duplicatas são **heurísticas**: podem deixar passar segredos/dados pessoais (falsos negativos) ou sinalizar texto legítimo (falsos positivos). A cobertura não contempla todos os formatos, ofuscações, codificações ou contextos semânticos. A triagem automática **não substitui revisão humana** de cada arquivo, proveniência, licença, privacidade e conteúdo antes de qualquer promoção ou treino.
+
+
+## Proteção da coleta e da aprovação
+
+A coleta grava cada arquivo da inbox e seus metadados em arquivos novos publicados por temporário aleatório, com `O_CREAT|O_EXCL|O_NOFOLLOW`, permissões `0600`, descritores já abertos e limite de tamanho. Um nome de destino já existente — inclusive symlink — nunca é reutilizado. Se a gravação do sidecar de metadados falhar após o arquivo de conteúdo ser publicado, o arquivo fica sem metadados e a revisão o ignora; ele não é automaticamente aprovado.
+
+A aprovação abre o conteúdo e os metadados sem seguir symlinks. Antes de publicar, valida o manifesto atual. A promoção escreve o conteúdo em arquivo novo e somente então substitui o manifesto completo por uma gravação atômica, também com temporário aleatório e verificação de destino. Um manifesto com symlink, JSON inválido ou última linha incompleta interrompe a aprovação sem alterar o manifesto.
+
+Um lock consultivo POSIX `flock` em `data/.promotion.lock` serializa instâncias da Apollo que usam este mesmo protocolo, inclusive para impedir que aprovações cooperativas concorrentes coloquem o mesmo projeto em splits diferentes. O estado do lock é aberto sem seguir symlinks, validado como arquivo regular e restringido a `0600`.
+
+**Diretórios compartilhados não são suportados como fronteira de segurança.** Use um diretório local, privado ao usuário e não gravável por processos não confiáveis. O lock é consultivo: outro programa que ignore o lock, remova/recrie o arquivo de lock ou tenha permissão para alterar o diretório pode concorrer com a operação. Sistemas de arquivos de rede/remotos podem ter semântica de `flock` diferente e não foram validados. A substituição atômica também mantém a janela POSIX documentada entre a checagem final do destino e `rename`; ela não é compare-and-swap.
+
+A publicação do conteúdo e a atualização do manifesto são duas operações de filesystem, não uma transação única. Se o conteúdo for publicado e a atualização atômica do manifesto falhar ou o processo for interrompido, pode sobrar um arquivo sem entrada no manifesto. Isso é fail-closed: o treino recusa arquivos não cobertos pelo manifesto. O operador deve revisar e remover/reconciliar manualmente esse órfão antes de retomar; não edite o manifesto à mão em diretório compartilhado.
