@@ -59,13 +59,58 @@ class LocalMemoryTests(unittest.TestCase):
 
 
 class TrainingExampleCurationTests(unittest.TestCase):
-    def _add(self, store):
+    def _add(self, store, text="def soma(a, b):\n    return a + b\n", project_id="apollo-code/test-suite"):
         return store.add(
-            "def soma(a, b):\n    return a + b\n",
-            source="Exemplo escrito especificamente para ensinar Apollo",
-            author="Autoria própria confirmada",
+            text,
+            source="Exemplo sintético escrito especificamente para ensinar Apollo",
+            author="Autoria própria confirmada em fixture sintética",
             license_name="MIT",
+            project_id=project_id,
         )
+
+    def test_stable_project_id_keeps_all_examples_from_one_project_in_one_split(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = TrainingExampleStore(root / "home")
+            project_id = "ApolloCode/BlockTech"
+            first = self._add(store, "def soma(a, b): return a + b", project_id)
+            second = self._add(store, "def dobro(value): return value * 2", project_id)
+            third = self._add(store, "def triplo(value): return value * 3", project_id)
+            for item in (first, second, third):
+                store.approve(item["id"])
+            one = store.export_approved(first["id"], root / "data", "corpus")
+            two = store.export_approved(second["id"], root / "data", "corpus")
+            self.assertEqual(one["status"], "exported")
+            self.assertEqual(two["status"], "exported")
+            rows = read_approved_manifest(root / "data" / "corpus" / "manifest.jsonl", "corpus")
+            self.assertEqual({row["project"] for row in rows}, {"user-teaching:apollocode/blocktech"})
+            with self.assertRaisesRegex(ValueError, "examples from one project cannot enter both"):
+                store.export_approved(third["id"], root / "data", "validation")
+            self.assertFalse((root / "data" / "validation").exists())
+
+    def test_project_id_is_required_and_must_be_a_stable_identifier(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = TrainingExampleStore(Path(temp))
+            with self.assertRaisesRegex(ValueError, "stable project ID"):
+                store.add(
+                    "synthetic example", source="synthetic", author="fixture",
+                    license_name="MIT", project_id="project name with spaces",
+                )
+            self.assertEqual(store.list(), [])
+
+    def test_export_refuses_identical_content_in_the_opposite_split(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = TrainingExampleStore(root / "home")
+            payload = "def mesma_funcao(value): return value + 7"
+            train_example = self._add(store, payload, "apollo-code/project-train")
+            validation_example = self._add(store, payload, "apollo-code/project-validation")
+            store.approve(train_example["id"])
+            store.approve(validation_example["id"])
+            store.export_approved(train_example["id"], root / "data", "corpus")
+            with self.assertRaisesRegex(ValueError, "Identical content already exists in corpus"):
+                store.export_approved(validation_example["id"], root / "data", "validation")
+            self.assertFalse((root / "data" / "validation").exists())
 
     def test_example_must_be_approved_before_export(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -116,7 +161,7 @@ class TrainingExampleCurationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             store = TrainingExampleStore(Path(temp))
             with self.assertRaisesRegex(ValueError, "allowlist"):
-                store.add("synthetic text", source="local", author="author", license_name="Unknown")
+                store.add("synthetic text", source="local", author="author", license_name="Unknown", project_id="apollo-code/tests")
             with self.assertRaisesRegex(ValueError, "personal data or secret"):
                 store.add(
                     "api_key = " + "x" * 30,
