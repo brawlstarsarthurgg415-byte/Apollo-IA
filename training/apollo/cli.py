@@ -184,6 +184,8 @@ class ApolloShell:
         for item in self.recent_agent_runs():
             print(f"  [agente:{item['status']}] {item['role']} / {item['task_id']} — {item['task']}")
             print(f"    artefato: {item['artifact']}")
+            if item.get("generation_error"):
+                print(f"    falha original ({item.get('generation_error_type') or 'Exception'}): {item['generation_error']}")
 
     def persist(self, args):
         if not args or args[0].lower() == "off":
@@ -293,6 +295,9 @@ class ApolloShell:
                 "status": item.get("status", "unknown"),
                 "task": item.get("task", ""),
                 "artifact": item.get("artifact", ""),
+                "response_status": item.get("response_status", ""),
+                "generation_error": item.get("generation_error", ""),
+                "generation_error_type": item.get("generation_error_type", ""),
             })
         return results
 
@@ -364,11 +369,16 @@ class ApolloShell:
             f"tarefas recentes={self.team.state.get('tasks', [])[-5:]}"
         )
         result = ProgrammingAgent(self.inference).run(task, summary)
-        print(f"Tarefa {result['task_id']} recebeu uma proposta.")
+        print(f"Tarefa {result['task_id']} finalizada.")
+        print(f"Estado: {result['status']}.")
         print(f"Artefato: {result['artifact']}")
-        print("Estado: aguardando revisão humana e validação isolada.")
-        if result.get("response_status") == "no_useful_response":
-            print("O checkpoint não produziu uma resposta textual útil; a proposta registra essa ausência.")
+        if result.get("status") == "awaiting_review_and_isolated_validation":
+            print("Aguardando revisão humana e validação isolada.")
+        elif result.get("status") == "generation_failed":
+            error_type = result.get("generation_error_type") or "Exception"
+            print(f"Falha na geração ({error_type}): {result.get('generation_error', '')}")
+        elif result.get("status") == "no_useful_response":
+            print("Falha: o checkpoint não produziu resposta textual útil.")
         print("Código gerado NÃO foi executado; testes funcionais NÃO foram realizados.")
 
     def command(self, line):

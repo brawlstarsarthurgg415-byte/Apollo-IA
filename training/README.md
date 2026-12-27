@@ -14,6 +14,8 @@ Coloque exemplos de treino em `data/corpus/` e validação independente em `data
 
 A coleta calcula o SHA-256 sobre os bytes recebidos, a revisão relê e confere exatamente esses mesmos bytes, e a promoção copia os bytes sem decodificar/regravar o arquivo. CRLF/LF não são intercambiáveis para a proveniência: alterar finais de linha depois da coleta causa rejeição.
 
+O carregador recusa symlinks e abre arquivos relativamente a descritores de diretório com `O_NOFOLLOW`, comparando o inode aberto com a entrada inspecionada. Isso fecha a troca simples por symlink entre verificação e abertura. A implementação exige `O_NOFOLLOW`, `O_DIRECTORY` e suporte a `dir_fd`; quando ausentes, falha fechada. O suporte exato depende da build Python/Android e ainda não foi testado em Termux real. A triagem `risk_findings` é aplicada diretamente aos dois splits do treino e mostra apenas categorias, nunca valores; revisão humana continua obrigatória.
+
 O tokenizer BPE é ajustado apenas no treino. Validação ausente/insuficiente nunca é substituída por amostras de treino.
 
 ## Comandos de treinamento
@@ -25,7 +27,7 @@ python evaluate.py --data data/corpus --validation-data data/validation --checkp
 python train.py --data data/corpus --validation-data data/validation --steps 200 --resume
 ```
 
-A retomada adiciona os passos solicitados ao checkpoint, verifica os hashes SHA-256 dos bytes originais dos dois conjuntos e a arquitetura, e restaura também os estados AdamW (`step`, `exp_avg` e `exp_avg_sq`), o passo e o RNG. A gravação atômica exige espaço para o arquivo novo, o checkpoint anterior e uma reserva configurável; se faltar espaço, preserva o checkpoint anterior e interrompe. Nunca envie checkpoints, corpus ou segredos ao Git.
+A retomada adiciona os passos solicitados ao checkpoint, verifica os hashes SHA-256 dos bytes originais dos dois conjuntos e a arquitetura, e restaura também os estados AdamW (`step`, `exp_avg` e `exp_avg_sq`), o passo e o RNG. A política de LR padrão é `--resume-lr-policy checkpoint`: preserva a taxa salva no optimizer do checkpoint. Use `--resume-lr-policy requested` para aplicar explicitamente o valor passado em `--lr`. Se houver divergência, a CLI registra LR solicitada, LR do checkpoint, política e LR efetiva; o resumo e o checkpoint guardam os mesmos dados. Taxas divergentes entre grupos do optimizer são recusadas como ambíguas. A gravação cria arquivo temporário exclusivo com `O_EXCL|O_NOFOLLOW`, no mesmo diretório, verifica o destino e recusa mudanças inesperadas antes da substituição atômica. Nunca envie checkpoints, corpus ou segredos ao Git.
 
 ### GPU e precisão
 

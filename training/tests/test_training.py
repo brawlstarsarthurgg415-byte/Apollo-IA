@@ -213,6 +213,130 @@ class TrainingSmokeTests(unittest.TestCase):
             self.assertGreater(second["optimizer_state_entries"], 0)
 
 
+    def test_direct_training_split_scan_rejects_secrets_without_exposing_values(self):
+        synthetic_token = "sk-proj-" + "z" * 36
+        for split_name in ("training", "validation"):
+            with self.subTest(split=split_name), tempfile.TemporaryDirectory() as temp:
+                train_dir, val_dir = self._dataset(Path(temp))
+                target = train_dir if split_name == "training" else val_dir
+                text_path = target / ("train_a.txt" if split_name == "training" else "validacao.txt")
+                text_path.write_text(
+                    "synthetic fixture\nOPENAI_API_KEY=" + synthetic_token,
+                    encoding="utf-8",
+                )
+                with self.assertRaisesRegex(ValueError, "Potential secret/personal-data markers") as caught:
+                    validate_split(train_dir, val_dir)
+                self.assertIn("openai_api_key", str(caught.exception))
+                self.assertNotIn(synthetic_token, str(caught.exception))
+                self.assertIn("human review remains mandatory", str(caught.exception))
+
+    def test_checkpoint_saver_does_not_follow_predictable_temp_symlink(self):
+        import torch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checkpoint = root / "checkpoint.pt"
+            outside = root / "protected-outside.bin"
+            outside.write_bytes(b"outside-content")
+            predictable_temp = root / ".checkpoint.pt.tmp"
+            predictable_temp.symlink_to(outside)
+            _safe_checkpoint_save({"step": 1}, checkpoint, estimated_bytes=10_000, reserve_bytes=1)
+            self.assertTrue(checkpoint.is_file())
+            self.assertTrue(predictable_temp.is_symlink())
+            self.assertEqual(outside.read_bytes(), b"outside-content")
+            self.assertEqual(torch.load(checkpoint, map_location="cpu", weights_only=True)["step"], 1)
+
+    def test_checkpoint_saver_refuses_symlink_destination(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checkpoint = root / "checkpoint.pt"
+            outside = root / "outside.bin"
+            outside.write_bytes(b"must-not-be-overwritten")
+            checkpoint.symlink_to(outside)
+            with self.assertRaisesRegex(OSError, "symbolic link"):
+                _safe_checkpoint_save({"step": 1}, checkpoint, estimated_bytes=10_000, reserve_bytes=1)
+            self.assertTrue(checkpoint.is_symlink())
+            self.assertEqual(outside.read_bytes(), b"must-not-be-overwritten")
+
+    def test_checkpoint_saver_refuses_destination_created_during_serialization(self):
+        import torch
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            checkpoint = Path(temp) / "checkpoint.pt"
+            original_save = torch.save
+
+            def create_unexpected_destination(payload, handle):
+                original_save(payload, handle)
+                checkpoint.write_bytes(b"unexpected-concurrent-destination")
+
+            with patch("train.torch.save", side_effect=create_unexpected_destination):
+                with self.assertRaisesRegex(OSError, "destination changed during serialization"):
+                    _safe_checkpoint_save(
+                        {"step": 1}, checkpoint, estimated_bytes=10_000, reserve_bytes=1
+                    )
+            self.assertEqual(checkpoint.read_bytes(), b"unexpected-concurrent-destination")
+            self.assertEqual(list(checkpoint.parent.glob(".checkpoint.pt.apollo-*.tmp")), [])
+
+    def test_resume_lr_policy_defaults_to_checkpoint_and_reports_mismatch(self):
+        import torch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            train_dir, val_dir = self._dataset(root)
+            out = root / "runs" / "resume-lr-checkpoint"
+            args = SimpleNamespace(
+                data=str(train_dir), validation_data=str(val_dir), out=str(out),
+                steps=1, batch_size=2, context=8, width=16, layers=1, heads=2,
+                vocab_size=270, lr=1e-3, checkpoint_every=1, log_every=1, seed=37,
+                resume=False, gpu_mode="one", checkpoint_reserve_mb=16,
+            )
+            train(args)
+            args.resume = True
+            args.steps = 1
+            args.lr = 2e-3
+            import contextlib
+            import io
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                result = train(args)
+            self.assertIn("Learning-rate mismatch on resume", output.getvalue())
+            state = torch.load(out / "checkpoint.pt", map_location="cpu", weights_only=True)
+            self.assertTrue(result["learning_rate_mismatch"])
+            self.assertEqual(result["resume_lr_policy"], "checkpoint")
+            self.assertAlmostEqual(result["requested_learning_rate"], 2e-3)
+            self.assertAlmostEqual(result["checkpoint_learning_rate"], 1e-3)
+            self.assertAlmostEqual(result["effective_learning_rate"], 1e-3)
+            self.assertAlmostEqual(state["optimizer"]["param_groups"][0]["lr"], 1e-3)
+
+    def test_resume_lr_policy_can_apply_explicitly_requested_rate(self):
+        import torch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            train_dir, val_dir = self._dataset(root)
+            out = root / "runs" / "resume-lr-requested"
+            args = SimpleNamespace(
+                data=str(train_dir), validation_data=str(val_dir), out=str(out),
+                steps=1, batch_size=2, context=8, width=16, layers=1, heads=2,
+                vocab_size=270, lr=1e-3, checkpoint_every=1, log_every=1, seed=41,
+                resume=False, gpu_mode="one", checkpoint_reserve_mb=16,
+            )
+            train(args)
+            args.resume = True
+            args.steps = 1
+            args.lr = 2e-3
+            args.resume_lr_policy = "requested"
+            result = train(args)
+            state = torch.load(out / "checkpoint.pt", map_location="cpu", weights_only=True)
+            self.assertTrue(result["learning_rate_mismatch"])
+            self.assertEqual(result["resume_lr_policy"], "requested")
+            self.assertAlmostEqual(result["checkpoint_learning_rate"], 1e-3)
+            self.assertAlmostEqual(result["effective_learning_rate"], 2e-3)
+            self.assertAlmostEqual(state["optimizer"]["param_groups"][0]["lr"], 2e-3)
+
+    def test_training_parser_exposes_explicit_resume_lr_policy(self):
+        args = build_parser().parse_args(["--resume", "--lr", "0.002", "--resume-lr-policy", "requested"])
+        self.assertEqual(args.resume_lr_policy, "requested")
+        self.assertAlmostEqual(args.lr, 0.002)
+        self.assertEqual(build_parser().parse_args([]).resume_lr_policy, "checkpoint")
+
     def test_checkpoint_space_guard_preserves_previous_checkpoint(self):
         from unittest.mock import patch
         from types import SimpleNamespace
@@ -258,6 +382,35 @@ class TrainingSmokeTests(unittest.TestCase):
             (dataset / "leak.txt").symlink_to(outside)
             with self.assertRaisesRegex(ValueError, "symbolic-link"):
                 load_texts(dataset)
+
+    def test_dataset_loader_rejects_symlink_substitution_between_check_and_open(self):
+        from unittest.mock import patch
+        import os
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            dataset = root / "dataset"
+            dataset.mkdir()
+            victim = dataset / "victim.txt"
+            victim.write_text("original synthetic in-root text", encoding="utf-8")
+            outside = root / "outside.txt"
+            outside.write_text("outside synthetic secret content", encoding="utf-8")
+            original_open = os.open
+            swapped = {"done": False}
+
+            def swap_before_open(path, flags, *args, **kwargs):
+                if path == "victim.txt" and kwargs.get("dir_fd") is not None and not swapped["done"]:
+                    swapped["done"] = True
+                    victim.unlink()
+                    victim.symlink_to(outside)
+                return original_open(path, flags, *args, **kwargs)
+
+            with patch("train.os.open", side_effect=swap_before_open):
+                with self.assertRaisesRegex(ValueError, "safe open"):
+                    load_texts(dataset)
+            self.assertTrue(swapped["done"])
+            self.assertTrue(victim.is_symlink())
+            self.assertEqual(outside.read_text(encoding="utf-8"), "outside synthetic secret content")
 
     def test_dataset_loader_rejects_symlink_directory(self):
         with tempfile.TemporaryDirectory() as temp:

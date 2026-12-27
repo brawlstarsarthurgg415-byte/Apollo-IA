@@ -49,6 +49,7 @@ class ProgrammingAgent:
         report("generating", "Gerando proposta com o checkpoint Apollo local.")
         response_status = "useful_text"
         response_error = ""
+        response_error_type = ""
         try:
             response = self.model.generate(prompt, max_new_tokens=192, temperature=0.0)
             report("proposal_generated", "O modelo produziu texto; nenhum código foi executado.")
@@ -57,12 +58,13 @@ class ProgrammingAgent:
             response_status = "no_useful_response"
             response_error = str(exc)
             report("no_useful_response", response_error)
-        except ValueError as exc:
-            # Context overflow is a failed run, not an empty directory or a lost task.
+        except Exception as exc:
+            # Preserve the original exception type/message and persist a failed run.
             response = ""
             response_status = "generation_failed"
+            response_error_type = type(exc).__name__
             response_error = str(exc)
-            report("generation_failed", response_error)
+            report("generation_failed", f"{response_error_type}: {response_error}")
 
         artifact = directory / "proposal.md"
         body = (
@@ -71,7 +73,7 @@ class ProgrammingAgent:
             f"**Checkpoint:** {self.model.checkpoint_path}\n\n"
             f"**Passo de treino:** {self.model.checkpoint_step}\n\n"
             "## Saída gerada\n\n"
-            f"{response or ('Falha na geração: ' + response_error if response_status == 'generation_failed' else '(Sem resposta útil: o checkpoint não gerou texto nesta chamada.)')}\n\n"
+            f"{response or ('Falha na geração (' + response_error_type + '): ' + response_error if response_status == 'generation_failed' else '(Sem resposta útil: o checkpoint não gerou texto nesta chamada.)')}\n\n"
             "## Estado de validação\n\n"
             "- Execução do código: **não realizada**.\n"
             "- Testes funcionais: **não realizados**.\n"
@@ -83,7 +85,11 @@ class ProgrammingAgent:
         metadata = {
             "task_id": task_id,
             "role": "programming",
-            "status": "awaiting_review_and_isolated_validation",
+            "status": (
+                "awaiting_review_and_isolated_validation" if response_status == "useful_text"
+                else "no_useful_response" if response_status == "no_useful_response"
+                else "generation_failed"
+            ),
             "task": task_text,
             "artifact": str(artifact.resolve()),
             "checkpoint": str(self.model.checkpoint_path),
@@ -91,6 +97,7 @@ class ProgrammingAgent:
             "generation": dict(self.model.last_generation),
             "response_status": response_status,
             "generation_error": response_error if response_status == "generation_failed" else "",
+            "generation_error_type": response_error_type,
             "execution": "not_run_no_verified_sandbox",
             "functional_tests": "not_run",
             "events": events,

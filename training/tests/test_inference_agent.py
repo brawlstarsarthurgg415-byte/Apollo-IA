@@ -103,6 +103,66 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
             self.assertEqual(persisted["events"][-1]["status"], "generation_failed")
             self.assertIn("Falha na geração", Path(result["artifact"]).read_text(encoding="utf-8"))
 
+    def test_runtime_error_is_persisted_with_original_type_message_and_failed_status(self):
+        class RuntimeFailingModel:
+            checkpoint_path = Path("/tmp/synthetic-checkpoint.pt")
+            checkpoint_step = 9
+            last_generation = {}
+
+            def generate(self, prompt, **kwargs):
+                raise RuntimeError("synthetic inference runtime failure: cpu fixture")
+
+        with tempfile.TemporaryDirectory() as temp:
+            result = ProgrammingAgent(RuntimeFailingModel(), home=Path(temp)).run("Tarefa sintética")
+            folder = Path(result["artifact"]).parent
+            self.assertTrue((folder / "proposal.md").is_file())
+            self.assertTrue((folder / "run.json").is_file())
+            self.assertEqual(result["response_status"], "generation_failed")
+            self.assertEqual(result["status"], "generation_failed")
+            self.assertEqual(result["generation_error_type"], "RuntimeError")
+            self.assertEqual(
+                result["generation_error"],
+                "synthetic inference runtime failure: cpu fixture",
+            )
+            event = result["events"][-1]
+            self.assertEqual(event["status"], "generation_failed")
+            self.assertIn("RuntimeError: synthetic inference runtime failure: cpu fixture", event["message"])
+            persisted = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+            self.assertEqual(persisted["generation_error"], result["generation_error"])
+            self.assertEqual(persisted["generation_error_type"], "RuntimeError")
+            proposal = (folder / "proposal.md").read_text(encoding="utf-8")
+            self.assertIn("Falha na geração (RuntimeError)", proposal)
+            self.assertIn(result["generation_error"], proposal)
+
+    def test_cli_displays_runtime_failure_instead_of_waiting_for_review(self):
+        import contextlib
+        import io
+        import os
+        from unittest.mock import patch
+        from apollo.cli import ApolloShell
+
+        class RuntimeFailingModel:
+            checkpoint_path = Path("/tmp/synthetic-checkpoint.pt")
+            checkpoint_step = 3
+            last_generation = {}
+
+            def generate(self, prompt, **kwargs):
+                raise RuntimeError("original runtime diagnostic")
+
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"APOLLO_HOME": temp}):
+            shell = ApolloShell(color=False)
+            shell.inference = RuntimeFailingModel()
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                shell.command('/agent run programming "Tarefa sintética"')
+            rendered = output.getvalue()
+            self.assertIn("Estado: generation_failed", rendered)
+            self.assertIn("RuntimeError: original runtime diagnostic", rendered)
+            self.assertNotIn("Aguardando revisão humana", rendered)
+            recent = shell.recent_agent_runs()
+            self.assertEqual(recent[0]["status"], "generation_failed")
+            self.assertEqual(recent[0]["generation_error"], "original runtime diagnostic")
+
     def test_python_syntax_inspection_does_not_execute_candidate(self):
         fence = chr(96) * 3
         good = inspect_python_syntax(f"{fence}python\ndef soma(a, b):\n    return a + b\n{fence}")

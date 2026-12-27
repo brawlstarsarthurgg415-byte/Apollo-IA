@@ -4,7 +4,9 @@ import hashlib
 import json
 import math
 import os
+import secrets
 import shutil
+import stat
 import time
 import re
 from pathlib import Path
@@ -14,46 +16,134 @@ import torch.nn.functional as F
 
 from apollo.model import ApolloConfig, ApolloLM
 from apollo.tokenizer import ByteBPETokenizer
-from apollo.dataset import ALLOWED_LICENSES
+from apollo.dataset import ALLOWED_LICENSES, risk_findings
 from apollo.devices import resolve_device_plan, print_device_plan
 from apollo.runtime import load_config
 
 
+def _stat_identity(info) -> tuple[int, int]:
+    return int(info.st_dev), int(info.st_ino)
+
+
+def _read_from_fd(file_fd: int, maximum_bytes: int) -> bytes:
+    chunks = []
+    remaining = maximum_bytes + 1
+    while remaining:
+        chunk = os.read(file_fd, min(1024 * 1024, remaining))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
+
+
 def load_texts(folder: str | Path) -> list[tuple[str, str, str]]:
-    """Read UTF-8 text without following symlinks or escaping the authorized root."""
-    root = Path(folder).expanduser().resolve()
-    if not root.exists() or not root.is_dir():
+    """Read UTF-8 files through pinned directory FDs and no-follow opens.
+
+    O_NOFOLLOW is enforced by the kernel at open time, not only checked earlier.
+    fstat() is compared to the no-follow directory entry to detect replacement.
+    """
+    root = Path(folder).expanduser().resolve(strict=True)
+    if not root.is_dir():
         raise ValueError(f"Dataset directory not found: {root}")
-    paths = []
-    for current, directory_names, file_names in os.walk(root, followlinks=False):
-        base = Path(current)
-        for directory_name in list(directory_names):
-            candidate = base / directory_name
-            if candidate.is_symlink():
-                raise ValueError("Dataset contains a symbolic-link directory; refusing paths outside the authorized root.")
-        directory_names.sort()
-        for file_name in sorted(file_names):
-            candidate = base / file_name
-            if candidate.suffix.lower() != ".txt":
-                continue
-            if candidate.is_symlink():
-                raise ValueError("Dataset contains a symbolic-link file; refusing paths outside the authorized root.")
-            resolved = candidate.resolve(strict=True)
-            if resolved != root and root not in resolved.parents:
-                raise ValueError("Dataset file resolves outside the authorized root; refusing to read it.")
-            paths.append(candidate)
+
+    required = (
+        hasattr(os, "O_NOFOLLOW")
+        and hasattr(os, "O_DIRECTORY")
+        and os.open in os.supports_dir_fd
+        and os.stat in os.supports_dir_fd
+        and os.listdir in os.supports_fd
+    )
+    if not required:
+        raise RuntimeError(
+            "Safe dataset access requires O_NOFOLLOW, O_DIRECTORY and dir_fd support; "
+            "this runtime does not provide the required primitives, so dataset loading is refused. "
+            "Termux support depends on the Python/Android build and must be tested on-device."
+        )
+
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    file_flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    root_fd = os.open(str(root), directory_flags)
     items: list[tuple[str, str, str]] = []
-    for path in sorted(paths):
-        raw = path.read_bytes()
-        if len(raw) > 20_000_000:
-            raise ValueError(f"Dataset file exceeds 20 MB limit: {path}")
-        text = raw.decode("utf-8", errors="strict")
-        if text.strip():
-            items.append((path.relative_to(root).as_posix(), text, hashlib.sha256(raw).hexdigest()))
+
+    def visit(directory_fd: int, prefix: str = "") -> None:
+        for name in sorted(os.listdir(directory_fd)):
+            relative = f"{prefix}/{name}" if prefix else name
+            try:
+                entry = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+            except OSError as exc:
+                raise ValueError(
+                    f"Dataset entry changed during safe inspection ({relative}); refusing to read it."
+                ) from exc
+
+            if stat.S_ISLNK(entry.st_mode):
+                raise ValueError(
+                    f"Dataset contains a symbolic link ({relative}); refusing to follow it."
+                )
+
+            if stat.S_ISDIR(entry.st_mode):
+                child_fd = None
+                try:
+                    child_fd = os.open(name, directory_flags, dir_fd=directory_fd)
+                    opened = os.fstat(child_fd)
+                    if not stat.S_ISDIR(opened.st_mode) or _stat_identity(opened) != _stat_identity(entry):
+                        raise ValueError(
+                            f"Dataset directory changed between inspection and open ({relative}); refusing to read it."
+                        )
+                    visit(child_fd, relative)
+                except OSError as exc:
+                    raise ValueError(
+                        f"Dataset directory changed during safe open ({relative}); refusing to read it."
+                    ) from exc
+                finally:
+                    if child_fd is not None:
+                        os.close(child_fd)
+                continue
+
+            if not name.lower().endswith(".txt"):
+                continue
+            if not stat.S_ISREG(entry.st_mode):
+                raise ValueError(f"Dataset text entry is not a regular file ({relative}); refusing to read it.")
+
+            file_fd = None
+            try:
+                file_fd = os.open(name, file_flags, dir_fd=directory_fd)
+                opened = os.fstat(file_fd)
+                if not stat.S_ISREG(opened.st_mode) or _stat_identity(opened) != _stat_identity(entry):
+                    raise ValueError(
+                        f"Dataset file changed between inspection and open ({relative}); refusing to read it."
+                    )
+                if opened.st_size > 20_000_000:
+                    raise ValueError(f"Dataset file exceeds 20 MB limit: {relative}")
+                raw = _read_from_fd(file_fd, 20_000_000)
+                after = os.fstat(file_fd)
+                if len(raw) > 20_000_000:
+                    raise ValueError(f"Dataset file exceeds 20 MB limit: {relative}")
+                if (opened.st_size, opened.st_mtime_ns, opened.st_ctime_ns) != (
+                    after.st_size, after.st_mtime_ns, after.st_ctime_ns
+                ):
+                    raise ValueError(
+                        f"Dataset file changed while being read ({relative}); refusing inconsistent content."
+                    )
+                text = raw.decode("utf-8", errors="strict")
+                if text.strip():
+                    items.append((relative, text, hashlib.sha256(raw).hexdigest()))
+            except OSError as exc:
+                raise ValueError(
+                    f"Dataset file changed during safe open ({relative}); refusing to read it."
+                ) from exc
+            finally:
+                if file_fd is not None:
+                    os.close(file_fd)
+
+    try:
+        visit(root_fd)
+    finally:
+        os.close(root_fd)
+
     if not items:
         raise ValueError(f"No non-empty UTF-8 .txt files found in {root}")
     return items
-
 
 def _manifest_sources(folder: Path, documents: list[tuple[str, str, str]]) -> set[str]:
     manifest = folder / "manifest.jsonl"
@@ -187,6 +277,16 @@ def validate_split(train_dir: str | Path, validation_dir: str | Path):
     train_docs = load_texts(train_root)
     val_docs = load_texts(val_root)
 
+    for split_name, split_docs in (("training", train_docs), ("validation", val_docs)):
+        for filename, text, _raw_sha in split_docs:
+            findings = risk_findings(text)
+            if findings:
+                raise ValueError(
+                    f"Potential secret/personal-data markers in {split_name} dataset file {filename}: "
+                    f"{', '.join(findings)}. Matched values are not displayed. "
+                    "The detector is heuristic; human review remains mandatory."
+                )
+
     train_hashes = {raw_sha256 for _, _, raw_sha256 in train_docs}
     train_text_hashes = {hashlib.sha256(text.encode("utf-8")).hexdigest() for _, text, _ in train_docs}
     repeated = [name for name, text, raw_sha256 in val_docs
@@ -299,59 +399,169 @@ def _validate_checkpoint_payload(payload: dict) -> None:
     visit(payload, "checkpoint")
 
 
+def _checkpoint_learning_rate(optimizer_state: dict) -> float:
+    groups = optimizer_state.get("param_groups") if isinstance(optimizer_state, dict) else None
+    if not isinstance(groups, list) or not groups:
+        raise ValueError("Checkpoint optimizer has no parameter groups or learning rate.")
+    rates = [_validate_learning_rate(group.get("lr")) for group in groups]
+    if any(not math.isclose(rate, rates[0], rel_tol=1e-12, abs_tol=0.0) for rate in rates[1:]):
+        raise ValueError(
+            "Checkpoint has multiple distinct optimizer learning rates; refusing ambiguous resume policy."
+        )
+    return rates[0]
+
 def _estimated_checkpoint_bytes(model: ApolloLM) -> int:
     # FP32 model + two AdamW moment buffers + metadata and serialization overhead.
     params = sum(parameter.numel() for parameter in model.parameters())
     return int(params * 16 + 2 * 1024 * 1024)
 
 
+def _checkpoint_entry_signature(directory_fd: int, name: str):
+    """Return a no-follow identity/signature for a regular checkpoint file."""
+    try:
+        info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    if stat.S_ISLNK(info.st_mode):
+        raise OSError("Checkpoint destination is a symbolic link; refusing to follow or replace it.")
+    if not stat.S_ISREG(info.st_mode):
+        raise OSError("Checkpoint destination is not a regular file; refusing to replace it.")
+    return (
+        int(info.st_dev), int(info.st_ino), int(info.st_size),
+        int(info.st_mtime_ns), int(info.st_ctime_ns), int(info.st_mode),
+    )
+
+
 def _safe_checkpoint_save(payload: dict, checkpoint_path: Path, estimated_bytes: int,
                           reserve_bytes: int) -> int:
-    """Write beside the old checkpoint; keep it intact unless the new file is complete."""
+    """Create an exclusive same-directory temporary file and refuse changed destinations."""
     _validate_checkpoint_payload(payload)
+    checkpoint_path = Path(checkpoint_path).expanduser()
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
-    old_bytes = checkpoint_path.stat().st_size if checkpoint_path.exists() else 0
-    free = shutil.disk_usage(checkpoint_path.parent).free
-    required = estimated_bytes + old_bytes + reserve_bytes
-    if free < required:
+    parent = checkpoint_path.parent.resolve(strict=True)
+    name = checkpoint_path.name
+    if not name or name in {".", ".."}:
+        raise OSError("Invalid checkpoint destination name.")
+
+    required_flags = (
+        hasattr(os, "O_NOFOLLOW")
+        and hasattr(os, "O_DIRECTORY")
+        and os.open in os.supports_dir_fd
+        and os.stat in os.supports_dir_fd
+        and os.rename in os.supports_dir_fd
+    )
+    if not required_flags:
         raise OSError(
-            f"Insufficient disk space for safe checkpoint: free={free} bytes, "
-            f"required≈{required} bytes (new estimate + old checkpoint + reserve). "
-            "The previous checkpoint was not changed."
+            "Safe checkpoint replacement requires O_NOFOLLOW, O_DIRECTORY and dir_fd support; "
+            "this runtime does not provide the required primitives."
         )
-    temporary = checkpoint_path.with_suffix(checkpoint_path.suffix + ".tmp")
+
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    directory_fd = os.open(str(parent), directory_flags)
+    temporary_name = None
+    temporary_identity = None
+    descriptor = None
     try:
-        torch.save(payload, temporary)
-        actual = temporary.stat().st_size
-        # Recheck while the old file still exists and the temporary file has been written.
-        free_after_write = shutil.disk_usage(checkpoint_path.parent).free
-        if actual > estimated_bytes or free_after_write < old_bytes + reserve_bytes:
+        directory_info = os.fstat(directory_fd)
+        if not stat.S_ISDIR(directory_info.st_mode):
+            raise OSError("Checkpoint parent is not a real directory.")
+        previous_signature = _checkpoint_entry_signature(directory_fd, name)
+        old_bytes = previous_signature[2] if previous_signature else 0
+        free = shutil.disk_usage(parent).free
+        required = estimated_bytes + old_bytes + reserve_bytes
+        if free < required:
             raise OSError(
-                f"Checkpoint safety check failed after serialization (actual={actual}, "
-                f"estimate={estimated_bytes}, free={free_after_write}); old checkpoint preserved."
+                f"Insufficient disk space for safe checkpoint: free={free} bytes, "
+                f"required≈{required} bytes (new estimate + old checkpoint + reserve). "
+                "The previous checkpoint was not changed."
             )
-        with temporary.open("rb") as handle:
+
+        temporary_flags = (
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            | getattr(os, "O_CLOEXEC", 0)
+        )
+        for _attempt in range(8):
+            candidate = f".{name}.apollo-{secrets.token_hex(16)}.tmp"
+            try:
+                descriptor = os.open(candidate, temporary_flags, 0o600, dir_fd=directory_fd)
+                temporary_name = candidate
+                break
+            except FileExistsError:
+                continue
+        if descriptor is None or temporary_name is None:
+            raise OSError("Could not allocate a unique exclusive checkpoint temporary file.")
+
+        opened_temp = os.fstat(descriptor)
+        temporary_identity = _stat_identity(opened_temp)
+        if not stat.S_ISREG(opened_temp.st_mode) or opened_temp.st_nlink != 1:
+            raise OSError("Checkpoint temporary entry is not a private regular file.")
+
+        with os.fdopen(descriptor, "wb") as handle:
+            descriptor = None
+            torch.save(payload, handle)
+            handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, checkpoint_path)
-        try:
-            directory_fd = os.open(checkpoint_path.parent, os.O_RDONLY)
+            written = os.fstat(handle.fileno())
+            actual = written.st_size
+            free_after_write = shutil.disk_usage(parent).free
+            if actual > estimated_bytes or free_after_write < old_bytes + reserve_bytes:
+                raise OSError(
+                    f"Checkpoint safety check failed after serialization (actual={actual}, "
+                    f"estimate={estimated_bytes}, free={free_after_write}); old checkpoint preserved."
+                )
+
+            temporary_entry = os.stat(
+                temporary_name, dir_fd=directory_fd, follow_symlinks=False
+            )
+            if (not stat.S_ISREG(temporary_entry.st_mode)
+                    or _stat_identity(temporary_entry) != _stat_identity(written)
+                    or temporary_entry.st_nlink != 1):
+                raise OSError(
+                    "Checkpoint temporary path changed during serialization; refusing to publish it."
+                )
+
+            current_signature = _checkpoint_entry_signature(directory_fd, name)
+            if current_signature != previous_signature:
+                raise OSError(
+                    "Checkpoint destination changed during serialization; refusing to overwrite the unexpected destination."
+                )
+
+            os.rename(
+                temporary_name, name,
+                src_dir_fd=directory_fd, dst_dir_fd=directory_fd,
+            )
+            temporary_name = None
             try:
                 os.fsync(directory_fd)
-            finally:
-                os.close(directory_fd)
-        except OSError:
-            pass
-        return actual
+            except OSError:
+                pass
+            return actual
     finally:
-        if temporary.exists():
-            temporary.unlink()
-
+        if descriptor is not None:
+            os.close(descriptor)
+        if temporary_name is not None:
+            try:
+                leftover = os.stat(
+                    temporary_name, dir_fd=directory_fd, follow_symlinks=False
+                )
+                if temporary_identity is None or _stat_identity(leftover) == temporary_identity:
+                    os.unlink(temporary_name, dir_fd=directory_fd)
+            except FileNotFoundError:
+                pass
+        os.close(directory_fd)
 
 def train(args) -> dict:
     if min(args.steps, args.batch_size, args.context, args.width, args.layers, args.heads,
            args.checkpoint_every, args.log_every) < 1:
         raise ValueError("steps, batch-size, context, width, layers, heads, checkpoint-every and log-every must be positive.")
     args.lr = _validate_learning_rate(args.lr)
+    resume_lr_policy = getattr(args, "resume_lr_policy", "checkpoint")
+    if resume_lr_policy not in {"checkpoint", "requested"}:
+        raise ValueError("resume-lr-policy must be 'checkpoint' or 'requested'.")
+    requested_learning_rate = args.lr
+    checkpoint_learning_rate = None
+    effective_learning_rate = requested_learning_rate
+    learning_rate_mismatch = False
     if args.width % args.heads:
         raise ValueError("width must be divisible by heads.")
 
@@ -401,13 +611,31 @@ def train(args) -> dict:
     base_model = ApolloLM(config).to(device)
     forward_model = (torch.nn.DataParallel(base_model, device_ids=plan.device_ids)
                      if plan.data_parallel else base_model)
-    optimizer = torch.optim.AdamW(base_model.parameters(), lr=args.lr)
+    optimizer = torch.optim.AdamW(base_model.parameters(), lr=requested_learning_rate)
     start_step = 0
     history = []
     optimizer_resumed = False
     if state is not None:
         base_model.load_state_dict(state["model"])
         optimizer.load_state_dict(state["optimizer"])
+        checkpoint_learning_rate = _checkpoint_learning_rate(optimizer.state_dict())
+        learning_rate_mismatch = not math.isclose(
+            requested_learning_rate, checkpoint_learning_rate, rel_tol=1e-12, abs_tol=0.0
+        )
+        effective_learning_rate = (
+            checkpoint_learning_rate if resume_lr_policy == "checkpoint"
+            else requested_learning_rate
+        )
+        for parameter_group in optimizer.param_groups:
+            parameter_group["lr"] = effective_learning_rate
+        if learning_rate_mismatch:
+            print(
+                "Learning-rate mismatch on resume: "
+                f"requested={requested_learning_rate:.12g}, "
+                f"checkpoint={checkpoint_learning_rate:.12g}, "
+                f"policy={resume_lr_policy}, effective={effective_learning_rate:.12g}",
+                flush=True,
+            )
         optimizer_resumed = True
         start_step = int(state["step"])
         history = list(state.get("history", []))
@@ -469,6 +697,13 @@ def train(args) -> dict:
                 "gpu_backend": plan.backend,
                 "gpu_detected": plan.detected, "gpu_used": plan.used,
                 "optimizer_state_restored_on_resume": optimizer_resumed,
+                "learning_rate": {
+                    "requested": requested_learning_rate,
+                    "checkpoint": checkpoint_learning_rate,
+                    "effective": effective_learning_rate,
+                    "resume_policy": resume_lr_policy,
+                    "mismatch": learning_rate_mismatch,
+                },
             }
             saved_bytes = _safe_checkpoint_save(payload, checkpoint_path, estimated_bytes, reserve_bytes)
             print(f"Checkpoint saved: {checkpoint_path} (step {step}, {saved_bytes} bytes)", flush=True)
@@ -486,6 +721,11 @@ def train(args) -> dict:
         "metrics": history[-1] if history else None, "initialization": "random",
         "pretrained_weights": False, "optimizer_resumed": optimizer_resumed,
         "optimizer_state_entries": len(optimizer.state),
+        "requested_learning_rate": requested_learning_rate,
+        "checkpoint_learning_rate": checkpoint_learning_rate,
+        "effective_learning_rate": effective_learning_rate,
+        "resume_lr_policy": resume_lr_policy,
+        "learning_rate_mismatch": learning_rate_mismatch,
         "validation_source": "independent_directory",
         "train_documents": len(train_docs), "validation_documents": len(val_docs),
         "checkpoint_bytes": checkpoint_path.stat().st_size,
@@ -510,6 +750,10 @@ def build_parser():
     parser.add_argument("--heads", type=int, default=4)
     parser.add_argument("--vocab-size", type=int, default=512)
     parser.add_argument("--lr", type=float, default=3e-4)
+    parser.add_argument(
+        "--resume-lr-policy", choices=("checkpoint", "requested"), default="checkpoint",
+        help="On resume, keep the checkpoint LR (default) or explicitly apply --lr.",
+    )
     parser.add_argument("--checkpoint-every", type=int, default=50)
     parser.add_argument("--checkpoint-reserve-mb", type=int, default=64,
                         help="Minimum free disk reserve kept after an atomic checkpoint write.")
