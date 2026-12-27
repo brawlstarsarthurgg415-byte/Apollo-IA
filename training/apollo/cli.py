@@ -287,7 +287,7 @@ class ApolloShell:
         parser = argparse.ArgumentParser(prog="/learn", add_help=False)
         commands = parser.add_subparsers(dest="action", required=True)
         add = commands.add_parser("add")
-        add.add_argument("--license", required=True, choices=sorted(__import__("apollo.dataset", fromlist=["ALLOWED_LICENSES"]).ALLOWED_LICENSES))
+        add.add_argument("--license", required=True, choices=sorted(ALLOWED_LICENSES))
         add.add_argument("--author", required=True)
         add.add_argument("--source", required=True)
         add.add_argument("--text", required=True)
