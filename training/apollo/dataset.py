@@ -26,16 +26,30 @@ class SameHostRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def risk_findings(text: str) -> list[str]:
+    """Heuristic secret/PII screening; never a substitute for human review."""
     patterns = {
-        "private_key": r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----",
+        "private_key": r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----",
         "github_token": r"\bgh[pousr]_[A-Za-z0-9]{20,}\b",
+        "gitlab_token": r"\bglpat-[A-Za-z0-9_-]{20,}\b",
+        "slack_token": r"\bxox[baprs]-[A-Za-z0-9-]{20,}\b",
+        "npm_token": r"\bnpm_[A-Za-z0-9]{30,}\b",
+        "google_api_key": r"\bAIza[0-9A-Za-z_-]{35}\b",
         "aws_access_key": r"\bAKIA[0-9A-Z]{16}\b",
-        "generic_secret": r"(?i)\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|password)\s*[:=]\s*['\"][^'\"]{8,}['\"]",
+        "aws_secret_key": r"(?i)\baws_secret_access_key\s*[:=]\s*['\"]?[A-Za-z0-9/+=]{30,}",
+        "jwt": r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b",
+        "bearer_token": r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{20,}",
+        "database_url_credentials": r"(?i)\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/[^/\s:@]+:[^@\s/]{8,}@",
+        "generic_secret": (
+            r"(?im)\b(?:[A-Z][A-Z0-9_]*(?:API[_-]?KEY|ACCESS[_-]?TOKEN|CLIENT[_-]?SECRET|"
+            r"SECRET[_-]?KEY|AUTH[_-]?TOKEN|SERVICE[_-]?ROLE[_-]?KEY|PRIVATE[_-]?KEY|"
+            r"PASSWORD|PASSWD)[A-Z0-9_]*|api[_-]?key|access[_-]?token|client[_-]?secret|"
+            r"secret[_-]?key|auth[_-]?token|password|passwd)\b\s*[:=]\s*"
+            r"['\"]?[A-Za-z0-9_./+=:@-]{12,}"
+        ),
         "email_address": r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
         "phone_like": r"(?<!\w)(?:\+?\d[\s().-]?){9,14}(?!\w)",
     }
-    return [name for name, pattern in patterns.items() if re.search(pattern, text)]
-
+    return [name for name, pattern in patterns.items() if re.search(pattern, text, re.IGNORECASE)]
 
 def validate_source(row: dict) -> tuple[str, str]:
     required = ("source_id", "project", "url", "revision", "license", "attribution")
