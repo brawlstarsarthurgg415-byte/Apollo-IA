@@ -126,7 +126,7 @@ class ApolloInference:
             history_end = task_marker if task_marker in text else "\nUsuário:"
             text = _replace_section(
                 text, "HISTÓRICO RECENTE:\n", history_end, "",
-                last_end=True, keep_start=False,
+                last_end=True, keep_start=True,
             )
             ids = self.tokenizer.encode(text, add_special_tokens=False)
 
