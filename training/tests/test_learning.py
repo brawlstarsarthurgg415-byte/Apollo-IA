@@ -40,7 +40,7 @@ class LocalMemoryTests(unittest.TestCase):
 class TrainingExampleCurationTests(unittest.TestCase):
     def _add(self, store):
         return store.add(
-            "def soma(a, b):\\n    return a + b\\n",
+            "def soma(a, b):\n    return a + b\n",
             source="Exemplo escrito especificamente para ensinar Apollo",
             author="Autoria própria confirmada",
             license_name="MIT",
@@ -60,7 +60,7 @@ class TrainingExampleCurationTests(unittest.TestCase):
             root = Path(temp)
             store = TrainingExampleStore(root / "home")
             item = self._add(store)
-            edited = store.revise(item["id"], "def soma(a, b):\\n    return int(a) + int(b)\\n")
+            edited = store.revise(item["id"], "def soma(a, b):\n    return int(a) + int(b)\n")
             self.assertEqual(edited["status"], "pending_review")
             self.assertEqual(edited["revisions"], 1)
             approved = store.approve(item["id"])
