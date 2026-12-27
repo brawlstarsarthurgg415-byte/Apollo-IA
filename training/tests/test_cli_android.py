@@ -89,5 +89,54 @@ class AndroidCliTests(unittest.TestCase):
             self.assertIn("Preferência GPU: two", status_output.getvalue())
 
 
+    def test_memory_is_explicit_and_only_saved_items_are_retrieved_in_chat(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"APOLLO_HOME": temp}):
+            shell = ApolloShell(color=False)
+            with contextlib.redirect_stdout(io.StringIO()):
+                shell.command('/memory add "A Apollo deve explicar hipóteses e limites."')
+
+            class RecordingModel:
+                def generate(self, prompt, **_kwargs):
+                    self.prompt = prompt
+                    return "Resposta sintética para o teste."
+
+            model = RecordingModel()
+            shell.inference = model
+            with contextlib.redirect_stdout(io.StringIO()):
+                shell.chat("Qual regra da Apollo sobre limites?")
+            self.assertEqual(model.prompt["saved_memory"], ["A Apollo deve explicar hipóteses e limites."])
+            self.assertEqual(len(shell.memory.list()), 1)  # chat itself added nothing
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                shell.command("/memory off")
+                shell.chat("Qual regra da Apollo sobre limites?")
+            self.assertNotIn("saved_memory", model.prompt)
+            self.assertEqual(len(shell.memory.list()), 1)
+
+    def test_learning_example_cli_requires_explicit_approval_and_allows_delete(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"APOLLO_HOME": temp}):
+            shell = ApolloShell(color=False)
+            output = io.StringIO()
+            command = (
+                '/learn add --license MIT --author "Autoria própria" '
+                '--source "Exemplo escrito para Apollo" '
+                '--text "def soma(a, b): return a + b"'
+            )
+            with contextlib.redirect_stdout(output):
+                shell.command(command)
+            item = shell.learning_examples.list()[0]
+            self.assertEqual(item["status"], "pending_review")
+            self.assertIn("ainda não faz parte do dataset", output.getvalue())
+
+            with patch("builtins.input", return_value="s"), contextlib.redirect_stdout(io.StringIO()):
+                shell.command("/learn approve " + item["id"])
+            self.assertEqual(shell.learning_examples.get(item["id"])["status"], "approved")
+
+            with patch("builtins.input", return_value="s"), contextlib.redirect_stdout(io.StringIO()):
+                shell.command("/learn delete " + item["id"])
+            self.assertEqual(shell.learning_examples.list(), [])
+
+
+
 if __name__ == "__main__":
     unittest.main()
