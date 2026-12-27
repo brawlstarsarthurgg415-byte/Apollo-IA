@@ -220,8 +220,8 @@ class TrainingExampleStore:
 
             exported = selected.get("exported_to")
             root = Path(data_root).expanduser() if data_root is not None else None
-            if exported and root is None:
-                raise ValueError("This example was exported; data_root is required to retract its dataset file and manifest row.")
+            if exported and (root is None or not root.is_dir()):
+                raise ValueError("This example was exported; its dataset root is unavailable, so deletion is refused.")
 
             if root is not None and root.is_dir():
                 with exclusive_file_lock(root / ".promotion.lock"):
@@ -285,12 +285,14 @@ class TrainingExampleStore:
                             raise ValueError("Export metadata contains an invalid SHA-256.")
 
                         rows = records_by_split.get(split, [])
+                        file_rows = [row for row in rows if row.get("file") == filename]
                         matching_file_rows = [
-                            row for row in rows
-                            if row.get("file") == filename
-                            and row.get("source_id") == source_id
+                            row for row in file_rows
+                            if row.get("source_id") == source_id
                             and row.get("project") == project
                         ]
+                        if file_rows and not matching_file_rows:
+                            raise ValueError("Dataset filename is registered to another source; refusing deletion.")
                         if len(matching_file_rows) > 1:
                             raise ValueError("Multiple manifest rows match the exported filename; refusing deletion.")
                         if matching_file_rows and matching_file_rows[0].get("sha256") != expected_sha:
