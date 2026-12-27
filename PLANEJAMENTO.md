@@ -41,3 +41,18 @@ Construir um assistente de programação com modelo próprio, pesos aleatórios 
 ## Computação
 Consulte `training/SCALE_AND_MODALITIES.md`. Kaggle/Colab são experimentos interativos com recursos/cotas variáveis, não workers permanentes. Treino 10B está fora do telefone e não será iniciado sem autorização.
 Nenhuma conta, GPU paga, serviço, deploy ou gasto foi iniciado.
+
+## Aprendizado supervisionado — estado honesto
+
+- [x] Modelo decoder próprio e tokenizer byte-BPE treináveis desde pesos aleatórios, sem pesos pré-treinados ou API de inferência terceirizada.
+- [x] Memória local de recuperação, adicionada/removida explicitamente, separada dos pesos e sem captura automática do chat.
+- [x] Fila separada de exemplos ensinados: origem, autoria e licença obrigatórias; edição enquanto pendente; aprovação explícita; exclusão; exportação manual para um único split.
+- [x] Validação estrita de manifesto, hash, split, licença, autoria revisada e origem; recuperação conservadora de arquivos órfãos, sem aprovação silenciosa.
+- [x] Checkpoints/retomada e validação independente já fazem parte do treino experimental.
+- [ ] Worker persistente de treinamento em background com supervisão de processo, pausa/cancelamento e retomada sem afetar a conversa.
+- [ ] Registro automático de versões, promoção somente após benchmark funcional independente e rollback automático baseado em regressão/esquecimento.
+- [ ] Benchmark funcional com execução apenas em sandbox descartável comprovadamente isolada. Nenhum código gerado é executado atualmente.
+
+Memória é contexto recuperado; não altera pesos. A fila de exemplos não usa conversas automaticamente. Um item precisa ser revisado, aprovado e exportado explicitamente antes de poder integrar um dataset. Não use conteúdo cuja autoria/licença/origem não possa ser confirmada; o scanner de segredos é heurístico e não substitui revisão humana.
+
+O teto de 10B refere-se ao total combinado de parâmetros únicos ativos, contando pesos compartilhados apenas uma vez. Até 100 agentes ativos e 200 perfis aguardando/cadastrados continuam metas sujeitas a CPU, RAM/VRAM, armazenamento, energia e isolamento disponíveis. A IA divisora continua heurística, e perfis não equivalem a agentes LLM funcionais.
