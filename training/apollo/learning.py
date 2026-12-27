@@ -212,6 +212,11 @@ class TrainingExampleStore:
         with exclusive_file_lock(self.lock):
             state = _read_state(self.path, "examples")
             original = len(state["examples"])
+            selected = next((item for item in state["examples"] if item.get("id") == example_id), None)
+            if selected and selected.get("exported_to"):
+                raise ValueError(
+                    "Example is already in a dataset; remove it through a reviewed dataset-maintenance operation."
+                )
             state["examples"] = [item for item in state["examples"] if item.get("id") != example_id]
             if len(state["examples"]) == original:
                 return False
@@ -252,6 +257,8 @@ class TrainingExampleStore:
             for row in current + other_rows:
                 if row["source_id"] == source_id or row["project"] == project:
                     if row["split"] == split and row["file"] == filename and row["sha256"] == digest:
+                        item["exported_to"] = {"split": split, "file": filename, "sha256": digest}
+                        _save_state(self.path, state)
                         return {"status": "already_exported", "split": split, "file": filename, "sha256": digest}
                     raise ValueError("This approved example is already assigned to a different dataset location/split.")
 
@@ -289,4 +296,6 @@ class TrainingExampleStore:
                 raise ValueError("Target manifest has an incomplete final record; export refused.")
             updated = manifest_bytes + json.dumps(record, ensure_ascii=False).encode("utf-8") + b"\n"
             write_regular_file(manifest_path, updated, maximum_bytes=64 * 1024 * 1024)
+            item["exported_to"] = {"split": split, "file": filename, "sha256": digest}
+            _save_state(self.path, state)
             return {"status": "exported", "split": split, "file": filename, "sha256": digest}
