@@ -206,6 +206,7 @@ class TrainingExampleStore:
             item["approved_at"] = time.time()
             item["authorship_reviewed"] = True
             item["license_reviewed"] = True
+            item["origin_reviewed"] = True
             item["privacy_reviewed"] = True
             _save_state(self.path, state)
             return dict(item)
@@ -239,8 +240,10 @@ class TrainingExampleStore:
                 raise KeyError("Training example not found.")
             if item.get("status") != "approved":
                 raise ValueError("Example must be explicitly reviewed and approved before export.")
-            if not item.get("authorship_reviewed") or not item.get("license_reviewed") or not item.get("privacy_reviewed"):
-                raise ValueError("Authorship, license and privacy review flags are required.")
+            if not all(item.get(flag) for flag in (
+                "authorship_reviewed", "license_reviewed", "origin_reviewed", "privacy_reviewed"
+            )):
+                raise ValueError("Authorship, license, origin and privacy review flags are required.")
             _private_directory(target)
             text = str(item["text"])
             findings = risk_findings("\n".join((text, str(item.get("source", "")), str(item.get("author", "")))))
@@ -279,6 +282,7 @@ class TrainingExampleStore:
                 "source": item["source"],
                 "authorship_reviewed": True,
                 "license_reviewed": True,
+                "origin_reviewed": True,
                 "privacy_reviewed": True,
             }
             validate_manifest_record(record, split, 1)
