@@ -5,7 +5,10 @@ import json
 import re
 from pathlib import Path
 
-from apollo.dataset import collect_one, read_jsonl, risk_findings, validate_source
+from apollo.dataset import MAX_BYTES, collect_one, read_jsonl, risk_findings, validate_source
+from apollo.safe_files import (
+    exclusive_file_lock, read_regular_file, write_new_regular_file, write_regular_file,
+)
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -39,22 +42,34 @@ def review():
     known = approved_source_ids()
     for path in candidates:
         meta_path = path.with_suffix(path.suffix + ".json")
-        if not meta_path.exists():
+        try:
+            meta_raw = read_regular_file(meta_path, 256_000)
+        except FileNotFoundError:
             print(f"Ignorado: metadados ausentes para {path.name}")
             continue
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except OSError:
+            print(f"REJEITADO: metadados são link simbólico, instáveis ou não são arquivo regular: {meta_path.name}")
+            continue
+        try:
+            meta = json.loads(meta_raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            print(f"REJEITADO: metadados inválidos para {path.name}")
+            continue
         try:
             validate_source(meta)
         except (KeyError, ValueError) as exc:
             print(f"REJEITADO: metadados de licença/termos incompletos: {exc}")
             continue
-        # Hash e promoção usam o arquivo binário original: read_text() pode
-        # converter CRLF em LF conforme a plataforma e invalidar a proveniência.
+        if meta.get("inbox_file") != path.name:
+            print(f"REJEITADO: metadados não correspondem ao arquivo {path.name}.")
+            continue
+        # Read through a pinned parent directory descriptor; do not follow a
+        # symlink swapped in after listing the inbox.
         try:
-            original_bytes = path.read_bytes()
+            original_bytes = read_regular_file(path, MAX_BYTES)
             actual_hash = hashlib.sha256(original_bytes).hexdigest()
-        except OSError as exc:
-            print(f"REJEITADO: não foi possível ler os bytes originais: {exc}")
+        except OSError:
+            print(f"REJEITADO: arquivo da inbox é symlink, instável ou não é regular: {path.name}")
             continue
         if actual_hash != meta.get("sha256"):
             print("REJEITADO: hash do arquivo não corresponde aos metadados.")
@@ -73,54 +88,84 @@ def review():
             continue
         key = (str(meta.get("source_id", "")), str(meta.get("project", "")))
         print("Prévia (até 350 caracteres):")
-        print(text[:350].replace("\x00", "�"))
+        print(text[:350].replace("\\x00", "�"))
         choice = input("Promover para treino [t], validação independente [v] ou ignorar [Enter]? ").strip().lower()
         if choice not in ("t", "v"):
             continue
         split = "corpus" if choice == "t" else "validation"
-        previous_splits = {
-            old_split for old_key, old_split in known.items()
-            if key[0] == old_key[0] or key[1] == old_key[1]
-        }
-        if previous_splits and split not in previous_splits:
-            print("REJEITADO: o mesmo source_id/projeto já está no outro split.")
-            continue
-        target = DATA / split
-        target.mkdir(parents=True, exist_ok=True)
-        safe_source = re.sub(r"[^a-zA-Z0-9_-]+", "-", str(meta["source_id"]))[:48].strip("-") or "source"
-        destination = target / f"{safe_source}-{meta['sha256'][:12]}.txt"
-        if destination.exists():
-            print("Arquivo já existe; ignorado.")
-            continue
-        # Escreve em bytes para preservar CRLF, BOM (se autorizado) e todo
-        # o conteúdo que foi efetivamente revisado. Só publica o destino depois
-        # de confirmar que os bytes gravados mantêm o mesmo SHA-256.
-        temporary = destination.with_suffix(destination.suffix + ".tmp")
+
+        # The global cooperative lock serializes reviewers that use this code.
+        # Re-read both manifests while holding it so two reviewers cannot
+        # approve the same project into different splits concurrently.
         try:
-            temporary.write_bytes(original_bytes)
-            promoted_hash = hashlib.sha256(temporary.read_bytes()).hexdigest()
-            if promoted_hash != actual_hash:
-                print("REJEITADO: os bytes gravados não preservaram o SHA-256 original.")
-                continue
-            temporary.replace(destination)
-        finally:
-            if temporary.exists():
-                temporary.unlink()
-        record = {
-            "source_id": meta["source_id"],
-            "project": meta["project"],
-            "url": meta["url"],
-            "revision": meta["revision"],
-            "license": meta["license"],
-            "attribution": meta["attribution"],
-            "sha256": meta["sha256"],
-            "file": destination.name,
-            "split": split,
-            "human_reviewed": True,
-        }
-        with (target / "manifest.jsonl").open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
-        known[key] = split
+            with exclusive_file_lock(DATA / ".promotion.lock"):
+                current = approved_source_ids()
+                previous_splits = {
+                    old_split for old_key, old_split in current.items()
+                    if key[0] == old_key[0] or key[1] == old_key[1]
+                }
+                if previous_splits and split not in previous_splits:
+                    print("REJEITADO: o mesmo source_id/projeto já está no outro split.")
+                    continue
+
+                target = DATA / split
+                target.mkdir(parents=True, exist_ok=True)
+                safe_source = re.sub(
+                    r"[^a-zA-Z0-9_-]+", "-", str(meta["source_id"])
+                )[:48].strip("-") or "source"
+                destination = target / f"{safe_source}-{meta['sha256'][:12]}.txt"
+                manifest_path = target / "manifest.jsonl"
+
+                # Read and validate the existing manifest before publishing
+                # a dataset file. A malformed or symlinked manifest blocks approval.
+                try:
+                    manifest_bytes = read_regular_file(manifest_path, 64 * 1024 * 1024)
+                except FileNotFoundError:
+                    manifest_bytes = b""
+                if manifest_bytes and not manifest_bytes.endswith(b"\\n"):
+                    raise ValueError("Manifesto termina em registro incompleto; aprovação interrompida.")
+                if manifest_bytes:
+                    for line_number, line in enumerate(manifest_bytes.decode("utf-8").splitlines(), 1):
+                        if line.strip():
+                            try:
+                                json.loads(line)
+                            except json.JSONDecodeError as exc:
+                                raise ValueError(
+                                    f"Manifesto inválido na linha {line_number}; aprovação interrompida."
+                                ) from exc
+
+                try:
+                    write_new_regular_file(destination, original_bytes, maximum_bytes=MAX_BYTES)
+                except FileExistsError:
+                    print("Arquivo de destino já existe; nada foi sobrescrito.")
+                    continue
+
+                record = {
+                    "source_id": meta["source_id"],
+                    "project": meta["project"],
+                    "url": meta["url"],
+                    "revision": meta["revision"],
+                    "license": meta["license"],
+                    "attribution": meta["attribution"],
+                    "sha256": meta["sha256"],
+                    "file": destination.name,
+                    "split": split,
+                    "human_reviewed": True,
+                }
+                updated_manifest = manifest_bytes + (
+                    json.dumps(record, ensure_ascii=False) + "\\n"
+                ).encode("utf-8")
+                # Full manifest replacement is atomic; no partial line is visible.
+                write_regular_file(
+                    manifest_path, updated_manifest, maximum_bytes=64 * 1024 * 1024
+                )
+                known[key] = split
+        except OSError as exc:
+            print(f"REJEITADO: gravação segura não foi concluída ({type(exc).__name__}).")
+            continue
+        except ValueError as exc:
+            print(f"REJEITADO: manifesto inválido ou incompleto: {exc}")
+            continue
         print(f"Aprovado para {split}: {destination.name}")
 
 
