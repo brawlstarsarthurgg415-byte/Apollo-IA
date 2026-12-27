@@ -17,7 +17,7 @@ class TrainingBackgroundWorkerTests(unittest.TestCase):
         (training / "train.py").write_text(
             "import os, time\nfrom pathlib import Path\n"
             "Path(os.environ['APOLLO_TEST_MARKER']).write_text('spawned', encoding='utf-8')\n"
-            "time.sleep(0.75)\n",
+            "time.sleep(5)\n",
             encoding="utf-8",
         )
         return TrainingBackgroundWorker(home=root / "home", training_dir=training), training
@@ -42,7 +42,7 @@ class TrainingBackgroundWorkerTests(unittest.TestCase):
                 self.skipTest("symlink creation is not supported")
             training = root / "training"
             training.mkdir()
-            (training / "train.py").write_text("pass\\n", encoding="utf-8")
+            (training / "train.py").write_text("pass", encoding="utf-8")
             with self.assertRaises(OSError):
                 TrainingBackgroundWorker(home=link, training_dir=training)
             self.assertEqual(outside.stat().st_mode & 0o777, original_mode)
