@@ -37,5 +37,5 @@ O catálogo organiza perfis e papéis em áreas de programação, pesquisa, test
 - Aprovar não é treinar. Exportar não inicia treino. O treino continua uma ação separada e requer validação independente.
 - Os stores locais são protegidos por permissões de diretório/arquivo e helpers no-follow; os dados não são criptografados em repouso. Não armazenar segredos ou dados pessoais.
 - A fila atual não tem executor de treino em background. Jobs persistidos ainda não são workers.
-- Use um diretório --out novo por versão para preservar checkpoints anteriores. Carregue uma versão anterior manualmente com /model load CAMINHO; promoção/rollback automáticos ainda não existem.
+- Use um diretório --out novo por versão para preservar checkpoints anteriores. O resume recusa datasets alterados por padrão; após aprovar novos exemplos, `--resume-data-policy update` permite explicitamente continuar pesos/tokenizer/optimizer usando os novos fingerprints e registra a revisão. Copie checkpoint.pt e tokenizer.json para um novo --out antes de atualizar. Carregue uma versão anterior manualmente com /model load CAMINHO; promoção/rollback automáticos ainda não existem.
 - Nunca alegar que a Apollo sabe programar com base em loss/perplexity ou saída de um checkpoint pequeno. Benchmark funcional exige tarefas inéditas, testes por linguagem, sandbox isolada comprovada e revisão humana.
