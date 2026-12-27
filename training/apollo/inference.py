@@ -1,4 +1,5 @@
 """Local Apollo checkpoint inference with bounded context and resource validation."""
+import os
 from pathlib import Path
 
 from apollo.safe_files import open_regular_file
