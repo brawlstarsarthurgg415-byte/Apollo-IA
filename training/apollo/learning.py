@@ -217,60 +217,107 @@ class TrainingExampleStore:
             selected = next((item for item in state["examples"] if item.get("id") == example_id), None)
             if selected is None:
                 return False
+
             exported = selected.get("exported_to")
-            if exported:
-                if data_root is None:
-                    raise ValueError("This example was exported; data_root is required to retract its dataset file and manifest row.")
-                if not isinstance(exported, dict):
-                    raise ValueError("Export metadata is invalid; refusing to delete an unknown dataset file.")
-                split = exported.get("split")
-                filename = exported.get("file")
-                expected_sha = exported.get("sha256")
-                if split not in {"corpus", "validation"}:
-                    raise ValueError("Export metadata contains an invalid dataset split.")
-                if (not isinstance(filename, str) or Path(filename).name != filename
-                        or not filename.endswith(".txt")):
-                    raise ValueError("Export metadata contains an unsafe dataset filename.")
-                if not isinstance(expected_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
-                    raise ValueError("Export metadata contains an invalid SHA-256.")
-                root = Path(data_root).expanduser()
-                target = root / split
-                manifest_path = target / "manifest.jsonl"
+            root = Path(data_root).expanduser() if data_root is not None else None
+            if exported and root is None:
+                raise ValueError("This example was exported; data_root is required to retract its dataset file and manifest row.")
+
+            if root is not None and root.is_dir():
                 with exclusive_file_lock(root / ".promotion.lock"):
-                    records = read_approved_manifest(manifest_path, split)
-                    matching = [
-                        row for row in records
-                        if row.get("file") == filename
-                        and row.get("source_id") == "user-taught-" + example_id
-                        and row.get("project") == "user-teaching-" + example_id
-                    ]
-                    if len(matching) > 1:
+                    source_id = "user-taught-" + example_id
+                    project = "user-teaching-" + example_id
+                    records_by_split = {}
+                    matching_rows = []
+                    for split in ("corpus", "validation"):
+                        manifest = root / split / "manifest.jsonl"
+                        try:
+                            rows = read_approved_manifest(manifest, split)
+                        except FileNotFoundError:
+                            rows = []
+                        records_by_split[split] = rows
+                        matching_rows.extend(
+                            (split, row) for row in rows
+                            if row.get("source_id") == source_id and row.get("project") == project
+                        )
+                    if len(matching_rows) > 1:
                         raise ValueError("Multiple manifest rows match this teaching example; refusing ambiguous deletion.")
-                    if matching and matching[0].get("sha256") != expected_sha:
-                        raise ValueError("Dataset manifest hash differs from the approved example; refusing deletion.")
-                    payload = None
-                    try:
-                        payload = read_regular_file(target / filename, 20_000)
-                    except FileNotFoundError:
-                        pass
-                    if payload is not None:
-                        actual_sha = hashlib.sha256(payload).hexdigest()
-                        if actual_sha != expected_sha:
-                            raise ValueError("Dataset file hash differs from the approved example; refusing deletion.")
-                        unlink_regular_file(target / filename)
-                    if matching:
-                        remaining = [row for row in records if row.get("file") != filename]
-                        manifest_payload = b"".join(
-                            json.dumps(row, ensure_ascii=False).encode("utf-8") + b"\n"
-                            for row in remaining
-                        )
-                        write_regular_file(
-                            manifest_path, manifest_payload, maximum_bytes=64 * 1024 * 1024
-                        )
-                    elif payload is not None:
-                        # The exact user-owned file was unregistered already; remove only
-                        # that checksum-matched orphan. Never touch a different file.
-                        pass
+
+                    if not exported and matching_rows:
+                        split, row = matching_rows[0]
+                        exported = {"split": split, "file": row["file"], "sha256": row["sha256"]}
+
+                    # Recover the narrow interruption window where the content file
+                    # was published but the manifest and queue's exported_to marker
+                    # were not yet committed.
+                    if not exported:
+                        raw = str(selected.get("text", "")).encode("utf-8")
+                        digest = hashlib.sha256(raw).hexdigest()
+                        expected_name = f"user-{example_id}-{digest[:12]}.txt"
+                        candidates = []
+                        for split in ("corpus", "validation"):
+                            candidate = root / split / expected_name
+                            try:
+                                payload = read_regular_file(candidate, 20_000)
+                            except FileNotFoundError:
+                                continue
+                            if hashlib.sha256(payload).hexdigest() != digest:
+                                raise ValueError(
+                                    "An interrupted export candidate has a different hash; refusing deletion."
+                                )
+                            candidates.append((split, expected_name, digest))
+                        if len(candidates) > 1:
+                            raise ValueError("Interrupted export appears in both splits; refusing ambiguous deletion.")
+                        if candidates:
+                            split, filename, digest = candidates[0]
+                            exported = {"split": split, "file": filename, "sha256": digest}
+
+                    if exported:
+                        split = exported.get("split")
+                        filename = exported.get("file")
+                        expected_sha = exported.get("sha256")
+                        if split not in {"corpus", "validation"}:
+                            raise ValueError("Export metadata contains an invalid dataset split.")
+                        if (not isinstance(filename, str) or Path(filename).name != filename
+                                or not filename.endswith(".txt")):
+                            raise ValueError("Export metadata contains an unsafe dataset filename.")
+                        if not isinstance(expected_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
+                            raise ValueError("Export metadata contains an invalid SHA-256.")
+
+                        rows = records_by_split.get(split, [])
+                        matching_file_rows = [
+                            row for row in rows
+                            if row.get("file") == filename
+                            and row.get("source_id") == source_id
+                            and row.get("project") == project
+                        ]
+                        if len(matching_file_rows) > 1:
+                            raise ValueError("Multiple manifest rows match the exported filename; refusing deletion.")
+                        if matching_file_rows and matching_file_rows[0].get("sha256") != expected_sha:
+                            raise ValueError("Dataset manifest hash differs from the approved example; refusing deletion.")
+
+                        payload = None
+                        try:
+                            payload = read_regular_file(root / split / filename, 20_000)
+                        except FileNotFoundError:
+                            pass
+                        if payload is not None:
+                            if hashlib.sha256(payload).hexdigest() != expected_sha:
+                                raise ValueError("Dataset file hash differs from the approved example; refusing deletion.")
+                            unlink_regular_file(root / split / filename)
+
+                        if matching_file_rows:
+                            remaining = [row for row in rows if row.get("file") != filename]
+                            manifest_payload = b"".join(
+                                json.dumps(row, ensure_ascii=False).encode("utf-8") + b"\\n"
+                                for row in remaining
+                            )
+                            write_regular_file(
+                                root / split / "manifest.jsonl",
+                                manifest_payload,
+                                maximum_bytes=64 * 1024 * 1024,
+                            )
+
             state["examples"] = [
                 item for item in state["examples"] if item.get("id") != example_id
             ]
