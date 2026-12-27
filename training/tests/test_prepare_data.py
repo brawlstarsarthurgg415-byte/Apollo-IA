@@ -347,7 +347,7 @@ class PrepareDataEndToEndTests(unittest.TestCase):
             data_root = root / "data"
             sources_path = root / "sources.jsonl"
             row = self._source("recover-inbox", "recover-inbox-project", "candidate")
-            content = b"def recover_fixture():\\n    return 17\\n"
+            content = b"def recover_fixture():\n    return 17\n"
             with patch.object(prepare_data, "DATA", data_root):
                 self._collect(sources_path, data_root, [row], {row["url"]: content})
             inbox_file = next((data_root / "inbox").glob("*.txt"))
@@ -414,7 +414,7 @@ class PrepareDataEndToEndTests(unittest.TestCase):
             corpus = data_root / "corpus"
             corpus.mkdir(parents=True)
             manifest = corpus / "manifest.jsonl"
-            manifest.write_text("[]\\n", encoding="utf-8")
+            manifest.write_text("[]\n", encoding="utf-8")
             output = io.StringIO()
             with (
                 patch.object(prepare_data, "DATA", data_root),
