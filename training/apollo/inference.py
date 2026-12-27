@@ -12,14 +12,17 @@ class NoUsefulResponseError(RuntimeError):
     """Raised when generation yields no printable text."""
 
 
-def _replace_section(text, start_marker, end_marker, replacement):
+def _replace_section(text, start_marker, end_marker, replacement, *, last_end=False, keep_start=True):
+    """Replace one bounded section; optionally use its final delimiter (chat histories repeat markers)."""
     start = text.find(start_marker)
     if start < 0:
         return text
-    end = text.find(end_marker, start + len(start_marker))
+    search_from = start + len(start_marker)
+    end = text.rfind(end_marker, search_from) if last_end else text.find(end_marker, search_from)
     if end < 0:
         return text
-    return text[:start + len(start_marker)] + replacement + "\n" + text[end:]
+    prefix_end = search_from if keep_start else start
+    return text[:prefix_end] + replacement + text[end:]
 
 
 class ApolloInference:
@@ -106,39 +109,49 @@ class ApolloInference:
         self.last_generation = {}
 
     def prepare_prompt(self, prompt):
-        """Discard history first, team summary second; never silently slice essential text."""
+        """Keep instructions and current task; drop history, then team state, only under pressure."""
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("O prompt não pode estar vazio.")
         if len(prompt) > MAX_PROMPT_CHARS * 10:
             raise ValueError(
                 f"Prompt bruto excede o limite de segurança de {MAX_PROMPT_CHARS * 10:,} caracteres."
             )
+
         text = prompt
-        text = _replace_section(
-            text, "HISTÓRICO RECENTE:\n", "\nUsuário:",
-            "[histórico anterior removido para caber no contexto]",
-        )
-        text = _replace_section(
-            text, "ESTADO DA EQUIPE:\n", "\nHISTÓRICO RECENTE:",
-            "[resumo da equipe removido para caber no contexto]",
-        )
-        text = _replace_section(
-            text, "Resumo da equipe (pode estar incompleto):\n", "\nTarefa:",
-            "[resumo da equipe removido para caber no contexto]",
-        )
+        ids = self.tokenizer.encode(text, add_special_tokens=False)
+        if len(ids) > self.config.context:
+            # New prompt format has a unique task delimiter. Legacy format used
+            # repeated "Usuário:" markers, so remove through the LAST one.
+            task_marker = "\nTAREFA ATUAL:"
+            history_end = task_marker if task_marker in text else "\nUsuário:"
+            text = _replace_section(
+                text, "HISTÓRICO RECENTE:\n", history_end, "",
+                last_end=True, keep_start=False,
+            )
+            ids = self.tokenizer.encode(text, add_special_tokens=False)
+
+        if len(ids) > self.config.context:
+            text = _replace_section(
+                text, "ESTADO DA EQUIPE:\n", "\nHISTÓRICO RECENTE:", "",
+                keep_start=False,
+            )
+            text = _replace_section(
+                text, "Resumo da equipe (pode estar incompleto):\n", "\nTarefa:", "",
+                keep_start=False,
+            )
+            ids = self.tokenizer.encode(text, add_special_tokens=False)
+
         if len(text) > MAX_PROMPT_CHARS:
             raise ValueError(
                 f"Pedido essencial excede {MAX_PROMPT_CHARS:,} caracteres após remover histórico/resumo; "
                 "reduza a tarefa. Nada foi truncado."
             )
-        ids = self.tokenizer.encode(text, add_special_tokens=False)
-        if len(ids) > self.config.context:
-            text = _replace_section(text, "ESTADO DA EQUIPE:\n", "\nUsuário:", "")
-            ids = self.tokenizer.encode(text, add_special_tokens=False)
         if len(ids) > self.config.context:
             raise ValueError(
-                f"Pedido não cabe no contexto: {len(ids)} tokens necessários, limite {self.config.context}. "
-                "Instruções e tarefa foram preservadas; reduza o conteúdo e tente novamente. Nada foi truncado."
+                f"Instruções essenciais e tarefa atual precisam de {len(ids)} tokens, "
+                f"mas o contexto configurado comporta {self.config.context}. "
+                "Histórico e estado da equipe foram removidos; reduza a tarefa ou aumente o contexto. "
+                "Nada foi truncado."
             )
         return ids
 
