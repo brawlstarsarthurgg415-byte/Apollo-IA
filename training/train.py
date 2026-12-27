@@ -21,6 +21,15 @@ from apollo.devices import resolve_device_plan, print_device_plan
 from apollo.runtime import load_config
 
 
+SAFE_DATASET_FD_API = (
+    hasattr(os, "O_NOFOLLOW")
+    and hasattr(os, "O_DIRECTORY")
+    and os.open in os.supports_dir_fd
+    and os.stat in os.supports_dir_fd
+    and os.listdir in os.supports_fd
+)
+
+
 def _stat_identity(info) -> tuple[int, int]:
     return int(info.st_dev), int(info.st_ino)
 
@@ -47,14 +56,7 @@ def load_texts(folder: str | Path) -> list[tuple[str, str, str]]:
     if not root.is_dir():
         raise ValueError(f"Dataset directory not found: {root}")
 
-    required = (
-        hasattr(os, "O_NOFOLLOW")
-        and hasattr(os, "O_DIRECTORY")
-        and os.open in os.supports_dir_fd
-        and os.stat in os.supports_dir_fd
-        and os.listdir in os.supports_fd
-    )
-    if not required:
+    if not SAFE_DATASET_FD_API:
         raise RuntimeError(
             "Safe dataset access requires O_NOFOLLOW, O_DIRECTORY and dir_fd support; "
             "this runtime does not provide the required primitives, so dataset loading is refused. "
@@ -78,7 +80,7 @@ def load_texts(folder: str | Path) -> list[tuple[str, str, str]]:
 
             if stat.S_ISLNK(entry.st_mode):
                 raise ValueError(
-                    f"Dataset contains a symbolic link ({relative}); refusing to follow it."
+                    f"Dataset contains a symbolic-link directory or file ({relative}); refusing to follow it."
                 )
 
             if stat.S_ISDIR(entry.st_mode):

@@ -86,8 +86,8 @@ class ProgrammingAgent:
             "task_id": task_id,
             "role": "programming",
             "status": (
-                "awaiting_review_and_isolated_validation" if response_status == "useful_text"
-                else "no_useful_response" if response_status == "no_useful_response"
+                "awaiting_review_and_isolated_validation"
+                if response_status in {"useful_text", "no_useful_response"}
                 else "generation_failed"
             ),
             "task": task_text,

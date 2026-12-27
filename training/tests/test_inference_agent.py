@@ -157,7 +157,7 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
                 shell.command('/agent run programming "Tarefa sintética"')
             rendered = output.getvalue()
             self.assertIn("Estado: generation_failed", rendered)
-            self.assertIn("RuntimeError: original runtime diagnostic", rendered)
+            self.assertIn("Falha na geração (RuntimeError): original runtime diagnostic", rendered)
             self.assertNotIn("Aguardando revisão humana", rendered)
             recent = shell.recent_agent_runs()
             self.assertEqual(recent[0]["status"], "generation_failed")

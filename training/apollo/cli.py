@@ -374,6 +374,8 @@ class ApolloShell:
         print(f"Artefato: {result['artifact']}")
         if result.get("status") == "awaiting_review_and_isolated_validation":
             print("Aguardando revisão humana e validação isolada.")
+            if result.get("response_status") == "no_useful_response":
+                print("O checkpoint não produziu uma resposta textual útil; a proposta registra essa ausência.")
         elif result.get("status") == "generation_failed":
             error_type = result.get("generation_error_type") or "Exception"
             print(f"Falha na geração ({error_type}): {result.get('generation_error', '')}")
