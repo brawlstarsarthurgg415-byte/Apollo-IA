@@ -297,6 +297,7 @@ class ApolloShell:
         add.add_argument("--license", required=True, choices=sorted(ALLOWED_LICENSES))
         add.add_argument("--author", required=True)
         add.add_argument("--source", required=True)
+        add.add_argument("--project", required=True, help="ID estável do projeto, por exemplo owner/repository.")
         add.add_argument("--text", required=True)
         revise = commands.add_parser("revise")
         revise.add_argument("id")
@@ -313,7 +314,7 @@ class ApolloShell:
         if parsed.action == "add":
             item = self.learning_examples.add(
                 parsed.text, source=parsed.source, author=parsed.author,
-                license_name=parsed.license,
+                license_name=parsed.license, project_id=parsed.project,
             )
             print(f"Exemplo {item['id']} entrou como pending_review; ainda não faz parte do dataset.")
         elif parsed.action == "list":
@@ -328,6 +329,8 @@ class ApolloShell:
         elif parsed.action == "show":
             item = self.learning_examples.get(parsed.id)
             print(f"ID: {item['id']} | estado: {item['status']}")
+            print(f"Projeto: {item.get('project_id', 'ID antigo ausente')}")
+            print(f"Projeto: {item.get('project_id', 'ID antigo ausente')}")
             print(f"Autoria: {item['author']} | licença: {item['license']} | origem: {item['source']}")
             print(item["text"])
         elif parsed.action == "revise":
@@ -624,7 +627,7 @@ class ApolloShell:
             print("/model status|load CAMINHO|unload /chat TEXTO /retry")
             print("/memory add TEXTO|list|search TEXTO|delete ID|on|off")
             print("/train start --out runs/VERSAO [opções] | status | pause ID | continue ID | stop ID | resume ID [--steps N]")
-            print('/learn add --license LICENÇA --author AUTOR --source ORIGEM --text TEXTO')
+            print('/learn add --project OWNER/REPOSITORY --license LICENÇA --author AUTOR --source ORIGEM --text TEXTO')
             print("/learn list|show ID|revise ID --text TEXTO|approve ID|delete ID|export ID --split train|validation")
             print('/agent run programming "TAREFA" /gpu auto|one|two [ÍNDICE] /tools /exit')
         elif cmd == "/setup": self.setup()
