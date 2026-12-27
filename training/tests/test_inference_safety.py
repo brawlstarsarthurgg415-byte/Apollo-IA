@@ -157,6 +157,65 @@ class InferenceSafetyTests(unittest.TestCase):
             with self.assertRaisesRegex(NoUsefulResponseError, "não produziu texto útil"):
                 inference.generate("responda", max_new_tokens=32, temperature=0)
 
+    def test_failed_generation_clears_metrics_from_previous_success(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inference = self._inference(Path(temp))
+            text_ids = inference.tokenizer.encode("ok yes done\\n", add_special_tokens=False)
+            inference.model = SequenceLogitsModel(torch, inference.config.vocab_size, text_ids)
+            self.assertEqual(
+                inference.generate("first call", max_new_tokens=20, temperature=0),
+                "ok yes done\\n",
+            )
+            self.assertTrue(inference.last_generation)
+            self.assertTrue(inference.last_generation["useful_text"])
+
+            class RuntimeFailingModel:
+                def __call__(self, _context):
+                    raise RuntimeError("synthetic second-call failure")
+
+            inference.model = RuntimeFailingModel()
+            with self.assertRaisesRegex(RuntimeError, "synthetic second-call failure"):
+                inference.generate("second call", max_new_tokens=20, temperature=0)
+            self.assertEqual(inference.last_generation, {})
+
+    def test_checkpoint_symlink_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checkpoint = self._inference(root).checkpoint_path
+            outside = root / "outside-checkpoint.pt"
+            outside.write_bytes(checkpoint.read_bytes())
+            checkpoint.unlink()
+            try:
+                checkpoint.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            with self.assertRaises(OSError):
+                ApolloInference(checkpoint, gpu_mode="one", gpu_index=999)
+            self.assertGreater(outside.stat().st_size, 0)
+
+    def test_checkpoint_symlink_swap_between_inspection_and_open_is_rejected(self):
+        import apollo.safe_files as safe_files
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checkpoint = self._inference(root).checkpoint_path
+            outside = root / "outside-checkpoint.pt"
+            outside.write_bytes(checkpoint.read_bytes())
+            real_open = safe_files.os.open
+            swapped = {"done": False}
+
+            def racing_open(path, *args, **kwargs):
+                if path == "checkpoint.pt" and kwargs.get("dir_fd") is not None and not swapped["done"]:
+                    swapped["done"] = True
+                    checkpoint.unlink()
+                    checkpoint.symlink_to(outside)
+                return real_open(path, *args, **kwargs)
+
+            with patch.object(safe_files.os, "open", side_effect=racing_open):
+                with self.assertRaises(OSError):
+                    ApolloInference(checkpoint, gpu_mode="one", gpu_index=999)
+            self.assertTrue(swapped["done"])
+            self.assertGreater(outside.stat().st_size, 0)
+
     def test_eos_and_whitespace_do_not_count_as_useful_response(self):
         with tempfile.TemporaryDirectory() as temp:
             inference = self._inference(Path(temp))
