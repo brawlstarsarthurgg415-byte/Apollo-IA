@@ -348,7 +348,8 @@ class PrepareDataEndToEndTests(unittest.TestCase):
             sources_path = root / "sources.jsonl"
             row = self._source("recover-inbox", "recover-inbox-project", "candidate")
             content = b"def recover_fixture():\\n    return 17\\n"
-            self._collect(sources_path, data_root, [row], {row["url"]: content})
+            with patch.object(prepare_data, "DATA", data_root):
+                self._collect(sources_path, data_root, [row], {row["url"]: content})
             inbox_file = next((data_root / "inbox").glob("*.txt"))
             sidecar = inbox_file.with_suffix(inbox_file.suffix + ".json")
             sidecar.unlink()
