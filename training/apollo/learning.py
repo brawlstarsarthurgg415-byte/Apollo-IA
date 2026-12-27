@@ -143,7 +143,7 @@ def _normalise_project_id(value: str) -> str:
 def _manifest_project_for_item(item: dict) -> str:
     project_id = item.get("project_id")
     if isinstance(project_id, str) and project_id.strip():
-        return "user-teaching:" + _normalise_project_id(project_id)
+        return _normalise_project_id(project_id)
     # Keep deletion/recovery compatible with exports created before project IDs were required.
     return "user-teaching-" + str(item.get("id", ""))
 
@@ -390,7 +390,7 @@ class TrainingExampleStore:
             project_id = item.get("project_id")
             if not isinstance(project_id, str) or not project_id.strip():
                 raise ValueError("This example has no stable project ID. Re-submit it with /learn add --project OWNER/REPOSITORY before export.")
-            project = "user-teaching:" + _normalise_project_id(project_id)
+            project = _normalise_project_id(project_id)
             filename = f"user-{item['id']}-{digest[:12]}.txt"
             destination = target / filename
 
