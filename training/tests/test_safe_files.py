@@ -73,6 +73,70 @@ class SafeFileTests(unittest.TestCase):
                 safe_files.atomic_write_file(target, writer)
             self.assertEqual(target.read_text(encoding="utf-8"), "concurrent writer")
 
+    def test_failed_manifest_rewrite_keeps_previous_complete_bytes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = root / "manifest.jsonl"
+            original = b'{"source_id":"previous"}\\n'
+            manifest.write_bytes(original)
+
+            def fail_after_partial_write(handle):
+                handle.write(b'{"source_id":"partial')
+                raise OSError("synthetic disk interruption")
+
+            with self.assertRaisesRegex(OSError, "synthetic disk interruption"):
+                safe_files.atomic_write_file(manifest, fail_after_partial_write, maximum_bytes=4096)
+            self.assertEqual(manifest.read_bytes(), original)
+            self.assertFalse(list(root.glob(".manifest.jsonl.apollo-*.tmp")))
+
+    def test_promotion_lock_refuses_symlink_lock_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            outside = root / "outside-lock"
+            outside.write_text("sentinel", encoding="utf-8")
+            lock = root / ".promotion.lock"
+            try:
+                lock.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            with self.assertRaises(OSError):
+                with safe_files.exclusive_file_lock(lock):
+                    self.fail("symlinked lock must never be acquired")
+            self.assertEqual(outside.read_text(encoding="utf-8"), "sentinel")
+
+    def test_cooperative_promotion_lock_serializes_two_writers(self):
+        import threading
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            lock_path = root / ".promotion.lock"
+            order = []
+            first_entered = threading.Event()
+            release_first = threading.Event()
+
+            def first():
+                with safe_files.exclusive_file_lock(lock_path):
+                    order.append("first-enter")
+                    first_entered.set()
+                    release_first.wait(timeout=5)
+                    order.append("first-exit")
+
+            def second():
+                first_entered.wait(timeout=5)
+                with safe_files.exclusive_file_lock(lock_path):
+                    order.append("second-enter")
+
+            one = threading.Thread(target=first)
+            two = threading.Thread(target=second)
+            one.start()
+            two.start()
+            self.assertTrue(first_entered.wait(timeout=5))
+            release_first.set()
+            one.join(timeout=5)
+            two.join(timeout=5)
+            self.assertFalse(one.is_alive())
+            self.assertFalse(two.is_alive())
+            self.assertEqual(order, ["first-enter", "first-exit", "second-enter"])
+
     def test_publishes_regular_file_with_private_permissions(self):
         with tempfile.TemporaryDirectory() as temp:
             target = Path(temp) / "tokenizer.json"
