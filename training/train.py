@@ -16,7 +16,7 @@ import torch.nn.functional as F
 
 from apollo.model import ApolloConfig, ApolloLM
 from apollo.tokenizer import ByteBPETokenizer
-from apollo.dataset import ALLOWED_LICENSES, risk_findings
+from apollo.dataset import read_approved_manifest, risk_findings
 from apollo.devices import resolve_device_plan, print_device_plan
 from apollo.runtime import load_config
 from apollo.safe_files import open_regular_file, read_regular_file
@@ -151,38 +151,21 @@ def load_texts(folder: str | Path) -> list[tuple[str, str, str]]:
 def _manifest_sources(folder: Path, documents: list[tuple[str, str, str]]) -> set[str]:
     manifest = folder / "manifest.jsonl"
     try:
-        manifest_bytes = read_regular_file(manifest, 64 * 1024 * 1024)
-    except FileNotFoundError as exc:
-        raise ValueError(f"Required provenance manifest is missing: {manifest}") from exc
-    expected = {name: (text, raw_sha256) for name, text, raw_sha256 in documents}
-    seen_files: set[str] = set()
+        records = read_approved_manifest(manifest, folder.name)
+    except ValueError as exc:
+        raise ValueError(f"Invalid provenance manifest {manifest}: {exc}") from exc
+    if not records:
+        raise ValueError(f"Provenance manifest is missing or empty: {manifest}")
+    expected = {name: raw_sha256 for name, _text, raw_sha256 in documents}
     ids: set[str] = set()
-    lines = manifest_bytes.decode("utf-8").splitlines()
-    if not lines:
-        raise ValueError(f"Provenance manifest is empty: {manifest}")
-    required = ("source_id", "project", "split", "license", "attribution", "url", "revision", "sha256", "file")
-    for line_number, line in enumerate(lines, 1):
-        if not line.strip():
-            continue
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"Invalid manifest JSON at {manifest}:{line_number}") from exc
-        missing = [key for key in required if not str(row.get(key, "")).strip()]
-        if missing:
-            raise ValueError(f"Incomplete manifest at {manifest}:{line_number}; missing: {', '.join(missing)}")
-        if row.get("license") not in ALLOWED_LICENSES:
-            raise ValueError(f"License is not in the Apollo allowlist at {manifest}:{line_number}")
-        if row.get("human_reviewed") is not True:
-            raise ValueError(f"Manifest source is not marked as human-reviewed: {manifest}:{line_number}")
-        if row["split"] != folder.name:
-            raise ValueError(f"Manifest split mismatch at {manifest}:{line_number}")
-        filename = str(row["file"])
-        if Path(filename).is_absolute() or ".." in Path(filename).parts or filename not in expected:
+    seen_files: set[str] = set()
+    for row in records:
+        filename = row["file"]
+        if filename not in expected:
             raise ValueError(f"Manifest file path is invalid or absent from split: {filename}")
         if filename in seen_files:
             raise ValueError(f"Duplicate manifest entry for file: {filename}")
-        if row["sha256"] != expected[filename][1]:
+        if row["sha256"] != expected[filename]:
             raise ValueError(f"Manifest SHA-256 mismatch for original file bytes: {filename}")
         seen_files.add(filename)
         ids.add(f"source_id:{row['source_id']}")
