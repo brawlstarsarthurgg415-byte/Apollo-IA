@@ -79,7 +79,7 @@ class PrepareDataEndToEndTests(unittest.TestCase):
             inbox = root / "inbox"
             inbox.mkdir()
             row = self._source("collect-link", "collect-link-project", "candidate")
-            content = b"def synthetic_collect():\\n    return 42\\n"
+            content = b"def synthetic_collect():\n    return 42\n"
             digest = hashlib.sha256(content).hexdigest()
             destination = inbox / f"collect-link-{digest[:12]}.py.txt"
             outside = root / "outside.py"
@@ -193,7 +193,7 @@ class PrepareDataEndToEndTests(unittest.TestCase):
 
         inbox = data_root / "inbox"
         inbox.mkdir(parents=True, exist_ok=True)
-        content = b"def synthetic_value():\\n    return 42\\n"
+        content = b"def synthetic_value():\n    return 42\n"
         row = self._source(source_id, project, "candidate")
         name = f"{source_id}-{hashlib.sha256(content).hexdigest()[:12]}.py.txt"
         candidate = inbox / name
