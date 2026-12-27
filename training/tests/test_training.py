@@ -1,5 +1,6 @@
 import hashlib
 import json
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -427,6 +428,65 @@ class TrainingSmokeTests(unittest.TestCase):
             self.assertAlmostEqual(result["checkpoint_learning_rate"], 1e-3)
             self.assertAlmostEqual(result["effective_learning_rate"], 2e-3)
             self.assertAlmostEqual(state["optimizer"]["param_groups"][0]["lr"], 2e-3)
+
+    def test_resume_rejects_changed_dataset_by_default_and_allows_explicit_revision_update(self):
+        import torch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            train_dir, val_dir = self._dataset(root)
+            v1 = root / "runs" / "apollo-v001"
+            args = SimpleNamespace(
+                data=str(train_dir), validation_data=str(val_dir), out=str(v1),
+                steps=1, batch_size=2, context=8, width=16, layers=1, heads=2,
+                vocab_size=270, lr=1e-3, checkpoint_every=1, log_every=1, seed=53,
+                resume=False, gpu_mode="one", checkpoint_reserve_mb=16,
+            )
+            first = train(args)
+            self.assertFalse(first["optimizer_resumed"])
+            original_checkpoint = (v1 / "checkpoint.pt").read_bytes()
+            old_state = torch.load(v1 / "checkpoint.pt", map_location="cpu", weights_only=True)
+            old_fingerprint = old_state["train_fingerprint"]
+
+            # Add a new, synthetic, manually reviewed training example after v1.
+            extra_text = "def triplo(valor):\\n    return valor * 3\\n" * 20
+            (train_dir / "train_extra.txt").write_text(extra_text, encoding="utf-8")
+            documents = [
+                (path.name, path.read_text(encoding="utf-8"))
+                for path in sorted(train_dir.glob("*.txt"))
+            ]
+            self._write_manifest(train_dir, documents, "project-treino", "repo-treino", "corpus")
+
+            v2 = root / "runs" / "apollo-v002"
+            v2.mkdir(parents=True)
+            shutil.copy2(v1 / "checkpoint.pt", v2 / "checkpoint.pt")
+            shutil.copy2(v1 / "tokenizer.json", v2 / "tokenizer.json")
+            args.out = str(v2)
+            args.resume = True
+            args.steps = 1
+            with self.assertRaisesRegex(ValueError, "strict resume refused"):
+                train(args)
+
+            args.resume_data_policy = "update"
+            second = train(args)
+            self.assertTrue(second["optimizer_resumed"])
+            self.assertTrue(second["dataset_changed_on_resume"])
+            self.assertEqual(second["resume_data_policy"], "update")
+            self.assertEqual(len(second["data_revision_history"]), 1)
+            self.assertEqual(second["data_revision_history"][0]["previous_train_fingerprint"], old_fingerprint)
+            self.assertNotEqual(second["data_revision_history"][0]["train_fingerprint"], old_fingerprint)
+            self.assertEqual(second["steps"], 2)
+            new_state = torch.load(v2 / "checkpoint.pt", map_location="cpu", weights_only=True)
+            self.assertEqual(new_state["data_revision_history"], second["data_revision_history"])
+            self.assertEqual((v1 / "checkpoint.pt").read_bytes(), original_checkpoint)
+            self.assertEqual(new_state["train_fingerprint"], second["data_revision_history"][-1]["train_fingerprint"])
+
+    def test_training_parser_exposes_strict_default_and_opt_in_data_revision_policy(self):
+        parser = build_parser()
+        defaults = parser.parse_args([])
+        self.assertEqual(defaults.resume_data_policy, "strict")
+        updated = parser.parse_args(["--resume", "--resume-data-policy", "update"])
+        self.assertTrue(updated.resume)
+        self.assertEqual(updated.resume_data_policy, "update")
 
     def test_training_parser_exposes_explicit_resume_lr_policy(self):
         args = build_parser().parse_args(["--resume", "--lr", "0.002", "--resume-lr-policy", "requested"])
