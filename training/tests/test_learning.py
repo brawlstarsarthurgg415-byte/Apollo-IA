@@ -103,6 +103,43 @@ class TrainingExampleCurationTests(unittest.TestCase):
                 )
             self.assertEqual(store.list(), [])
 
+    def test_delete_recovers_and_removes_an_interrupted_export_without_manifest_or_queue_marker(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = TrainingExampleStore(root / "home")
+            item = self._add(store)
+            store.approve(item["id"])
+            payload = item["text"].encode("utf-8")
+            digest = hashlib.sha256(payload).hexdigest()
+            data_root = root / "data"
+            target = data_root / "corpus"
+            target.mkdir(parents=True)
+            orphan = target / f"user-{item['id']}-{digest[:12]}.txt"
+            orphan.write_bytes(payload)
+
+            self.assertTrue(store.delete(item["id"], data_root=data_root))
+            self.assertFalse(orphan.exists())
+            self.assertFalse((target / "manifest.jsonl").exists())
+            self.assertEqual(store.list(), [])
+
+    def test_delete_recovers_manifest_export_when_queue_marker_was_not_saved(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = TrainingExampleStore(root / "home")
+            item = self._add(store)
+            store.approve(item["id"])
+            data_root = root / "data"
+            result = store.export_approved(item["id"], data_root, "corpus")
+            state = json.loads(store.path.read_text(encoding="utf-8"))
+            state["examples"][0].pop("exported_to", None)
+            store.path.write_text(json.dumps(state), encoding="utf-8")
+            target_file = data_root / "corpus" / result["file"]
+
+            self.assertTrue(store.delete(item["id"], data_root=data_root))
+            self.assertFalse(target_file.exists())
+            self.assertEqual(read_approved_manifest(data_root / "corpus" / "manifest.jsonl", "corpus"), [])
+            self.assertEqual(store.list(), [])
+
     def test_export_refuses_a_corrupt_or_incomplete_existing_manifest(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
