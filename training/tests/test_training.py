@@ -219,6 +219,7 @@ class TrainingSmokeTests(unittest.TestCase):
             task_path = Path(__file__).resolve().parents[1] / "evaluation" / "code_tasks.jsonl"
             task = json.loads(task_path.read_text(encoding="utf-8").splitlines()[0])
             copied = task["prompt"] + "\n" + "\n".join(task["acceptance_criteria"])
+            (train_dir / "train_b.txt").unlink()
             (train_dir / "train_a.txt").write_text(copied, encoding="utf-8")
             documents = [
                 (item.name, item.read_text(encoding="utf-8"))
