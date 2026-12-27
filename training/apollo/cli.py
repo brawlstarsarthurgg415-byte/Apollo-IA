@@ -332,7 +332,7 @@ class ApolloShell:
         elif parsed.action == "approve":
             item = self.learning_examples.get(parsed.id)
             print(f"Autoria: {item['author']} | licença: {item['license']} | origem: {item['source']}")
-            print("Confirme que você tem direito de usar o conteúdo e revisou privacidade/segredos.")
+            print("Confirme autoria/titularidade, origem, licença e privacidade/segredos antes de aprovar.")
             if input("Aprovar este exemplo? [s/N] ").strip().lower() != "s":
                 print("Aprovação cancelada.")
                 return
