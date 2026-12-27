@@ -18,12 +18,18 @@ import time
 from pathlib import Path
 from typing import Any
 
-from apollo.safe_files import _open_directory_chain, exclusive_file_lock, read_regular_file, write_regular_file
+from apollo.safe_files import SAFE_FILE_API, _open_directory_chain, exclusive_file_lock, read_regular_file, write_regular_file
 
 
 def _private_directory(path: Path) -> None:
     path = Path(path).expanduser()
     path.mkdir(parents=True, exist_ok=True)
+    if not SAFE_FILE_API:
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+            raise PermissionError(f"Training state path is not an owned real directory: {path}")
+        # The CLI may still start, but worker operations fail closed in safe_files.
+        return
     descriptor = _open_directory_chain(path)
     try:
         info = os.fstat(descriptor)
