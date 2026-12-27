@@ -64,6 +64,32 @@ class KaggleNotebookTests(unittest.TestCase):
         self.assertEqual(choose("one", 1, 1)[0], [])
         self.assertEqual(choose("auto", 0, 0)[0], [])
 
+    def test_multi_gpu_probe_requires_finite_loss_and_gradients_and_is_not_a_training_step(self):
+        notebook = self.load_notebook()
+        helper = "".join(notebook["cells"][5]["source"])
+        training = "".join(notebook["cells"][6]["source"])
+        summary = "".join(notebook["cells"][7]["source"])
+        self.assertIn("torch.isfinite(probe_loss)", helper)
+        self.assertIn("torch.isfinite(gradient)", helper)
+        self.assertIn("backward_finite_device_ids", helper)
+        self.assertIn('"probe_is_training_step": False', helper)
+        self.assertIn('"status": "verified_probe_forward_backward_finite"', helper)
+        self.assertIn('GPU_PROBE.get("probe_gradients_finite") is True', summary)
+        self.assertIn("backward_finite_device_ids", summary)
+        self.assertLess(
+            training.index("OPTIMIZER.zero_grad(set_to_none=True)"),
+            training.index("logits = MODEL(inputs)"),
+        )
+        self.assertIn("finite_loss_steps", summary)
+        self.assertIn("finite_gradient_steps", summary)
+
+    def test_notebook_held_out_tasks_are_checked_against_both_splits(self):
+        notebook = self.load_notebook()
+        source = "".join(notebook["cells"][3]["source"])
+        self.assertIn("HELD_OUT_EVALUATION_TASKS", source)
+        self.assertIn('(("training", train_docs), ("validation", val_docs))', source)
+        self.assertIn("cannot rule out semantic leakage", source)
+
     def test_notebook_hashes_original_file_bytes_before_decoding(self):
         notebook = self.load_notebook()
         source = "\n".join(
@@ -98,6 +124,8 @@ class KaggleNotebookTests(unittest.TestCase):
                 self.assertEqual(result["gpu_training_evidence"]["forward_device_ids"], [])
                 self.assertEqual(result["gpu_training_evidence"]["backward_device_ids"], [])
                 self.assertFalse(result["multi_gpu_work_verified"])
+                self.assertEqual(result["finite_loss_steps"], result["steps_this_session"])
+                self.assertEqual(result["finite_gradient_steps"], result["steps_this_session"])
                 self.assertTrue((first_run_root / "apollo_checkpoint" / "checkpoint.pt").is_file())
                 self.assertTrue((first_run_root / "apollo_checkpoint" / "tokenizer.json").is_file())
 
@@ -112,6 +140,8 @@ class KaggleNotebookTests(unittest.TestCase):
                 resumed_result = resumed_namespace["TRAINING_SUMMARY"]
                 self.assertEqual(resumed_result["step"], 4)
                 self.assertEqual(resumed_result["steps_this_session"], 2)
+                self.assertEqual(resumed_result["finite_loss_steps"], 2)
+                self.assertEqual(resumed_result["finite_gradient_steps"], 2)
                 self.assertTrue((second_run_root / "apollo_checkpoint" / "checkpoint.pt").is_file())
             finally:
                 if old_smoke is None:
