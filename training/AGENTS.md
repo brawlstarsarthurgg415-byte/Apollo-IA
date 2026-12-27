@@ -29,3 +29,13 @@ Antes de conectar ferramentas reais:
 
 ## Catálogo extensível
 O catálogo organiza perfis e papéis em áreas de programação, pesquisa, testes, jogos, imagens, vídeo e 3D. Slots/concorrência são limites de software, não promessa de processos ou inferências simultâneas. O teto global futuro de 10B conta parâmetros únicos compartilhados uma vez; ainda não existe distribuição ou escala validada.
+
+## Aprendizado e memória explícita
+
+- /memory add salva somente o texto fornecido no comando; não captura conversas. A memória é contexto recuperado e não é usada para atualizar parâmetros.
+- /learn add exige texto, autoria/atribuição, origem e licença escolhida pelo usuário. Os exemplos começam pendentes, podem ser revisados, aprovados ou excluídos. Apenas /learn export ID --split train|validation os grava em um dataset com manifesto.
+- Aprovar não é treinar. Exportar não inicia treino. O treino continua uma ação separada e requer validação independente.
+- Os stores locais são protegidos por permissões de diretório/arquivo e helpers no-follow; os dados não são criptografados em repouso. Não armazenar segredos ou dados pessoais.
+- A fila atual não tem executor de treino em background. Jobs persistidos ainda não são workers.
+- Use um diretório --out novo por versão para preservar checkpoints anteriores. Carregue uma versão anterior manualmente com /model load CAMINHO; promoção/rollback automáticos ainda não existem.
+- Nunca alegar que a Apollo sabe programar com base em loss/perplexity ou saída de um checkpoint pequeno. Benchmark funcional exige tarefas inéditas, testes por linguagem, sandbox isolada comprovada e revisão humana.
