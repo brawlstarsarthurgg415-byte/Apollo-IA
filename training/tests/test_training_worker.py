@@ -1,0 +1,168 @@
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from apollo.training_worker import TrainingBackgroundWorker
+
+
+class TrainingBackgroundWorkerTests(unittest.TestCase):
+    def _worker(self, root):
+        training = root / "training"
+        training.mkdir()
+        (training / "train.py").write_text(
+            "import os\nfrom pathlib import Path\n"
+            "Path(os.environ['APOLLO_TEST_MARKER']).write_text('spawned', encoding='utf-8')\n",
+            encoding="utf-8",
+        )
+        return TrainingBackgroundWorker(home=root / "home", training_dir=training), training
+
+    def _options(self, out="runs/version-001"):
+        return {
+            "out": out, "steps": 3, "checkpoint_every": 1,
+            "cpu_threads": 1, "cpu_only": True,
+        }
+
+    def test_importing_background_worker_does_not_import_torch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            code = (
+                "import sys; from apollo.training_worker import TrainingBackgroundWorker; "
+                "assert 'torch' not in sys.modules"
+            )
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
+            result = subprocess.run(
+                [sys.executable, "-c", code], cwd=temp, env=env,
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_start_spawns_a_detached_child_and_returns_before_it_finishes(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(
+            os.environ, {"APOLLO_TEST_MARKER": str(Path(temp) / "started.txt")}
+        ):
+            root = Path(temp)
+            worker, training = self._worker(root)
+            job = worker.start(self._options())
+
+            self.assertEqual(job["status"], "running")
+            self.assertTrue(job["pid"] > 0)
+            self.assertTrue(Path(job["log"]).is_file())
+            self.assertEqual(job["command"][1], str(training / "train.py"))
+            self.assertNotIn("shell", job)
+            deadline = time.time() + 5
+            status = "running"
+            while time.time() < deadline:
+                items = worker.list_jobs()
+                status = items[0]["status"]
+                if status != "running":
+                    break
+                time.sleep(0.02)
+            self.assertEqual(status, "completed")
+            self.assertEqual((root / "started.txt").read_text(encoding="utf-8"), "spawned")
+
+    def test_start_uses_argument_list_cpu_limits_and_no_shell(self):
+        class FakeProcess:
+            pid = 54321
+            poll = Mock(return_value=None)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            worker, _training = self._worker(root)
+            with patch("apollo.training_worker.subprocess.Popen", return_value=FakeProcess()) as popen:
+                job = worker.start(self._options())
+            argv = popen.call_args.args[0]
+            kwargs = popen.call_args.kwargs
+            self.assertIsInstance(argv, list)
+            self.assertNotIn("shell", kwargs)
+            self.assertTrue(kwargs["start_new_session"])
+            self.assertEqual(kwargs["env"]["OMP_NUM_THREADS"], "1")
+            self.assertEqual(kwargs["env"]["CUDA_VISIBLE_DEVICES"], "")
+            self.assertIn("--checkpoint-every", argv)
+            self.assertEqual(job["status"], "running")
+
+    def test_only_one_training_process_can_be_active(self):
+        class FakeProcess:
+            pid = 54322
+            poll = Mock(return_value=None)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            worker, _training = self._worker(root)
+            with patch("apollo.training_worker.subprocess.Popen", return_value=FakeProcess()):
+                worker.start(self._options("runs/one"))
+                with self.assertRaisesRegex(RuntimeError, "Já existe um treino ativo"):
+                    worker.start(self._options("runs/two"))
+
+    def test_pause_continue_and_stop_signal_only_verified_process_group(self):
+        class FakeProcess:
+            pid = 54323
+            poll = Mock(return_value=None)
+
+        with tempfile.TemporaryDirectory() as temp:
+            worker, _training = self._worker(Path(temp))
+            with patch("apollo.training_worker.subprocess.Popen", return_value=FakeProcess()):
+                job = worker.start(self._options())
+            with patch.object(worker, "_pid_state", return_value=True), patch(
+                "apollo.training_worker.os.killpg"
+            ) as killpg:
+                paused = worker.pause(job["id"])
+                continued = worker.continue_job(job["id"])
+                stopped = worker.stop(job["id"])
+            self.assertEqual(paused["status"], "paused")
+            self.assertEqual(continued["status"], "running")
+            self.assertEqual(stopped["status"], "stopping")
+            self.assertEqual(killpg.call_count, 3)
+
+    def test_resume_requires_real_checkpoint_files_and_reuses_saved_options(self):
+        class FakeProcess:
+            def __init__(self, pid, code=None):
+                self.pid = pid
+                self.code = code
+
+            def poll(self):
+                return self.code
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            worker, _training = self._worker(root)
+            first = FakeProcess(54324, None)
+            with patch("apollo.training_worker.subprocess.Popen", return_value=first):
+                job = worker.start(self._options())
+            output = Path(job["out"])
+            output.mkdir(parents=True, exist_ok=True)
+            (output / "checkpoint.pt").write_bytes(b"synthetic checkpoint")
+            (output / "tokenizer.json").write_text("{}", encoding="utf-8")
+            first.code = 1
+
+            second = FakeProcess(54325, None)
+            with patch("apollo.training_worker.subprocess.Popen", return_value=second) as popen:
+                resumed = worker.resume(job["id"], additional_steps=7)
+            self.assertTrue(resumed["options"]["resume"])
+            self.assertEqual(resumed["options"]["steps"], 7)
+            self.assertEqual(resumed["parent_job_id"], job["id"])
+            self.assertIn("--resume", popen.call_args.args[0])
+
+    def test_interrupted_process_is_marked_recoverable_after_cli_restart(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            worker, _training = self._worker(root)
+            state = {
+                "version": 1,
+                "jobs": [{
+                    "id": "deadbeef", "pid": 2_000_000_000, "status": "running",
+                    "out": str(root / "missing"), "events": [],
+                }],
+            }
+            worker._save(state)
+            jobs = worker.list_jobs()
+            self.assertEqual(jobs[0]["status"], "interrupted")
+            self.assertIn("último checkpoint", jobs[0]["message"])
+
+
+if __name__ == "__main__":
+    unittest.main()
