@@ -147,6 +147,56 @@ class TrainingBackgroundWorkerTests(unittest.TestCase):
             self.assertEqual(resumed["parent_job_id"], job["id"])
             self.assertIn("--resume", popen.call_args.args[0])
 
+    def test_stale_summary_is_not_mistaken_for_a_completed_restart(self):
+        import hashlib
+        import os
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            worker, _training = self._worker(root)
+            out = root / "runs" / "version"
+            out.mkdir(parents=True)
+            summary = out / "training-summary.json"
+            content = b'{"status":"experimental_training_completed"}'
+            summary.write_bytes(content)
+            info = summary.stat()
+            signature = [hashlib.sha256(content).hexdigest(), int(info.st_mtime_ns), int(info.st_ino)]
+            worker._save({
+                "version": 1,
+                "jobs": [{
+                    "id": "stale-summary", "pid": 2_000_000_000, "status": "running",
+                    "out": str(out), "summary_signature_before": signature, "events": [],
+                }],
+            })
+            jobs = worker.list_jobs()
+            self.assertEqual(jobs[0]["status"], "interrupted")
+            self.assertIn("último checkpoint", jobs[0]["message"])
+
+    def test_new_summary_after_restart_can_mark_a_process_completed(self):
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            worker, _training = self._worker(root)
+            out = root / "runs" / "version"
+            out.mkdir(parents=True)
+            summary = out / "training-summary.json"
+            old = b'{"status":"old"}'
+            summary.write_bytes(old)
+            old_stat = summary.stat()
+            before = [hashlib.sha256(old).hexdigest(), int(old_stat.st_mtime_ns), int(old_stat.st_ino)]
+            new = b'{"status":"experimental_training_completed"}'
+            summary.write_bytes(new)
+            worker._save({
+                "version": 1,
+                "jobs": [{
+                    "id": "new-summary", "pid": 2_000_000_000, "status": "running",
+                    "out": str(out), "summary_signature_before": before, "events": [],
+                }],
+            })
+            jobs = worker.list_jobs()
+            self.assertEqual(jobs[0]["status"], "completed")
+
     def test_interrupted_process_is_marked_recoverable_after_cli_restart(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
