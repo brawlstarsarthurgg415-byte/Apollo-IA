@@ -77,7 +77,7 @@ class SafeFileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             manifest = root / "manifest.jsonl"
-            original = b'{"source_id":"previous"}\\n'
+            original = b'{"source_id":"previous"}\n'
             manifest.write_bytes(original)
 
             def fail_after_partial_write(handle):
