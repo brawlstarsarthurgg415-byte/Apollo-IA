@@ -309,7 +309,7 @@ class TrainingExampleStore:
                         if matching_file_rows:
                             remaining = [row for row in rows if row.get("file") != filename]
                             manifest_payload = b"".join(
-                                json.dumps(row, ensure_ascii=False).encode("utf-8") + b"\\n"
+                                json.dumps(row, ensure_ascii=False).encode("utf-8") + b"\n"
                                 for row in remaining
                             )
                             write_regular_file(
