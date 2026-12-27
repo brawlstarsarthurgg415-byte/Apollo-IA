@@ -264,10 +264,15 @@ class PrepareDataEndToEndTests(unittest.TestCase):
                 manifest.symlink_to(outside)
             except (OSError, NotImplementedError):
                 self.skipTest("symlink creation is not supported")
-            with patch.object(prepare_data, "DATA", data_root), patch("builtins.input") as prompt:
-                with self.assertRaises(OSError):
-                    prepare_data.review()
+            output = io.StringIO()
+            with (
+                patch.object(prepare_data, "DATA", data_root),
+                patch("builtins.input") as prompt,
+                contextlib.redirect_stdout(output),
+            ):
+                prepare_data.review()
                 prompt.assert_not_called()
+            self.assertIn("manifesto existente inválido/inseguro", output.getvalue())
             self.assertFalse((corpus / candidate.name).exists())
             self.assertEqual(outside.read_text(encoding="utf-8"), "")
 
