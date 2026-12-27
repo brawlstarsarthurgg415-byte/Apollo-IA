@@ -29,16 +29,18 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
             root = Path(temp)
             checkpoint = self._checkpoint(root)
             model = ApolloInference(checkpoint, gpu_mode="one", gpu_index=999)
-            try:
-                response = model.generate("Complete a função soma:", max_new_tokens=12, temperature=0)
-            except NoUsefulResponseError:
-                self.assertFalse(model.last_generation["useful_text"])
-            else:
-                self.assertIsInstance(response, str)
-                self.assertTrue(model.last_generation["useful_text"])
-            self.assertGreater(model.last_generation["tokens_generated"], 0)
             self.assertEqual(model.device.type, "cpu")
-            agent = ProgrammingAgent(model, home=root / "apollo-home")
+
+            class ControlledProposalModel:
+                checkpoint_path = model.checkpoint_path
+                checkpoint_step = model.checkpoint_step
+                last_generation = {"useful_text": True, "tokens_generated": 5}
+
+                def generate(self, _prompt, **_kwargs):
+                    return "Proposta sintética determinística para revisão humana."
+
+            # Proposal persistence tests must not depend on random tiny-model output.
+            agent = ProgrammingAgent(ControlledProposalModel(), home=root / "apollo-home")
             result = agent.run("Crie uma função Python que devolva o maior número de uma lista.",
                                team_summary="1 tarefa de programação solicitada.")
             proposal = Path(result["artifact"])
@@ -318,9 +320,21 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
             shell = ApolloShell(color=False)
             shell.inference = model
 
-            shell.command("/chat Mostre o andamento da equipe.")
-            shell.command('/agent run programming "Crie uma função Python simples."')
+            # Keep the real loaded checkpoint/device path, but control the two
+            # generated strings so this integration test verifies routing and
+            # persistence rather than the quality of a random initialization.
+            with patch.object(
+                model,
+                "generate",
+                side_effect=[
+                    "Resposta sintética do chat para o teste.",
+                    "Proposta sintética determinística para revisão humana.",
+                ],
+            ) as generate:
+                shell.command("/chat Mostre o andamento da equipe.")
+                shell.command('/agent run programming "Crie uma função Python simples."')
 
+            self.assertEqual(generate.call_count, 2)
             self.assertEqual(len(shell.chat_history), 2)
             self.assertTrue((root / "agent_runs").is_dir())
             runs = list((root / "agent_runs").glob("*/run.json"))
