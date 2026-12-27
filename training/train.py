@@ -591,7 +591,16 @@ def train(args) -> dict:
         if not isinstance(previous_train_fp, str) or not isinstance(previous_val_fp, str):
             raise ValueError("Checkpoint is missing dataset fingerprints; refusing resume.")
         dataset_changed_on_resume = previous_train_fp != train_fp or previous_val_fp != val_fp
-        data_revision_history = list(state.get("data_revision_history", []))
+        prior_history = state.get("data_revision_history", [])
+        if not isinstance(prior_history, list) or not all(isinstance(item, dict) for item in prior_history):
+            raise ValueError("Checkpoint has an invalid dataset revision history; refusing resume.")
+        data_revision_history = list(prior_history)
+        if dataset_changed_on_resume and resume_data_policy == "update":
+            previous_output = state.get("training_output_directory")
+            if isinstance(previous_output, str) and Path(previous_output).expanduser().resolve() == out.resolve():
+                raise ValueError(
+                    "Dataset revision update must use a new --out directory to preserve the previous checkpoint for rollback."
+                )
         if dataset_changed_on_resume and resume_data_policy == "strict":
             raise ValueError(
                 "Dataset changed since checkpoint; strict resume refused. "
@@ -708,6 +717,7 @@ def train(args) -> dict:
                 "cuda_rng": torch.cuda.get_rng_state_all() if device.type == "cuda" else None,
                 "train_fingerprint": train_fp, "validation_fingerprint": val_fp,
                 "data_revision_history": data_revision_history,
+                "training_output_directory": str(out.resolve()),
                 "gpu_mode": plan.requested_mode, "gpu_index_requested": args.gpu_index,
                 "gpu_primary_index": plan.device_ids[0] if plan.device_ids else None,
                 "gpu_backend": plan.backend,
