@@ -1,4 +1,4 @@
-"""Local setup and durable session state; no command execution or background worker."""
+"""Local setup and durable session state; background training uses a separate worker module."""
 import json
 import os
 import platform
