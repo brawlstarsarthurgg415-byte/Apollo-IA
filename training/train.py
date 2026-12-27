@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import time
+import re
 from pathlib import Path
 
 import torch
@@ -120,6 +121,44 @@ def _near_duplicate_candidates(train_docs: list[tuple[str, str, str]],
     return matches
 
 
+
+def _evaluation_overlap_candidates(train_docs):
+    """Flag exact or high-overlap text reuse of the held-out programming task prompts."""
+    task_path = Path(__file__).resolve().parent / "evaluation" / "code_tasks.jsonl"
+    if not task_path.is_file():
+        return []
+    tasks = []
+    for line_number, line in enumerate(task_path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if row.get("split") != "evaluation" or not row.get("prompt"):
+            raise ValueError(f"Invalid held-out evaluation task at {task_path}:{line_number}")
+        criteria = row.get("acceptance_criteria", [])
+        task_text = " ".join([row["prompt"]] + [str(item) for item in criteria])
+        tokens = re.findall(r"\w+", task_text.casefold())
+        shingles = {
+            " ".join(tokens[index:index + 5])
+            for index in range(max(0, len(tokens) - 4))
+        }
+        tasks.append((str(row.get("task_id", line_number)), " ".join(tokens), shingles))
+
+    matches = []
+    for filename, text, _raw_sha in train_docs:
+        normalized = " ".join(re.findall(r"\w+", text.casefold()))
+        for task_id, task_text, shingles in tasks:
+            if task_text and (task_text in normalized or normalized in task_text):
+                matches.append((filename, task_id, 1.0))
+                continue
+            if not shingles:
+                continue
+            covered = sum(1 for shingle in shingles if shingle in normalized)
+            ratio = covered / len(shingles)
+            if ratio >= 0.80:
+                matches.append((filename, task_id, ratio))
+    return matches
+
+
 def validate_split(train_dir: str | Path, validation_dir: str | Path):
     train_root = Path(train_dir).expanduser().resolve()
     val_root = Path(validation_dir).expanduser().resolve()
@@ -147,6 +186,18 @@ def validate_split(train_dir: str | Path, validation_dir: str | Path):
     if near:
         pairs = [f"{train_name} ↔ {val_name}" for train_name, val_name in near[:5]]
         raise ValueError("Potential near-duplicate content between training and validation: " + ", ".join(pairs))
+
+    held_out_overlap = _evaluation_overlap_candidates(train_docs)
+    if held_out_overlap:
+        details = [
+            f"{filename} ↔ {task_id} ({ratio:.0%} textual overlap)"
+            for filename, task_id, ratio in held_out_overlap[:5]
+        ]
+        raise ValueError(
+            "Potential textual overlap with held-out evaluation task(s): "
+            + ", ".join(details)
+            + ". Review manually and keep evaluation projects out of training."
+        )
     return train_docs, val_docs
 
 
