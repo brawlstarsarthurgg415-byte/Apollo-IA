@@ -107,7 +107,7 @@ class TrainingExampleCurationTests(unittest.TestCase):
             target = root / "data" / "corpus"
             target.mkdir(parents=True)
             (target / "manifest.jsonl").write_bytes(b'{"incomplete": true}')
-            with self.assertRaisesRegex(ValueError, "incomplete final record"):
+            with self.assertRaisesRegex(ValueError, "incomplete record"):
                 store.export_approved(item["id"], root / "data", "corpus")
             self.assertEqual(list(target.glob("*.txt")), [])
 
