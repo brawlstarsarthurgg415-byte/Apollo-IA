@@ -341,5 +341,106 @@ class PrepareDataEndToEndTests(unittest.TestCase):
                 self.assertFalse((data_root / "validation" / "manifest.jsonl").exists())
 
 
+    def test_recover_inbox_content_without_sidecar_requires_later_human_review(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            sources_path = root / "sources.jsonl"
+            row = self._source("recover-inbox", "recover-inbox-project", "candidate")
+            content = b"def recover_fixture():\\n    return 17\\n"
+            self._collect(sources_path, data_root, [row], {row["url"]: content})
+            inbox_file = next((data_root / "inbox").glob("*.txt"))
+            sidecar = inbox_file.with_suffix(inbox_file.suffix + ".json")
+            sidecar.unlink()
+
+            output = io.StringIO()
+            with patch.object(prepare_data, "DATA", data_root), contextlib.redirect_stdout(output):
+                recovered = prepare_data.recover_inbox_orphans(sources_path, data_root / "inbox")
+
+            self.assertEqual(recovered, 1)
+            rebuilt = json.loads(sidecar.read_text(encoding="utf-8"))
+            self.assertTrue(rebuilt["recovered_after_interruption"])
+            self.assertEqual(rebuilt["review_status"], "pending_human_review")
+            self.assertFalse((data_root / "corpus" / "manifest.jsonl").exists())
+            self.assertIn("pendente de revisão humana", output.getvalue())
+
+    def test_recover_published_file_without_manifest_requires_explicit_confirmation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            inbox_file, content = self._write_inbox_candidate(data_root, "recover-published", "recover-published-project")
+            digest = hashlib.sha256(content).hexdigest()
+            corpus = data_root / "corpus"
+            corpus.mkdir(parents=True)
+            published = corpus / f"recover-published-{digest[:12]}.txt"
+            published.write_bytes(content)
+            output = io.StringIO()
+            with (
+                patch.object(prepare_data, "DATA", data_root),
+                patch("builtins.input", return_value="s"),
+                contextlib.redirect_stdout(output),
+            ):
+                recovered = prepare_data.recover_published_orphans(data_root)
+
+            self.assertEqual(recovered, 1)
+            rows = prepare_data.approved_source_ids()
+            self.assertEqual(rows[("recover-published", "recover-published-project")], "corpus")
+            record = json.loads((corpus / "manifest.jsonl").read_text(encoding="utf-8"))
+            self.assertEqual(record["file"], published.name)
+            self.assertTrue(record["human_reviewed"])
+            self.assertTrue(record["recovered_after_interruption"])
+            self.assertIn("revisão humana registrada", output.getvalue())
+
+    def test_recover_published_orphan_without_matching_inbox_provenance_stays_blocked(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            corpus = data_root / "corpus"
+            corpus.mkdir(parents=True)
+            published = corpus / "orphan-123456789abc.txt"
+            published.write_bytes(b"synthetic content without sidecar")
+            with patch.object(prepare_data, "DATA", data_root), contextlib.redirect_stdout(io.StringIO()):
+                recovered = prepare_data.recover_published_orphans(data_root)
+            self.assertEqual(recovered, 0)
+            self.assertFalse((corpus / "manifest.jsonl").exists())
+            self.assertTrue(published.is_file())
+
+    def test_review_rejects_manifest_records_with_wrong_json_shape_and_reports_line(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            self._write_inbox_candidate(data_root)
+            corpus = data_root / "corpus"
+            corpus.mkdir(parents=True)
+            manifest = corpus / "manifest.jsonl"
+            manifest.write_text("[]\\n", encoding="utf-8")
+            output = io.StringIO()
+            with (
+                patch.object(prepare_data, "DATA", data_root),
+                patch("builtins.input") as prompt,
+                contextlib.redirect_stdout(output),
+            ):
+                prepare_data.review()
+            prompt.assert_not_called()
+            self.assertIn("Manifest line 1: each record must be a JSON object", output.getvalue())
+            self.assertFalse((corpus / "manifest.jsonl").read_text(encoding="utf-8") == "")
+
+    def test_review_can_delete_a_pending_example_and_its_sidecar(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            candidate, _content = self._write_inbox_candidate(data_root)
+            sidecar = candidate.with_suffix(candidate.suffix + ".json")
+            with (
+                patch.object(prepare_data, "DATA", data_root),
+                patch("builtins.input", return_value="d"),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                prepare_data.review()
+            self.assertFalse(candidate.exists())
+            self.assertFalse(sidecar.exists())
+
+
+
 if __name__ == "__main__":
     unittest.main()
