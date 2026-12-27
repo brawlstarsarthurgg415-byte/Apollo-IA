@@ -231,7 +231,7 @@ class TrainingExampleStore:
         other = data_root / ("validation" if split == "corpus" else "corpus")
         _private_directory(data_root)
         _private_directory(target)
-        with exclusive_file_lock(data_root / ".learning-export.lock"):
+        with exclusive_file_lock(data_root / ".promotion.lock"):
             state = _read_state(self.path, "examples")
             item = next((row for row in state["examples"] if row.get("id") == example_id), None)
             if item is None:
