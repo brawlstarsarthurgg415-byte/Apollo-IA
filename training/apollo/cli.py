@@ -330,7 +330,6 @@ class ApolloShell:
             item = self.learning_examples.get(parsed.id)
             print(f"ID: {item['id']} | estado: {item['status']}")
             print(f"Projeto: {item.get('project_id', 'ID antigo ausente')}")
-            print(f"Projeto: {item.get('project_id', 'ID antigo ausente')}")
             print(f"Autoria: {item['author']} | licença: {item['license']} | origem: {item['source']}")
             print(item["text"])
         elif parsed.action == "revise":
@@ -338,6 +337,7 @@ class ApolloShell:
             print(f"Exemplo {item['id']} revisado; continua pendente de aprovação.")
         elif parsed.action == "approve":
             item = self.learning_examples.get(parsed.id)
+            print("Projeto ID: " + str(item.get("project_id", "ID antigo ausente")))
             print(f"Autoria: {item['author']} | licença: {item['license']} | origem: {item['source']}")
             print("Confirme autoria/titularidade, origem, licença e privacidade/segredos antes de aprovar.")
             if input("Aprovar este exemplo? [s/N] ").strip().lower() != "s":
