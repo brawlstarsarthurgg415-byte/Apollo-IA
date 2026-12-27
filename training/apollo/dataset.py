@@ -43,7 +43,7 @@ def risk_findings(text: str) -> list[str]:
             r"(?im)\b(?:[A-Z][A-Z0-9_]*(?:API[_-]?KEY|ACCESS[_-]?TOKEN|CLIENT[_-]?SECRET|"
             r"SECRET[_-]?KEY|AUTH[_-]?TOKEN|SERVICE[_-]?ROLE[_-]?KEY|PRIVATE[_-]?KEY|"
             r"PASSWORD|PASSWD)[A-Z0-9_]*|api[_-]?key|access[_-]?token|client[_-]?secret|"
-            r"secret[_-]?key|auth[_-]?token|password|passwd)\b\s*[:=]\s*"
+            r"secret[_-]?key|auth[_-]?token|password|passwd)\b['\"]?\s*[:=]\s*"
             r"['\"]?[A-Za-z0-9_./+=:@-]{12,}"
         ),
         "email_address": r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
