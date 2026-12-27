@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -75,7 +76,7 @@ class InferenceSafetyTests(unittest.TestCase):
             self.assertLessEqual(len(ids), inference.config.context)
 
     def test_default_128_token_context_accepts_short_real_cli_chat_prompt(self):
-        with tempfile.TemporaryDirectory() as temp:
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"APOLLO_HOME": temp}):
             inference = self._inference(Path(temp), context=128)
             shell = ApolloShell(color=False)
             shell.inference = inference
@@ -93,9 +94,9 @@ class InferenceSafetyTests(unittest.TestCase):
             self.assertIn("TAREFA ATUAL:", decoded)
             self.assertIn("Oi", decoded)
 
-    def test_multiple_long_history_turns_are_removed_before_current_task_refusal(self):
+    def test_multiple_long_history_turns_are_removed_before_current_task_is_accepted(self):
         with tempfile.TemporaryDirectory() as temp:
-            inference = self._inference(Path(temp), context=128)
+            inference = self._inference(Path(temp), context=256)
             old_turns = "\n".join(
                 f"Usuário: MARCADOR_ANTIGO_{index} " + ("conteúdo antigo " * 80)
                 + f"\nApollo: resposta antiga {index}"
@@ -112,6 +113,7 @@ class InferenceSafetyTests(unittest.TestCase):
             self.assertIn("Oi", decoded)
             self.assertNotIn("MARCADOR_ANTIGO_", decoded)
             self.assertIn("Não invente fatos", decoded)
+            self.assertIn("resumo opcional", decoded)
 
     def test_legacy_repeated_user_markers_remove_through_last_marker(self):
         with tempfile.TemporaryDirectory() as temp:
