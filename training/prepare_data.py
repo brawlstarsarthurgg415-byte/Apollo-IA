@@ -205,7 +205,10 @@ def review():
     try:
         approved_source_ids()  # fail early if either existing manifest has invalid records
     except (OSError, ValueError) as exc:
-        print(f"REJEITADO: manifesto existente inválido/inseguro; revisão bloqueada: {exc}")
+        detail = str(exc)
+        if "ends with an incomplete record" in detail:
+            detail = "Manifesto termina em registro incompleto; aprovação interrompida."
+        print(f"REJEITADO: manifesto existente inválido/inseguro; revisão bloqueada: {detail}")
         return
     for path in candidates:
         meta_path = path.with_suffix(path.suffix + ".json")
