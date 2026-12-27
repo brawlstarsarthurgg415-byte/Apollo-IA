@@ -80,3 +80,23 @@ python evaluate_code_tasks.py --checkpoint runs/apollo-small/checkpoint.pt --tas
 ```
 
 O avaliador grava as respostas e pode analisar sintaxe Python via ast.parse sem executar o candidato. Isso não prova comportamento funcional. functional_tests_run permanece zero até configurar e validar isolamento apropriado. Não foram incluídas tarefas reais de benchmark nem corpus externo.
+
+
+## Revisão de inferência, checkpoint e avaliação
+- O contexto descarta histórico primeiro e resumo da equipe depois. Instruções essenciais e tarefa atual não são cortadas em silêncio: se não couberem, a chamada é recusada com indicação para reduzir o pedido.
+- Tokens estruturais que não representam texto são mascarados. Saída vazia ou somente espaços é relatada como ausência de resposta útil; isso não promete qualidade de um modelo ainda não treinado.
+- O carregador mantém torch.load com weights_only=True e limita tamanho do checkpoint/tokenizer, dimensões da configuração, quantidade de tensores e tamanho do state_dict. Isso não transforma arquivos desconhecidos em confiáveis: a desserialização ainda pode consumir memória excessiva antes das verificações do state_dict. Carregue somente artefatos de origem conhecida.
+- O smoke CPU treina um checkpoint do zero por 8 passos, retoma por 4 e executa os comandos de carga, chat e agente com o checkpoint efetivo de passo 12. O artefato registra transcrição, dispositivo, passo, proposta e metadados. Isso verifica integração, não capacidade de programação.
+- As cinco tarefas de evaluation/code_tasks.jsonl verificam texto gerado e sintaxe Python opcional via ast.parse; não verificam correção funcional. Código candidato não é executado. functional_tests_run permanece zero sem sandbox descartável comprovadamente isolada.
+
+## Dados de avaliação e sobreposição
+O conjunto público contém cinco tarefas sintéticas do projeto apollo-code-evaluation-v1. Atualmente não há corpus real de treino ou validação cadastrado: data/sources.jsonl está vazio e as pastas contêm apenas README. Portanto, não existe material futuro contra o qual comprovar ausência de vazamento. O treinamento deve comparar os arquivos futuros com as tarefas por texto exato e quase duplicatas, além de revisão semântica humana. Nenhuma checagem textual detecta com garantia que uma implementação ensine implicitamente a solução de uma tarefa descrita em linguagem natural.
+
+## Candidatos de corpus original — NÃO APROVADOS
+Lista preliminar para revisão do titular, ainda sem autorização de treino:
+- training/apollo/model.py e training/apollo/tokenizer.py — arquitetura e tokenizer próprios.
+- training/apollo/inference.py e training/apollo/agent_runtime.py — inferência e agente local.
+- training/apollo/cli.py e training/train.py — interface e treino.
+- training/tests/ — testes e fixtures, sujeitos a revisão do conteúdo.
+
+Antes de incluir qualquer arquivo, conferir autoria/titularidade, licença e avisos, procedência de cada trecho, privacidade, dados pessoais, segredos/chaves e conteúdo de terceiros. Treino e validação precisam vir de projetos diferentes; o projeto de avaliação continua fora dos splits. Nenhum candidato foi copiado para o corpus ou usado em treinamento. A lista final e os arquivos precisam de aprovação explícita do usuário.
