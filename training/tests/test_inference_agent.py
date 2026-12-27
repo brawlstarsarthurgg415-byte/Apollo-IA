@@ -80,6 +80,54 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
             self.assertIn(task, proposal)
             self.assertEqual(result["response_status"], "useful_text")
 
+    def test_no_useful_response_has_distinct_agent_state_and_persisted_event(self):
+        class EmptyModel:
+            checkpoint_path = Path("/tmp/synthetic-checkpoint.pt")
+            checkpoint_step = 4
+            last_generation = {"useful_text": False, "tokens_generated": 0}
+
+            def generate(self, prompt, **kwargs):
+                raise NoUsefulResponseError("synthetic empty generation")
+
+        with tempfile.TemporaryDirectory() as temp:
+            result = ProgrammingAgent(EmptyModel(), home=Path(temp)).run("Tarefa sintética")
+            folder = Path(result["artifact"]).parent
+            self.assertEqual(result["response_status"], "no_useful_response")
+            self.assertEqual(result["status"], "no_useful_response")
+            self.assertEqual(result["generation_error_type"], "")
+            self.assertEqual(result["events"][-1]["status"], "no_useful_response")
+            persisted = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+            self.assertEqual(persisted["status"], "no_useful_response")
+            self.assertEqual(persisted["response_status"], "no_useful_response")
+            self.assertIn("Sem resposta útil", (folder / "proposal.md").read_text(encoding="utf-8"))
+
+    def test_cli_reports_no_useful_response_without_claiming_review_wait(self):
+        import contextlib
+        import io
+        import os
+        from unittest.mock import patch
+        from apollo.cli import ApolloShell
+
+        class EmptyModel:
+            checkpoint_path = Path("/tmp/synthetic-checkpoint.pt")
+            checkpoint_step = 0
+            last_generation = {"useful_text": False, "tokens_generated": 0}
+
+            def generate(self, prompt, **kwargs):
+                raise NoUsefulResponseError("synthetic empty generation")
+
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"APOLLO_HOME": temp}):
+            shell = ApolloShell(color=False)
+            shell.inference = EmptyModel()
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                shell.command('/agent run programming "Tarefa sintética"')
+            rendered = output.getvalue()
+            self.assertIn("Estado: no_useful_response", rendered)
+            self.assertIn("não produziu resposta textual útil", rendered)
+            self.assertNotIn("Aguardando revisão humana", rendered)
+            self.assertEqual(shell.recent_agent_runs()[0]["status"], "no_useful_response")
+
     def test_context_refusal_is_persisted_as_generation_failure(self):
         class RefusingModel:
             checkpoint_path = Path("/tmp/synthetic-checkpoint.pt")
