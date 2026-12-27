@@ -182,10 +182,10 @@ class ApolloInference:
             token for token in stripped.split()
             if any(character.isalnum() for character in token)
         ]
-        readable = bool(stripped) and len(words) >= 2
+        readable = bool(stripped) and len(words) >= 3
         if len(stripped) >= 24 and len(set(stripped)) <= 2:
             readable = False
-        useful = readable and all(character.isprintable() for character in text)
+        useful = readable and "\ufffd" not in text and all(character.isprintable() for character in text)
         self.last_generation = {
             "prompt_tokens": prompt_tokens,
             "tokens_generated": len(generated),
