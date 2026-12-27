@@ -41,7 +41,7 @@ class InferenceSafetyTests(unittest.TestCase):
             prompt = (
                 "INSTRUÇÃO ESSENCIAL: responda com clareza.\n"
                 "ESTADO DA EQUIPE:\n" + ("estado_antigo " * 80) +
-                "\nHISTÓRICO RECENTE:\n" + ("HISTORICO_ANTIGO " * 200) +
+                "\nHISTÓRICO RECENTE:\n" + ("HISTORICO_ANTIGO " * 15_000) +
                 "\nUsuário: TAREFA FINAL PRESERVADA\nApollo:"
             )
             ids = inference.prepare_prompt(prompt)
