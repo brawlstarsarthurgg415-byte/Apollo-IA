@@ -8,8 +8,8 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import stat
 import os
+import stat
 import secrets
 import signal
 import subprocess
@@ -89,7 +89,12 @@ class TrainingBackgroundWorker:
         except OSError:
             return None
         expected = os.fsencode(str(self.script))
-        return expected in command
+        if expected not in command:
+            return False
+        try:
+            return os.getpgid(pid) == pid
+        except OSError:
+            return None
 
     def _refresh_locked(self, state: dict[str, Any]) -> None:
         changed = False
@@ -116,7 +121,7 @@ class TrainingBackgroundWorker:
                 try:
                     summary_raw = read_regular_file(summary, 256_000)
                     summary_stat = os.stat(summary, follow_symlinks=False)
-                    signature = (hashlib.sha256(summary_raw).hexdigest(), int(summary_stat.st_mtime_ns), int(summary_stat.st_ino))
+                    signature = [hashlib.sha256(summary_raw).hexdigest(), int(summary_stat.st_mtime_ns), int(summary_stat.st_ino)]
                     result = json.loads(summary_raw.decode("utf-8"))
                     completed = (
                         isinstance(result, dict)
@@ -272,15 +277,16 @@ class TrainingBackgroundWorker:
         try:
             old_summary = read_regular_file(summary_path, 256_000)
             old_stat = os.stat(summary_path, follow_symlinks=False)
-            summary_signature_before = (hashlib.sha256(old_summary).hexdigest(), int(old_stat.st_mtime_ns), int(old_stat.st_ino))
+            summary_signature_before = [hashlib.sha256(old_summary).hexdigest(), int(old_stat.st_mtime_ns), int(old_stat.st_ino)]
         except FileNotFoundError:
             pass
         with self._open_log(log_path) as log_handle:
-                process = subprocess.Popen(
+            process = subprocess.Popen(
                 argv, cwd=str(self.training_dir), env=env,
                 stdin=subprocess.DEVNULL, stdout=log_handle, stderr=subprocess.STDOUT,
                 close_fds=True, start_new_session=True,
             )
+        try:
             job = {
                 "id": job_id, "parent_job_id": parent_job_id,
                 "status": "running", "message": "Treino iniciado em processo separado; a CLI permanece disponível.",
