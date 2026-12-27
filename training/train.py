@@ -546,6 +546,9 @@ def train(args) -> dict:
     resume_lr_policy = getattr(args, "resume_lr_policy", "checkpoint")
     if resume_lr_policy not in {"checkpoint", "requested"}:
         raise ValueError("resume-lr-policy must be 'checkpoint' or 'requested'.")
+    resume_data_policy = getattr(args, "resume_data_policy", "strict")
+    if resume_data_policy not in {"strict", "update"}:
+        raise ValueError("resume-data-policy must be 'strict' or 'update'.")
     requested_learning_rate = args.lr
     checkpoint_learning_rate = None
     effective_learning_rate = requested_learning_rate
@@ -574,6 +577,8 @@ def train(args) -> dict:
     tokenizer_path = out / "tokenizer.json"
     checkpoint_path = out / "checkpoint.pt"
 
+    dataset_changed_on_resume = False
+    data_revision_history = []
     if args.resume:
         try:
             with open_regular_file(checkpoint_path) as checkpoint_handle:
@@ -581,8 +586,28 @@ def train(args) -> dict:
         except FileNotFoundError as exc:
             raise ValueError("--resume was specified, but checkpoint.pt does not exist.") from exc
         tok = ByteBPETokenizer.load(tokenizer_path)
-        if state.get("train_fingerprint") != train_fp or state.get("validation_fingerprint") != val_fp:
-            raise ValueError("Dataset changed since checkpoint; refusing unsafe resume.")
+        previous_train_fp = state.get("train_fingerprint")
+        previous_val_fp = state.get("validation_fingerprint")
+        if not isinstance(previous_train_fp, str) or not isinstance(previous_val_fp, str):
+            raise ValueError("Checkpoint is missing dataset fingerprints; refusing resume.")
+        dataset_changed_on_resume = previous_train_fp != train_fp or previous_val_fp != val_fp
+        data_revision_history = list(state.get("data_revision_history", []))
+        if dataset_changed_on_resume and resume_data_policy == "strict":
+            raise ValueError(
+                "Dataset changed since checkpoint; strict resume refused. "
+                "Only after reviewing and approving the new dataset, use "
+                "--resume-data-policy update with a new --out directory containing copies "
+                "of the previous checkpoint.pt and tokenizer.json. The default remains strict."
+            )
+        if dataset_changed_on_resume:
+            data_revision_history.append({
+                "previous_train_fingerprint": previous_train_fp,
+                "previous_validation_fingerprint": previous_val_fp,
+                "train_fingerprint": train_fp,
+                "validation_fingerprint": val_fp,
+                "policy": "explicit_update",
+                "step_before_update": int(state.get("step", 0)),
+            })
         config = ApolloConfig(**state["config"])
         requested = {"context": args.context, "width": args.width, "layers": args.layers, "heads": args.heads}
         for name, value in requested.items():
@@ -682,6 +707,7 @@ def train(args) -> dict:
                 "rng": torch.get_rng_state(),
                 "cuda_rng": torch.cuda.get_rng_state_all() if device.type == "cuda" else None,
                 "train_fingerprint": train_fp, "validation_fingerprint": val_fp,
+                "data_revision_history": data_revision_history,
                 "gpu_mode": plan.requested_mode, "gpu_index_requested": args.gpu_index,
                 "gpu_primary_index": plan.device_ids[0] if plan.device_ids else None,
                 "gpu_backend": plan.backend,
@@ -716,6 +742,9 @@ def train(args) -> dict:
         "effective_learning_rate": effective_learning_rate,
         "resume_lr_policy": resume_lr_policy,
         "learning_rate_mismatch": learning_rate_mismatch,
+        "resume_data_policy": resume_data_policy,
+        "dataset_changed_on_resume": dataset_changed_on_resume,
+        "data_revision_history": data_revision_history,
         "validation_source": "independent_directory",
         "train_documents": len(train_docs), "validation_documents": len(val_docs),
         "checkpoint_bytes": checkpoint_path.stat().st_size,
@@ -753,6 +782,13 @@ def build_parser():
                         help="GPU selection; defaults to the Apollo // Orbit saved setting or auto.")
     parser.add_argument("--gpu-index", type=int, default=None,
                         help="Primary GPU index (e.g. 0 or 1); two-GPU mode adds another available GPU.")
+    parser.add_argument(
+        "--resume-data-policy", choices=("strict", "update"), default="strict",
+        help=(
+            "On resume, strict refuses changed dataset fingerprints (default); update explicitly "
+            "accepts a newly reviewed train/validation revision while retaining the checkpoint tokenizer."
+        ),
+    )
     parser.add_argument("--resume", action="store_true")
     return parser
 
