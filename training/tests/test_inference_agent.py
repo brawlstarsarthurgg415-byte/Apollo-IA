@@ -6,7 +6,7 @@ from pathlib import Path
 import torch
 
 from apollo.agent_runtime import ProgrammingAgent
-from apollo.inference import ApolloInference
+from apollo.inference import ApolloInference, NoUsefulResponseError
 from apollo.model import ApolloConfig, ApolloLM
 from apollo.tokenizer import ByteBPETokenizer
 from evaluate_code_tasks import evaluate_tasks, inspect_python_syntax, load_tasks
@@ -31,9 +31,7 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
             model = ApolloInference(checkpoint, gpu_mode="one", gpu_index=999)
             try:
                 response = model.generate("Complete a função soma:", max_new_tokens=12, temperature=0)
-            except Exception as exc:
-                from apollo.inference import NoUsefulResponseError
-                self.assertIsInstance(exc, NoUsefulResponseError)
+            except NoUsefulResponseError:
                 self.assertFalse(model.last_generation["useful_text"])
             else:
                 self.assertIsInstance(response, str)
