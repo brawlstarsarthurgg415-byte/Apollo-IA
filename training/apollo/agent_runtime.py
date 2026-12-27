@@ -1,6 +1,5 @@
 """A local programming proposal agent; generated code is never executed."""
 import json
-import os
 import time
 import uuid
 from pathlib import Path
