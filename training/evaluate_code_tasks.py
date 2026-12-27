@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from apollo.inference import ApolloInference
+from apollo.inference import ApolloInference, NoUsefulResponseError
 
 
 def extract_python_candidate(response):
@@ -49,33 +49,70 @@ def load_tasks(path):
 def evaluate_tasks(model, tasks, output_path):
     results = []
     for item in tasks:
-        response = model.generate(
-            "Resolva a tarefa de programação. Retorne solução concisa e explique pressupostos.\n\n" + item["prompt"],
-            max_new_tokens=192, temperature=0.0,
+        prompt = (
+            "Resolva a tarefa de programação. Retorne solução concisa e explique pressupostos.\n\n"
+            + item["prompt"]
         )
-        syntax = inspect_python_syntax(response) if item["language"] == "python" else {
-            "status": "not_checked", "syntax_ok": None
+        response_status = "useful_text"
+        generation_error = None
+        try:
+            response = model.generate(prompt, max_new_tokens=192, temperature=0.0)
+        except NoUsefulResponseError as exc:
+            response = ""
+            response_status = "no_useful_response"
+            generation_error = str(exc)
+
+        if item["language"] == "python" and response:
+            syntax = inspect_python_syntax(response)
+        else:
+            syntax = {
+                "status": "not_checked" if item["language"] != "python" else "no_response",
+                "syntax_ok": None,
+            }
+        result = {
+            "task_id": item["task_id"],
+            "project": item["project"],
+            "split": item["split"],
+            "response": response,
+            "response_characters": len(response),
+            "response_status": response_status,
+            "syntax": syntax,
+            "functional_tests": "not_run_no_verified_sandbox",
+            "human_review": "required",
         }
-        results.append({
-            "task_id": item["task_id"], "project": item["project"], "split": item["split"],
-            "response": response, "response_characters": len(response), "syntax": syntax,
-            "functional_tests": "not_run_no_verified_sandbox", "human_review": "required",
-        })
-    out = Path(output_path).expanduser()
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({
-        "status": "generated_responses_only",
-        "checkpoint": str(model.checkpoint_path), "checkpoint_step": model.checkpoint_step,
-        "tasks": results,
-        "summary": {
-            "tasks": len(results),
-            "non_empty_responses": sum(bool(item["response"].strip()) for item in results),
-            "python_syntax_checked": sum(item["syntax"]["syntax_ok"] is not None for item in results),
-            "python_syntax_passed": sum(item["syntax"]["syntax_ok"] is True for item in results),
-            "functional_tests_run": 0,
-        },
-        "warning": "Syntax parsing is not functional correctness. Candidate code was not executed.",
-    }, ensure_ascii=False, indent=2), encoding="utf-8")
+        if generation_error:
+            result["generation_error"] = generation_error
+        results.append(result)
+
+    output = Path(output_path).expanduser()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(
+        json.dumps(
+            {
+                "status": "generated_responses_only",
+                "checkpoint": str(model.checkpoint_path),
+                "checkpoint_step": model.checkpoint_step,
+                "tasks": results,
+                "summary": {
+                    "tasks": len(results),
+                    "non_empty_responses": sum(bool(item["response"].strip()) for item in results),
+                    "responses_without_useful_text": sum(
+                        item["response_status"] == "no_useful_response" for item in results
+                    ),
+                    "python_syntax_checked": sum(item["syntax"]["syntax_ok"] is not None for item in results),
+                    "python_syntax_passed": sum(item["syntax"]["syntax_ok"] is True for item in results),
+                    "functional_tests_run": 0,
+                },
+                "warning": (
+                    "The five tasks check generated responses and optional Python syntax only; "
+                    "they do not establish functional correctness. Candidate code was not executed."
+                ),
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
     return results
 
 
@@ -83,21 +120,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument("--tasks", default="evaluation/code_tasks.jsonl")
-    parser.add_argument("--output", default="runs/code-evaluation/results.json")
+    parser.add_argument("--output", required=True)
     parser.add_argument("--gpu-mode", choices=("auto", "one", "two"), default="auto")
     parser.add_argument("--gpu-index", type=int, default=0)
     args = parser.parse_args()
+    model = ApolloInference(args.checkpoint, gpu_mode=args.gpu_mode, gpu_index=args.gpu_index)
     tasks = load_tasks(args.tasks)
-    model = ApolloInference(args.checkpoint, args.gpu_mode, args.gpu_index)
-    results = evaluate_tasks(model, tasks, args.output)
-    print(json.dumps({
-        "tasks": len(results),
-        "non_empty_responses": sum(bool(item["response"].strip()) for item in results),
-        "python_syntax_checked": sum(item["syntax"]["syntax_ok"] is not None for item in results),
-        "python_syntax_passed": sum(item["syntax"]["syntax_ok"] is True for item in results),
-        "functional_tests_run": 0,
-        "output": str(Path(args.output).expanduser()),
-    }, ensure_ascii=False, indent=2))
+    evaluate_tasks(model, tasks, args.output)
 
 
 if __name__ == "__main__":
