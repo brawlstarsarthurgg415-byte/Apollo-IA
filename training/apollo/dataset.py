@@ -224,18 +224,28 @@ def validate_manifest_record(row, expected_split: str, line_number: int = 1) -> 
     filename = row["file"]
     if Path(filename).name != filename or filename in {".", ".."} or not filename.endswith(".txt"):
         raise ValueError(f"Manifest line {line_number}: file must be a plain .txt filename.")
-    source = dict(row)
-    source.update({
-        "license_verified": True,
-        "terms_reviewed": True,
-        "robots_reviewed": True,
-        "privacy_reviewed": True,
-        "approved": True,
-    })
-    try:
-        validate_source(source)
-    except (KeyError, ValueError) as exc:
-        raise ValueError(f"Manifest line {line_number}: invalid source provenance: {exc}") from exc
+    if row.get("origin_type") == "user_provided":
+        for field in ("source", "authorship_reviewed", "license_reviewed", "privacy_reviewed"):
+            if field in {"authorship_reviewed", "license_reviewed", "privacy_reviewed"}:
+                if row.get(field) is not True:
+                    raise ValueError(f"Manifest line {line_number}: {field} must be true for user-provided data.")
+            elif not isinstance(row.get(field), str) or not row[field].strip():
+                raise ValueError(f"Manifest line {line_number}: '{field}' must be a non-empty string.")
+        if row["url"] != "user-provided://" + row["source_id"]:
+            raise ValueError(f"Manifest line {line_number}: user-provided URL/source_id mismatch.")
+    else:
+        source = dict(row)
+        source.update({
+            "license_verified": True,
+            "terms_reviewed": True,
+            "robots_reviewed": True,
+            "privacy_reviewed": True,
+            "approved": True,
+        })
+        try:
+            validate_source(source)
+        except (KeyError, ValueError) as exc:
+            raise ValueError(f"Manifest line {line_number}: invalid source provenance: {exc}") from exc
     return row
 
 
