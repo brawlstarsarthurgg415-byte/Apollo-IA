@@ -123,7 +123,8 @@ class KaggleNotebookTests(unittest.TestCase):
                         "file": filename, "human_reviewed": True,
                     }
                     (folder / "manifest.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
-                with self.assertRaisesRegex(ValueError, "held-out evaluation tasks in " + target_split):
+                expected_split_name = "training" if target_split == "corpus" else "validation"
+                with self.assertRaisesRegex(ValueError, "held-out evaluation tasks in " + expected_split_name):
                     namespace["validate_external_data"](root)
 
     def test_notebook_hashes_original_file_bytes_before_decoding(self):
