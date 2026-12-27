@@ -37,7 +37,7 @@ class InferenceSafetyTests(unittest.TestCase):
 
     def test_long_chat_discards_history_and_team_first(self):
         with tempfile.TemporaryDirectory() as temp:
-            inference = self._inference(Path(temp), context=96)
+            inference = self._inference(Path(temp), context=512)
             prompt = (
                 "INSTRUÇÃO ESSENCIAL: responda com clareza.\n"
                 "ESTADO DA EQUIPE:\n" + ("estado_antigo " * 80) +
