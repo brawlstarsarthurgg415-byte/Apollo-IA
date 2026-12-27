@@ -39,7 +39,7 @@ class SequenceLogitsModel:
             logits[:, -1, 0] = 20.0  # non-text special token must be masked
             logits[:, -1, self.text_token_ids[0]] = 10.0
         else:
-            token_id = self.text_token_ids[self.index - 1] if self.index <= len(self.text_token_ids) else 2
+            token_id = self.text_token_ids[self.index] if self.index < len(self.text_token_ids) else 2
             logits[:, -1, token_id] = 20.0
         self.index += 1
         return logits
