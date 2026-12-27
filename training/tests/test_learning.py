@@ -74,6 +74,7 @@ class TrainingExampleCurationTests(unittest.TestCase):
             self.assertEqual(len(manifest), 1)
             row = manifest[0]
             self.assertEqual(row["origin_type"], "user_provided")
+            self.assertTrue(row["origin_reviewed"])
             self.assertEqual(row["split"], "corpus")
             payload = (root / "data" / "corpus" / row["file"]).read_bytes()
             self.assertEqual(hashlib.sha256(payload).hexdigest(), row["sha256"])
