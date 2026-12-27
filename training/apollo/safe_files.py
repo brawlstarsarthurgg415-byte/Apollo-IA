@@ -13,7 +13,7 @@ from pathlib import Path
 SAFE_FILE_API = (
     os.name == "posix" and hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY")
     and os.open in os.supports_dir_fd and os.stat in os.supports_dir_fd
-    and os.rename in os.supports_dir_fd
+    and os.rename in os.supports_dir_fd and os.unlink in os.supports_dir_fd
     and fcntl is not None
 )
 
