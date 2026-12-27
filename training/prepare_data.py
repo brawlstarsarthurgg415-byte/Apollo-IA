@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from apollo.dataset import (MAX_BYTES, collect_one, read_jsonl, read_approved_manifest, risk_findings, validate_source)
+from apollo.dataset import (MAX_BYTES, collect_one, read_jsonl, read_approved_manifest, risk_findings, validate_manifest_record, validate_source)
 from apollo.safe_files import (
     exclusive_file_lock, read_regular_file, unlink_regular_file, write_new_regular_file, write_regular_file,
 )
@@ -201,13 +201,17 @@ def review():
     if not candidates:
         print("Inbox vazia. Colete uma fonte aprovada primeiro.")
         return
-    known = approved_source_ids()
+    try:
+        approved_source_ids()  # fail early if either existing manifest has invalid records
+    except (OSError, ValueError) as exc:
+        print(f"REJEITADO: manifesto existente inválido/inseguro; revisão bloqueada: {exc}")
+        return
     for path in candidates:
         meta_path = path.with_suffix(path.suffix + ".json")
         try:
             meta_raw = read_regular_file(meta_path, 256_000)
         except FileNotFoundError:
-            print(f"Ignorado: metadados ausentes para {path.name}")
+            print(f"ÓRFÃO: metadados ausentes para {path.name}; execute 'python prepare_data.py recover' para tentar recuperar com a fonte revisada.")
             continue
         except OSError:
             print(f"REJEITADO: metadados são link simbólico, instáveis ou não são arquivo regular: {meta_path.name}")
@@ -247,6 +251,8 @@ def review():
         findings = risk_findings(text)
         print(f"\nFonte: {meta.get('project')} | {meta.get('revision')} | {meta.get('license')}")
         print(f"Atribuição: {meta.get('attribution')}")
+        if meta.get("recovered_after_interruption"):
+            print("AVISO: metadados reconstruídos após interrupção; confirme a origem e os termos de forma independente.")
         print(f"SHA-256: {actual_hash}")
         if findings:
             print("REJEITADO: indicadores de segredos/dados pessoais: " + ", ".join(findings))
@@ -254,7 +260,18 @@ def review():
         key = (str(meta.get("source_id", "")), str(meta.get("project", "")))
         print("Prévia (até 350 caracteres):")
         print(text[:350].replace("\x00", "�"))
-        choice = input("Promover para treino [t], validação independente [v] ou ignorar [Enter]? ").strip().lower()
+        choice = input("Treino [t], validação independente [v], excluir exemplo [d] ou ignorar [Enter]? ").strip().lower()
+        if choice == "d":
+            try:
+                unlink_regular_file(path)
+                try:
+                    unlink_regular_file(meta_path)
+                except FileNotFoundError:
+                    pass
+                print(f"Exemplo removido da inbox: {path.name}")
+            except OSError as exc:
+                print(f"EXCLUSÃO RECUSADA para {path.name}: {exc}")
+            continue
         if choice not in ("t", "v"):
             continue
         split = "corpus" if choice == "t" else "validation"
@@ -284,21 +301,13 @@ def review():
 
                 # Read and validate the existing manifest before publishing
                 # a dataset file. A malformed or symlinked manifest blocks approval.
+                # Validate the complete schema, value types, provenance and duplicates
+                # before publishing content into the training/validation directory.
+                read_approved_manifest(manifest_path, split)
                 try:
                     manifest_bytes = read_regular_file(manifest_path, 64 * 1024 * 1024)
                 except FileNotFoundError:
                     manifest_bytes = b""
-                if manifest_bytes and not manifest_bytes.endswith(b"\n"):
-                    raise ValueError("Manifesto termina em registro incompleto; aprovação interrompida.")
-                if manifest_bytes:
-                    for line_number, line in enumerate(manifest_bytes.decode("utf-8").splitlines(), 1):
-                        if line.strip():
-                            try:
-                                json.loads(line)
-                            except json.JSONDecodeError as exc:
-                                raise ValueError(
-                                    f"Manifesto inválido na linha {line_number}; aprovação interrompida."
-                                ) from exc
 
                 try:
                     write_new_regular_file(destination, original_bytes, maximum_bytes=MAX_BYTES)
@@ -319,6 +328,7 @@ def review():
                     "split": split,
                     "human_reviewed": True,
                 }
+                validate_manifest_record(record, split, 1)
                 updated_manifest = manifest_bytes + (
                     json.dumps(record, ensure_ascii=False) + "\n"
                 ).encode("utf-8")
@@ -326,7 +336,6 @@ def review():
                 write_regular_file(
                     manifest_path, updated_manifest, maximum_bytes=64 * 1024 * 1024
                 )
-                known[key] = split
         except OSError as exc:
             print(f"REJEITADO: gravação segura não foi concluída ({type(exc).__name__}).")
             if published_destination:
@@ -344,10 +353,14 @@ def main():
     fetch = subs.add_parser("collect", help="Download one exact, pre-reviewed source file")
     fetch.add_argument("--manifest", default=str(DATA / "sources.jsonl"))
     fetch.add_argument("--source-id")
-    subs.add_parser("review", help="Review and promote one file to train or validation")
+    subs.add_parser("review", help="Review, promote or delete one inbox file")
+    recover_cmd = subs.add_parser("recover", help="Recover inbox sidecars or reconcile published manifest orphans")
+    recover_cmd.add_argument("--manifest", default=str(DATA / "sources.jsonl"))
     args = parser.parse_args()
     if args.action == "collect":
         collect(Path(args.manifest), args.source_id)
+    elif args.action == "recover":
+        recover(Path(args.manifest))
     else:
         review()
 
