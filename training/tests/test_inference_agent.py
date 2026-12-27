@@ -163,6 +163,71 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
             self.assertEqual(recent[0]["status"], "generation_failed")
             self.assertEqual(recent[0]["generation_error"], "original runtime diagnostic")
 
+    def test_cli_preserves_failed_chat_turn_and_retries_without_duplicating_user(self):
+        import contextlib
+        import io
+        import os
+        from unittest.mock import patch
+        from apollo.cli import ApolloShell
+
+        class FlakyModel:
+            def __init__(self):
+                self.calls = 0
+                self.prompts = []
+
+            def generate(self, prompt, **kwargs):
+                self.calls += 1
+                self.prompts.append(prompt)
+                if self.calls == 1:
+                    raise RuntimeError("synthetic transient inference error")
+                return "Resposta recuperada em nova tentativa."
+
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"APOLLO_HOME": temp}):
+            shell = ApolloShell(color=False)
+            model = FlakyModel()
+            shell.inference = model
+            user_message = "Explique este erro sem inventar a causa."
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                shell.chat(user_message)
+            self.assertEqual(shell.chat_history, [("Usuário", user_message)])
+            self.assertEqual(shell.last_failed_chat, user_message)
+            self.assertIn("Falha na geração (RuntimeError)", output.getvalue())
+            self.assertIn("mensagem foi preservada", output.getvalue())
+            self.assertNotIn("Apollo", [role for role, _content in shell.chat_history])
+
+            with contextlib.redirect_stdout(output):
+                shell.command("/retry")
+            self.assertEqual(model.calls, 2)
+            self.assertEqual(model.prompts[1]["task"], user_message)
+            self.assertEqual(model.prompts[1]["history"], [])
+            self.assertEqual(
+                shell.chat_history,
+                [("Usuário", user_message), ("Apollo", "Resposta recuperada em nova tentativa.")],
+            )
+            self.assertIsNone(shell.last_failed_chat)
+            self.assertIn("Tentando novamente", output.getvalue())
+
+    def test_retry_without_failure_does_not_generate_or_add_messages(self):
+        import contextlib
+        import io
+        import os
+        from unittest.mock import patch
+        from apollo.cli import ApolloShell
+
+        class NeverCalledModel:
+            def generate(self, *_args, **_kwargs):
+                raise AssertionError("retry without a failed message must not call inference")
+
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"APOLLO_HOME": temp}):
+            shell = ApolloShell(color=False)
+            shell.inference = NeverCalledModel()
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                shell.command("/retry")
+            self.assertEqual(shell.chat_history, [])
+            self.assertIn("Não há mensagem", output.getvalue())
+
     def test_python_syntax_inspection_does_not_execute_candidate(self):
         fence = chr(96) * 3
         good = inspect_python_syntax(f"{fence}python\ndef soma(a, b):\n    return a + b\n{fence}")
