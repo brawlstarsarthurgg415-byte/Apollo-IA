@@ -168,6 +168,62 @@ class TrainingSmokeTests(unittest.TestCase):
             self.assertTrue(swapped["done"])
             self.assertTrue(outside.is_file())
 
+    def test_resume_checkpoint_symlink_is_rejected_before_torch_load(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            train_dir, val_dir = self._dataset(root)
+            out = root / "runs" / "resume-link"
+            out.mkdir(parents=True)
+            checkpoint = out / "checkpoint.pt"
+            outside = root / "outside-checkpoint.pt"
+            outside.write_bytes(b"synthetic sentinel")
+            try:
+                checkpoint.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            args = SimpleNamespace(
+                data=str(train_dir), validation_data=str(val_dir), out=str(out),
+                steps=1, batch_size=2, context=8, width=16, layers=1, heads=2,
+                vocab_size=270, lr=1e-3, checkpoint_every=1, log_every=1,
+                seed=31, resume=True, gpu_mode="one", checkpoint_reserve_mb=1,
+            )
+            with self.assertRaises(OSError):
+                train(args)
+            self.assertEqual(outside.read_bytes(), b"synthetic sentinel")
+
+    def test_resume_checkpoint_symlink_swap_during_open_is_rejected(self):
+        import apollo.safe_files as safe_files
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            train_dir, val_dir = self._dataset(root)
+            out = root / "runs" / "resume-race"
+            out.mkdir(parents=True)
+            checkpoint = out / "checkpoint.pt"
+            checkpoint.write_bytes(b"synthetic checkpoint placeholder")
+            outside = root / "outside-checkpoint.pt"
+            outside.write_bytes(b"outside sentinel")
+            args = SimpleNamespace(
+                data=str(train_dir), validation_data=str(val_dir), out=str(out),
+                steps=1, batch_size=2, context=8, width=16, layers=1, heads=2,
+                vocab_size=270, lr=1e-3, checkpoint_every=1, log_every=1,
+                seed=32, resume=True, gpu_mode="one", checkpoint_reserve_mb=1,
+            )
+            real_open = safe_files.os.open
+            swapped = {"done": False}
+
+            def racing_open(path, *open_args, **kwargs):
+                if path == "checkpoint.pt" and kwargs.get("dir_fd") is not None and not swapped["done"]:
+                    swapped["done"] = True
+                    checkpoint.unlink()
+                    checkpoint.symlink_to(outside)
+                return real_open(path, *open_args, **kwargs)
+
+            with patch("apollo.safe_files.os.open", side_effect=racing_open):
+                with self.assertRaises(OSError):
+                    train(args)
+            self.assertTrue(swapped["done"])
+            self.assertEqual(outside.read_bytes(), b"outside sentinel")
+
     def test_real_pytorch_smoke_training_and_checkpoint_evaluation(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
