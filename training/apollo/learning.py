@@ -17,7 +17,7 @@ from pathlib import Path
 from apollo.dataset import ALLOWED_LICENSES, read_approved_manifest, risk_findings, validate_manifest_record
 from apollo.runtime import state_dir
 from apollo.safe_files import (
-    _open_directory_chain, exclusive_file_lock, read_regular_file, unlink_regular_file,
+    SAFE_FILE_API, _open_directory_chain, exclusive_file_lock, read_regular_file, unlink_regular_file,
     write_new_regular_file, write_regular_file,
 )
 
@@ -25,6 +25,13 @@ from apollo.safe_files import (
 def _private_directory(path: Path) -> None:
     path = Path(path).expanduser()
     path.mkdir(parents=True, exist_ok=True)
+    if not SAFE_FILE_API:
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+            raise PermissionError(f"Private state path is not an owned real directory: {path}")
+        # Keep the CLI constructible on limited platforms; actual store I/O still
+        # fails closed in safe_files until descriptor-relative APIs are available.
+        return
     descriptor = _open_directory_chain(path)
     try:
         info = os.fstat(descriptor)
