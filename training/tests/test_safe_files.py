@@ -145,5 +145,27 @@ class SafeFileTests(unittest.TestCase):
             self.assertEqual(target.stat().st_mode & 0o777, 0o600)
 
 
+    def test_safe_unlink_removes_only_regular_entry_and_refuses_symlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "pending.txt"
+            target.write_text("pending", encoding="utf-8")
+            safe_files.unlink_regular_file(target)
+            self.assertFalse(target.exists())
+
+            outside = root / "outside.txt"
+            outside.write_text("sentinel", encoding="utf-8")
+            link = root / "linked.txt"
+            try:
+                link.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            with self.assertRaises(OSError):
+                safe_files.unlink_regular_file(link)
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(outside.read_text(encoding="utf-8"), "sentinel")
+
+
+
 if __name__ == "__main__":
     unittest.main()
