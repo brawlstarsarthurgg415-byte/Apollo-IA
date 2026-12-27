@@ -174,6 +174,7 @@ def recover_published_orphans(data_root: Path) -> int:
                         "sha256": digest, "file": published.name, "split": split,
                         "human_reviewed": True, "recovered_after_interruption": True,
                     }
+                    validate_manifest_record(record, split, len(refreshed) + 1)
                     # Rebuild from the latest complete manifest under the cooperative lock.
                     manifest_bytes = read_regular_file(manifest_path, 64 * 1024 * 1024) if manifest_path.exists() else b""
                     updated = manifest_bytes + json.dumps(record, ensure_ascii=False).encode("utf-8") + b"\n"
