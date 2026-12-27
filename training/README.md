@@ -153,19 +153,32 @@ Use somente uma licença que realmente tenha direito de aplicar; a CLI não esco
 
 Para fontes públicas opt-in, python prepare_data.py review aceita treino [t], validação [v], exclusão [d] ou ignorar. python prepare_data.py recover --manifest data/sources.jsonl tenta reconstruir sidecars ausentes da inbox apenas com uma fonte já revisada e nome/hash correspondente; esses itens continuam pendentes. Para arquivos já publicados sem linha no manifesto, a recuperação exige os bytes e metadados originais da inbox e confirmação humana. Sem proveniência verificável, não inventa metadados nem altera o manifesto.
 
-## Background, versões e rollback
+## Treino em segundo plano, versões e rollback
 
-O armazenamento de tarefas atual é recuperável e marca jobs interrompidos como pausados, mas **ainda não existe worker persistente que execute treino em background**. A conversa não é afetada por um worker inexistente; não confunda uma tarefa salva com treinamento executado. Um worker futuro precisa respeitar limites do dispositivo, checkpoint/retomada, cancelamento e a suspensão do Android.
+A CLI agora tem um MVP de worker local separado do processo de conversa. Ele não importa PyTorch na CLI: inicia o `training/train.py` em um processo POSIX separado, com argumentos sem shell, log privado, diretório de saída versionado e limites de threads. Só existe **um treino ativo por vez**. Nada é iniciado automaticamente ao abrir a Apollo.
 
-Para preservar versões, use um diretório de saída diferente em cada experimento (por exemplo runs/apollo-v001, runs/apollo-v002); não retome nem sobrescreva o único checkpoint que pretende manter como rollback. Avalie cada versão com data/validation independente e com tarefas inéditas de avaliação; compare métricas e faça revisão humana antes de carregá-la. Para voltar manualmente, use /model load runs/apollo-v001/checkpoint.pt. Ainda não há promoção automática, detecção confiável de esquecimento nem rollback automático baseado em benchmark de programação. loss e perplexity não provam competência em código.
+Exemplo, depois de revisar, aprovar e exportar exemplos manualmente:
+```text
+/train start --data data/corpus --validation-data data/validation --out runs/apollo-v001 --steps 200 --checkpoint-every 10 --cpu-threads 1 --cpu-only
+/train status
+/train pause ID
+/train continue ID
+/train stop ID
+/train resume ID --steps 200
+```
+`start` retorna imediatamente e deixa a conversa CLI disponível. `pause`/ `continue` enviam SIGSTOP/SIGCONT ao grupo do processo. `stop` envia SIGTERM; o checkpoint atômico mais recente permanece preservado. Com `--checkpoint-every 10`, passos posteriores ao último checkpoint podem ser perdidos; diminua o intervalo para reduzir essa janela, à custa de mais gravações. Depois de uma interrupção, `/train resume` exige checkpoint e tokenizer regulares e inicia outro processo com `--resume`. O histórico, comando, PID, log e eventos ficam em `~/.apollo/training-worker.json` e `~/.apollo/training_jobs/`, com permissões privadas.
 
-A retomada mantém a política estrita por padrão: qualquer alteração no conteúdo ou manifesto do treino/validação bloqueia `--resume`. Depois de revisar e aprovar novos exemplos, pode-se criar uma nova versão copiando o checkpoint e tokenizer anteriores e declarar explicitamente a revisão do dataset:
+**Limites deste MVP:** depende de POSIX/process groups e inspeção do próprio PID; se o runtime não conseguir verificar o processo com segurança, marca o job como desconhecido e bloqueia outro start. Não é daemon de sistema, serviço de inicialização, nem garantia de sobrevivência à suspensão/encerramento pelo Android, reinicialização ou falta de memória. O teste de processo sintético em Linux não substitui teste físico no Termux/S23+. Um treino em background ainda pode disputar CPU/RAM com a conversa; por padrão o worker limita threads a 1. Não executa código gerado.
+
+Para preservar versões, use um diretório de saída diferente em cada experimento (por exemplo `runs/apollo-v001`, `runs/apollo-v002`); não sobrescreva o único checkpoint que pretende manter como rollback. Avalie cada versão com `data/validation` independente e tarefas inéditas; compare métricas e faça revisão humana antes de carregá-la. Para voltar manualmente, use `/model load runs/apollo-v001/checkpoint.pt`. Ainda não há promoção automática, detecção confiável de esquecimento nem rollback automático baseado em benchmark de programação. Loss e perplexity não provam competência em código.
+
+A retomada mantém a política estrita por padrão: qualquer alteração no conteúdo ou manifesto de treino/validação bloqueia `--resume`. Depois de revisar e aprovar novos exemplos, crie uma nova versão copiando checkpoint e tokenizer anteriores e declare explicitamente a revisão do dataset:
 ```bash
 mkdir -p runs/apollo-v002
 cp runs/apollo-v001/checkpoint.pt runs/apollo-v002/checkpoint.pt
 cp runs/apollo-v001/tokenizer.json runs/apollo-v002/tokenizer.json
 python train.py --data data/corpus --validation-data data/validation --out runs/apollo-v002 --resume --resume-data-policy update --steps 200
 ```
-A opção `update` mantém pesos, tokenizer e estado do optimizer, treina com os datasets atualizados após validar novamente a separação treino/validação e registra fingerprints antigos/novos no checkpoint e no resumo. Ela **não** adiciona conversas ao dataset, não aprova dados, não mistura os splits e não inicia em background. Use apenas depois de aprovar manualmente os novos exemplos; mantenha `apollo-v001` intacto para rollback. Sem a flag, a política continua `strict`.
+A opção `update` mantém pesos, tokenizer e estado do optimizer, treina com os datasets atualizados após validar novamente a separação treino/validação e registra fingerprints antigos/novos no checkpoint e no resumo. Ela **não** adiciona conversas ao dataset, não aprova dados e não mistura os splits. Use apenas depois de aprovar manualmente os novos exemplos; mantenha `apollo-v001` intacto para rollback. Sem a flag, a política continua `strict`.
 
 O modelo é inicializado aleatoriamente e o treino implementado não carrega pesos pré-treinados nem usa APIs de inferência de terceiros. A CLI básica, memória e fila de exemplos não importam PyTorch; treino e inferência experimental continuam dependendo de PyTorch. O limite de 10B parâmetros únicos combinados, 100 agentes ativos e 200 cadastrados/aguardando é uma meta arquitetural condicionada a hardware e medições, não capacidade comprovada.
