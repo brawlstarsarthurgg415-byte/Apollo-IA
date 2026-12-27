@@ -55,6 +55,9 @@ def review():
         except (UnicodeDecodeError, json.JSONDecodeError):
             print(f"REJEITADO: metadados inválidos para {path.name}")
             continue
+        if not isinstance(meta, dict):
+            print(f"REJEITADO: metadados precisam ser um objeto JSON: {meta_path.name}")
+            continue
         try:
             validate_source(meta)
         except (KeyError, ValueError) as exc:
@@ -97,6 +100,7 @@ def review():
         # The global cooperative lock serializes reviewers that use this code.
         # Re-read both manifests while holding it so two reviewers cannot
         # approve the same project into different splits concurrently.
+        published_destination = False
         try:
             with exclusive_file_lock(DATA / ".promotion.lock"):
                 current = approved_source_ids()
@@ -136,6 +140,7 @@ def review():
 
                 try:
                     write_new_regular_file(destination, original_bytes, maximum_bytes=MAX_BYTES)
+                    published_destination = True
                 except FileExistsError:
                     print("Arquivo de destino já existe; nada foi sobrescrito.")
                     continue
@@ -162,6 +167,8 @@ def review():
                 known[key] = split
         except OSError as exc:
             print(f"REJEITADO: gravação segura não foi concluída ({type(exc).__name__}).")
+            if published_destination:
+                print("O conteúdo pode ter ficado sem entrada no manifesto; o treino recusará esse arquivo até reconciliação manual.")
             continue
         except ValueError as exc:
             print(f"REJEITADO: manifesto inválido ou incompleto: {exc}")
