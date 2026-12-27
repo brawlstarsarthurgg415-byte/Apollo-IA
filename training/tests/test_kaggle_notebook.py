@@ -68,6 +68,79 @@ class KaggleNotebookTests(unittest.TestCase):
         self.assertNotIn("tokenizer.json.tmp", checkpoint_cell)
         self.assertNotIn("os.replace(", checkpoint_cell)
 
+    def test_notebook_file_helpers_reject_symlinks_and_open_time_swap(self):
+        import ast
+        import contextlib
+        import secrets
+        import stat
+        from unittest.mock import patch
+
+        notebook = self.load_notebook()
+        source = "".join(notebook["cells"][1]["source"])
+        tree = ast.parse(source)
+        names = {
+            "_safe_absolute_path", "_safe_open_directory_chain", "_safe_signature",
+            "_safe_entry_signature", "open_verified_file", "safe_read_bytes",
+            "safe_file_size", "atomic_write_file",
+        }
+        nodes = []
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef) and node.name in names:
+                nodes.append(node)
+            elif isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == "SAFE_FILE_API"
+                for target in node.targets
+            ):
+                nodes.append(node)
+        namespace = {
+            "os": os, "stat": stat, "secrets": secrets,
+            "contextmanager": contextlib.contextmanager, "Path": Path,
+        }
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), "notebook-safe-file-helpers", "exec"), namespace)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sentinel = root / "sentinel"
+            sentinel.write_text("untouched", encoding="utf-8")
+            link = root / "tokenizer.json"
+            try:
+                link.symlink_to(sentinel)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            with self.assertRaises(OSError):
+                namespace["safe_read_bytes"](link, 1024)
+            with self.assertRaises(OSError):
+                namespace["atomic_write_file"](link, lambda handle: handle.write(b"changed"))
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), "untouched")
+
+            link.unlink()
+            temp_link = root / ".tokenizer.json.apollo-fixed.tmp"
+            temp_link.symlink_to(sentinel)
+            with patch.object(secrets, "token_hex", return_value="fixed"):
+                with self.assertRaises(OSError):
+                    namespace["atomic_write_file"](link, lambda handle: handle.write(b"changed"))
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), "untouched")
+            temp_link.unlink()
+
+            manifest = root / "manifest.jsonl"
+            outside = root / "outside.jsonl"
+            manifest.write_text('{"safe":true}', encoding="utf-8")
+            outside.write_text("sentinel", encoding="utf-8")
+            real_open = os.open
+            swapped = {"done": False}
+
+            def racing_open(name, *args, **kwargs):
+                if name == "manifest.jsonl" and kwargs.get("dir_fd") is not None and not swapped["done"]:
+                    swapped["done"] = True
+                    manifest.unlink()
+                    manifest.symlink_to(outside)
+                return real_open(name, *args, **kwargs)
+
+            with patch.object(os, "open", side_effect=racing_open):
+                with self.assertRaises(OSError):
+                    namespace["safe_read_bytes"](manifest, 1024)
+            self.assertTrue(swapped["done"])
+            self.assertEqual(outside.read_text(encoding="utf-8"), "sentinel")
+
     def test_notebook_supports_selected_primary_gpu_for_one_and_two_modes(self):
         import ast
         notebook = self.load_notebook()
