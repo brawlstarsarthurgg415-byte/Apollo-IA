@@ -1,10 +1,15 @@
+import hashlib
+import json
 import os
 import subprocess
 import sys
 import tempfile
 import time
+import threading
 import unittest
 from pathlib import Path
+from contextlib import redirect_stdout
+from io import StringIO
 from unittest.mock import Mock, patch
 
 from apollo.training_worker import TrainingBackgroundWorker
@@ -27,6 +32,42 @@ class TrainingBackgroundWorkerTests(unittest.TestCase):
             "out": out, "steps": 3, "checkpoint_every": 1,
             "cpu_threads": 1, "cpu_only": True,
         }
+
+    def test_resume_rejects_fifo_without_blocking_and_releases_worker_lock(self):
+        if not hasattr(os, "mkfifo"):
+            self.skipTest("FIFO creation is not supported")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            worker, _training = self._worker(root)
+            out = root / "runs" / "fifo-resume"
+            out.mkdir(parents=True)
+            os.mkfifo(out / "checkpoint.pt")
+            (out / "tokenizer.json").write_text("{}", encoding="utf-8")
+            options = worker._normalise(self._options(str(out)))
+            worker._save({
+                "version": 1,
+                "jobs": [{
+                    "id": "fifo-job", "status": "interrupted", "options": options,
+                    "out": str(out), "events": [],
+                }],
+            })
+            result = {}
+
+            def attempt_resume():
+                try:
+                    worker.resume("fifo-job", additional_steps=1)
+                except Exception as exc:
+                    result["error"] = exc
+
+            thread = threading.Thread(target=attempt_resume, daemon=True)
+            thread.start()
+            thread.join(timeout=2)
+            self.assertFalse(thread.is_alive(), "resume blocked while inspecting checkpoint.pt FIFO")
+            self.assertIsInstance(result.get("error"), ValueError)
+            self.assertRegex(str(result["error"]), "regular file")
+            # Acquiring the same lock again proves the exception path released flock.
+            jobs = worker.list_jobs()
+            self.assertEqual(jobs[0]["status"], "interrupted")
 
     def test_worker_refuses_symlinked_private_home_without_chmod_target(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -229,6 +270,89 @@ class TrainingBackgroundWorkerTests(unittest.TestCase):
             })
             jobs = worker.list_jobs()
             self.assertEqual(jobs[0]["status"], "completed")
+
+    def test_cli_microtraining_starts_and_resumes_a_real_synthetic_cpu_run(self):
+        from apollo.cli import ApolloShell
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            train_dir = root / "datasets" / "corpus"
+            validation_dir = root / "datasets" / "validation"
+            train_dir.mkdir(parents=True)
+            validation_dir.mkdir(parents=True)
+            train_docs = [
+                ("sum.py.txt", "def soma(a, b):\n    return a + b\n" * 20),
+                ("double.py.txt", "def dobro(value):\n    return value * 2\n" * 20),
+            ]
+            validation_docs = [("subtract.py.txt", "def subtrai(a, b):\n    return a - b\n" * 20)]
+
+            def write_split(folder, documents, split, project):
+                rows = []
+                for name, content in documents:
+                    raw = content.encode("utf-8")
+                    (folder / name).write_bytes(raw)
+                    rows.append({
+                        "source_id": project + ":" + name, "project": project,
+                        "url": "https://raw.githubusercontent.com/apollo-fixtures/synthetic-training/main/fixture.py",
+                        "revision": "cli-microtrain-synthetic-v1", "license": "MIT",
+                        "attribution": "Apollo synthetic CLI microtraining fixture",
+                        "sha256": hashlib.sha256(raw).hexdigest(), "file": name,
+                        "split": split, "human_reviewed": True, "license_verified": True,
+                        "terms_reviewed": True, "robots_reviewed": True,
+                        "privacy_reviewed": True, "approved": True,
+                    })
+                (folder / "manifest.jsonl").write_text(
+                    "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+                )
+
+            write_split(train_dir, train_docs, "corpus", "apollo-synthetic-training-project")
+            write_split(validation_dir, validation_docs, "validation", "apollo-synthetic-validation-project")
+            out = root / "runs" / "cli-microtrain-v001"
+            with patch.dict(os.environ, {"APOLLO_HOME": str(root / "apollo-home")}):
+                shell = ApolloShell(color=False)
+                start_command = (
+                    f"/train start --data {train_dir} --validation-data {validation_dir} --out {out} "
+                    "--steps 1 --batch-size 2 --context 8 --width 16 --layers 1 --heads 2 "
+                    "--vocab-size 270 --lr 0.001 --checkpoint-every 1 --checkpoint-reserve-mb 1 "
+                    "--log-every 1 --seed 23 --gpu-mode auto --gpu-index 0 --cpu-threads 1 --cpu-only"
+                )
+                output = StringIO()
+                with redirect_stdout(output):
+                    self.assertTrue(shell.command(start_command))
+                first = shell.training_worker.list_jobs()[0]
+                first_status = self._wait_for_terminal_job(shell.training_worker, first["id"])
+                self.assertEqual(
+                    first_status["status"], "completed",
+                    Path(first["log"]).read_text(encoding="utf-8", errors="replace"),
+                )
+                self.assertTrue((out / "checkpoint.pt").is_file())
+
+                job_id = first["id"]
+                resume_output = StringIO()
+                with redirect_stdout(resume_output):
+                    self.assertTrue(shell.command("/train resume " + job_id + " --steps 1"))
+                second = shell.training_worker.list_jobs()[0]
+                self.assertNotEqual(second["id"], job_id)
+                second_status = self._wait_for_terminal_job(shell.training_worker, second["id"])
+                self.assertEqual(
+                    second_status["status"], "completed",
+                    Path(second["log"]).read_text(encoding="utf-8", errors="replace"),
+                )
+                summary = json.loads((out / "training-summary.json").read_text(encoding="utf-8"))
+                self.assertEqual(summary["steps"], 2)
+                self.assertTrue(summary["optimizer_resumed"])
+                self.assertFalse(summary["pretrained_weights"])
+
+    @staticmethod
+    def _wait_for_terminal_job(worker, job_id, timeout=90):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            jobs = worker.list_jobs()
+            job = next(item for item in jobs if item["id"] == job_id)
+            if job["status"] in {"completed", "failed", "stopped", "interrupted", "unknown"}:
+                return job
+            time.sleep(0.05)
+        raise AssertionError(f"Training job {job_id} did not finish within {timeout}s.")
 
     def test_interrupted_process_is_marked_recoverable_after_cli_restart(self):
         with tempfile.TemporaryDirectory() as temp:
