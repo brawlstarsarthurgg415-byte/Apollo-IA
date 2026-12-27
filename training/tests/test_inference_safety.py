@@ -24,6 +24,27 @@ class FakeLogitsModel:
         return logits
 
 
+class SequenceLogitsModel:
+    def __init__(self, torch_module, vocab_size, text_token_ids):
+        self.torch = torch_module
+        self.vocab_size = vocab_size
+        self.text_token_ids = list(text_token_ids)
+        self.index = 0
+
+    def __call__(self, context):
+        logits = self.torch.full(
+            (1, context.shape[1], self.vocab_size), -10.0, device=context.device
+        )
+        if self.index == 0:
+            logits[:, -1, 0] = 20.0  # non-text special token must be masked
+            logits[:, -1, self.text_token_ids[0]] = 10.0
+        else:
+            token_id = self.text_token_ids[self.index - 1] if self.index <= len(self.text_token_ids) else 2
+            logits[:, -1, token_id] = 20.0
+        self.index += 1
+        return logits
+
+
 class InferenceSafetyTests(unittest.TestCase):
     def _inference(self, folder, context=96):
         tokenizer = ByteBPETokenizer.train(["texto original para tokenizer"], vocab_size=260)
@@ -59,11 +80,20 @@ class InferenceSafetyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Nada foi truncado"):
                 inference.prepare_prompt(prompt)
 
-    def test_non_text_special_token_is_masked(self):
+    def test_non_text_special_token_is_masked_and_readable_text_survives(self):
         with tempfile.TemporaryDirectory() as temp:
             inference = self._inference(Path(temp))
-            inference.model = FakeLogitsModel(torch, inference.config.vocab_size, preferred_id=0)
-            self.assertEqual(inference.generate("responda", max_new_tokens=1, temperature=0), "x")
+            text_ids = inference.tokenizer.encode("ok yes", add_special_tokens=False)
+            inference.model = SequenceLogitsModel(torch, inference.config.vocab_size, text_ids)
+            self.assertEqual(inference.generate("responda", max_new_tokens=20, temperature=0), "ok yes")
+            self.assertTrue(inference.last_generation["useful_text"])
+
+    def test_repetitive_single_token_output_is_not_useful_text(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inference = self._inference(Path(temp))
+            inference.model = FakeLogitsModel(torch, inference.config.vocab_size, preferred_id=124)
+            with self.assertRaisesRegex(NoUsefulResponseError, "não produziu texto útil"):
+                inference.generate("responda", max_new_tokens=32, temperature=0)
 
     def test_eos_and_whitespace_do_not_count_as_useful_response(self):
         with tempfile.TemporaryDirectory() as temp:
