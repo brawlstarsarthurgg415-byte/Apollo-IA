@@ -4,8 +4,7 @@ from pathlib import Path
 
 import torch
 
-from apollo.model import ApolloConfig, ApolloLM
-from apollo.tokenizer import ByteBPETokenizer
+from apollo.inference import ApolloInference, NoUsefulResponseError
 from apollo.devices import resolve_device_plan, print_device_plan
 from apollo.runtime import load_config
 from apollo.quantization import Int8WeightLinear, int8_weight_model
@@ -59,13 +58,21 @@ def main():
     args = build_parser().parse_args()
     if not 1 <= args.tokens <= 512:
         raise SystemExit("tokens must be between 1 and 512")
-    if args.temperature <= 0:
-        raise SystemExit("temperature must be positive")
+    if not 0.0 <= args.temperature <= 2.0:
+        raise SystemExit("temperature must be between 0 and 2")
 
     saved_config = load_config()
     mode = args.gpu_mode or saved_config.get("gpu_mode", "auto")
     gpu_index = args.gpu_index if args.gpu_index is not None else int(saved_config.get("gpu_index", 0))
-    plan = resolve_device_plan(torch, mode, "generation", batch_size=1, gpu_index=gpu_index)
+    checkpoint_path = Path(args.checkpoint).expanduser()
+
+    # Reuse the exact bounded loader used by the interactive chat and agent.
+    # It enforces weights_only=True, file/tokenizer caps, config limits and
+    # state_dict tensor/shape/element checks before generation.
+    inference = ApolloInference(
+        checkpoint_path, gpu_mode=mode, gpu_index=gpu_index
+    )
+    plan = inference.device_plan
     if args.precision == "int8-weight-only":
         print("Precisão solicitada: INT8 weight-only.")
         print("GPUs detectadas: " + ("; ".join(plan.detected) if plan.detected else "nenhuma compatível"))
@@ -74,45 +81,32 @@ def main():
             print("AVISO GPU: " + plan.warning)
         if plan.detected:
             print("AVISO PRECISÃO: não há kernel INT8 CUDA/ROCm/MPS nesta implementação; use --precision fp32 para usar GPU.")
-        device = torch.device("cpu")
-    else:
-        print_device_plan(plan, "geração autoregressiva")
-        device = torch.device(plan.device)
-
-    checkpoint_path = Path(args.checkpoint).expanduser()
-    if not checkpoint_path.is_file():
-        raise SystemExit(f"Checkpoint não encontrado: {checkpoint_path}")
-    state = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
-    config = ApolloConfig(**state["config"])
-    tokenizer_path = checkpoint_path.parent / "tokenizer.json"
-    tokenizer = ByteBPETokenizer.load(tokenizer_path)
-
-    model = ApolloLM(config)
-    model.load_state_dict(state["model"])
-    model, quantized_layers = prepare_generation_model(model, args.precision)
-    if args.precision == "int8-weight-only":
+        inference.model = inference.model.to("cpu")
+        inference.device = torch.device("cpu")
+        inference.model, quantized_layers = prepare_generation_model(
+            inference.model, args.precision
+        )
         print(
             f"Quantização confirmada: {quantized_layers} camadas Linear armazenam qweight=torch.int8; "
             "o cálculo Linear desquantiza os pesos para FP32 em CPU."
         )
     else:
-        model = model.to(device)
+        print_device_plan(plan, "geração autoregressiva")
         print("Precisão efetiva: FP32.")
 
-    token_ids = tokenizer.encode(args.prompt, add_special_tokens=False)
-    if not token_ids:
-        token_ids = [0]
-    with torch.no_grad():
-        for _ in range(args.tokens):
-            context = torch.tensor(token_ids[-config.context:], dtype=torch.long, device=device).unsqueeze(0)
-            logits = model(context)[0, -1] / args.temperature
-            next_id = int(torch.multinomial(torch.softmax(logits, dim=-1), 1).item())
-            token_ids.append(next_id)
-            if next_id == 2:
-                break
+    print(f"Checkpoint: {inference.checkpoint_path}")
+    print(f"Passo carregado: {inference.checkpoint_step}")
+    print(f"Dispositivo de geração: {inference.device}")
+    try:
+        response = inference.generate(
+            args.prompt, max_new_tokens=args.tokens, temperature=args.temperature
+        )
+    except NoUsefulResponseError as exc:
+        print("Sem resposta textual útil: " + str(exc))
+        return 2
     print("\nResposta experimental da Apollo (modelo local, sem garantia de qualidade):")
-    print(tokenizer.decode(token_ids))
-
+    print(response)
+    return 0
 
 if __name__ == "__main__":
     main()
