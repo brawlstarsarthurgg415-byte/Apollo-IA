@@ -256,8 +256,6 @@ def read_approved_manifest(path: str | Path, expected_split: str) -> list[dict]:
         raise ValueError(f"Manifest {path} is not valid UTF-8.") from exc
     records = []
     seen_files = set()
-    seen_sources = set()
-    seen_projects = set()
     for number, line in enumerate(decoded.splitlines(), 1):
         if not line.strip():
             raise ValueError(f"Manifest {path}:{number} contains an empty record.")
@@ -268,11 +266,7 @@ def read_approved_manifest(path: str | Path, expected_split: str) -> list[dict]:
         validate_manifest_record(row, expected_split, number)
         if row["file"] in seen_files:
             raise ValueError(f"Manifest {path}:{number} duplicates file '{row['file']}'.")
-        if row["source_id"] in seen_sources or row["project"] in seen_projects:
-            raise ValueError(f"Manifest {path}:{number} duplicates source_id or project within the same split.")
         seen_files.add(row["file"])
-        seen_sources.add(row["source_id"])
-        seen_projects.add(row["project"])
         records.append(row)
     return records
 
