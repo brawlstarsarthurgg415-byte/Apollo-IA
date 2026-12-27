@@ -28,6 +28,27 @@ class LocalMemoryTests(unittest.TestCase):
                 store.add("API_KEY = " + "s" * 28)
             self.assertEqual(store.list(), [])
 
+    def test_memory_refuses_symlinked_state_directory_without_changing_target_permissions(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            outside = root / "outside"
+            outside.mkdir()
+            sentinel = outside / "sentinel.txt"
+            sentinel.write_text("untouched", encoding="utf-8")
+            before_mode = outside.stat().st_mode & 0o777
+            link = root / "memory-home"
+            try:
+                link.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            with self.assertRaises(OSError):
+                LocalMemoryStore(link)
+            self.assertEqual(outside.stat().st_mode & 0o777, before_mode)
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), "untouched")
+            self.assertFalse((outside / "memory.json").exists())
+
     def test_memory_does_not_capture_chat_automatically(self):
         with tempfile.TemporaryDirectory() as temp:
             memory = LocalMemoryStore(Path(temp))
