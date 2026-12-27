@@ -126,7 +126,7 @@ def make_args(data: Path, validation: Path, output: Path, steps: int, resume: bo
         out=str(output),
         steps=steps,
         batch_size=2,
-        context=16,
+        context=512,
         width=8,
         layers=1,
         heads=2,
@@ -172,6 +172,53 @@ def run(workspace: Path, emit_base64: bool) -> dict:
     if not history or not math.isfinite(float(history[-1]["validation_loss"])):
         raise RuntimeError("No finite independent validation metric was recorded.")
 
+    # Exercise the real CLI load/chat/agent commands on this exact 12-step checkpoint.
+    import contextlib
+    import io
+    import os
+    from unittest.mock import patch
+    from apollo.cli import ApolloShell
+
+    cli_home = workspace / "apollo-cli-home"
+    with patch.dict(os.environ, {"APOLLO_HOME": str(cli_home)}):
+        shell = ApolloShell(color=False)
+        transcript = io.StringIO()
+        with contextlib.redirect_stdout(transcript):
+            shell.command("/model load " + str(checkpoint))
+            shell.command("/chat Resuma em uma frase o que a Apollo acabou de validar.")
+            chat_generation = dict(shell.inference.last_generation)
+            shell.command('/agent run programming "Crie uma função Python que some dois números."')
+        cli_output = transcript.getvalue()
+        run_files = sorted((cli_home / "agent_runs").glob("*/run.json"))
+        if len(run_files) != 1:
+            raise RuntimeError("Expected exactly one persisted programming-agent run.")
+        agent_metadata = json.loads(run_files[0].read_text(encoding="utf-8"))
+        agent_proposal_path = run_files[0].parent / "proposal.md"
+        inference_evidence = {
+            "commands": [
+                "/model load " + str(checkpoint),
+                "/chat Resuma em uma frase o que a Apollo acabou de validar.",
+                '/agent run programming "Crie uma função Python que some dois números."',
+            ],
+            "device": str(shell.inference.device),
+            "checkpoint_step_loaded": shell.inference.checkpoint_step,
+            "parameters": shell.inference.parameters,
+            "same_checkpoint_used_by_chat_and_agent": (
+                shell.inference.checkpoint_path == checkpoint.resolve()
+                and agent_metadata["checkpoint"] == str(checkpoint.resolve())
+            ),
+            "chat_generation": chat_generation,
+            "cli_output": cli_output,
+            "agent_run": agent_metadata,
+            "agent_proposal": agent_proposal_path.read_text(encoding="utf-8"),
+            "generated_code_executed": False,
+            "functional_tests_run": 0,
+            "warning": "A tiny random-initialized checkpoint is not evidence of programming ability.",
+        }
+    (output / "inference-smoke.json").write_text(
+        json.dumps(inference_evidence, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+
     summary = {
         "status": "completed_synthetic_smoke_training",
         "device": resumed["device"],
@@ -197,6 +244,7 @@ def run(workspace: Path, emit_base64: bool) -> dict:
         "checkpoint_bytes": checkpoint.stat().st_size,
         "tokenizer_bytes": tokenizer_path.stat().st_size,
         "checkpoint_forward_verified": True,
+        "inference_smoke": inference_evidence,
         "warning": "Synthetic text validates the training pipeline only; it does not demonstrate programming ability.",
     }
     (output / "training-summary.json").write_text(
@@ -205,7 +253,7 @@ def run(workspace: Path, emit_base64: bool) -> dict:
 
     archive_path = workspace / "apollo-synthetic-checkpoint.zip"
     with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for path in (checkpoint, tokenizer_path, output / "training-summary.json"):
+        for path in (checkpoint, tokenizer_path, output / "training-summary.json", output / "inference-smoke.json"):
             archive.write(path, f"apollo-synthetic-checkpoint/{path.name}")
         for split in ("corpus", "validation"):
             folder = data_root / split
@@ -216,7 +264,7 @@ def run(workspace: Path, emit_base64: bool) -> dict:
     summary["download_bundle"] = {
         "zip_name": archive_path.name,
         "zip_bytes": archive_path.stat().st_size,
-        "includes": ["checkpoint.pt", "tokenizer.json", "training-summary.json", "synthetic train/validation data and manifests"],
+        "includes": ["checkpoint.pt", "tokenizer.json", "training-summary.json", "inference-smoke.json (CLI transcript and agent proposal)", "synthetic train/validation data and manifests"],
     }
     print("APOLLO_SYNTHETIC_TRAINING_RESULT_BEGIN")
     print(json.dumps(summary, indent=2, ensure_ascii=False))
