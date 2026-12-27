@@ -234,16 +234,10 @@ def validate_manifest_record(row, expected_split: str, line_number: int = 1) -> 
         if row["url"] != "user-provided://" + row["source_id"]:
             raise ValueError(f"Manifest line {line_number}: user-provided URL/source_id mismatch.")
     else:
-        source = dict(row)
-        source.update({
-            "license_verified": True,
-            "terms_reviewed": True,
-            "robots_reviewed": True,
-            "privacy_reviewed": True,
-            "approved": True,
-        })
+        # Do not infer human review from human_reviewed alone. The manifest
+        # must carry the explicit provenance/privacy review decisions.
         try:
-            validate_source(source)
+            validate_source(row)
         except (KeyError, ValueError) as exc:
             raise ValueError(f"Manifest line {line_number}: invalid source provenance: {exc}") from exc
     return row
