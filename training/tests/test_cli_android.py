@@ -118,7 +118,7 @@ class AndroidCliTests(unittest.TestCase):
             shell = ApolloShell(color=False)
             output = io.StringIO()
             command = (
-                '/learn add --license MIT --author "Autoria própria" '
+                '/learn add --project apollo-code/cli-fixture --license MIT --author "Autoria própria" '
                 '--source "Exemplo escrito para Apollo" '
                 '--text "def soma(a, b): return a + b"'
             )
