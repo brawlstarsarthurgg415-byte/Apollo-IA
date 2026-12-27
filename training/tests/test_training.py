@@ -130,6 +130,44 @@ class TrainingSmokeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "overlap.*validation"):
                 validate_split(train_dir, val_dir)
 
+    def test_manifest_symlink_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            train_dir, val_dir = self._dataset(Path(temp))
+            manifest = train_dir / "manifest.jsonl"
+            outside = Path(temp) / "outside-manifest.jsonl"
+            outside.write_text(manifest.read_text(encoding="utf-8"), encoding="utf-8")
+            manifest.unlink()
+            try:
+                manifest.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            with self.assertRaises(OSError):
+                validate_split(train_dir, val_dir)
+            self.assertTrue(outside.is_file())
+
+    def test_manifest_symlink_swap_between_inspection_and_open_is_rejected(self):
+        import apollo.safe_files as safe_files
+        with tempfile.TemporaryDirectory() as temp:
+            train_dir, val_dir = self._dataset(Path(temp))
+            manifest = train_dir / "manifest.jsonl"
+            outside = Path(temp) / "outside-manifest.jsonl"
+            outside.write_text(manifest.read_text(encoding="utf-8"), encoding="utf-8")
+            real_open = safe_files.os.open
+            swapped = {"done": False}
+
+            def racing_open(path, *args, **kwargs):
+                if path == "manifest.jsonl" and kwargs.get("dir_fd") is not None and not swapped["done"]:
+                    swapped["done"] = True
+                    manifest.unlink()
+                    manifest.symlink_to(outside)
+                return real_open(path, *args, **kwargs)
+
+            with patch("apollo.safe_files.os.open", side_effect=racing_open):
+                with self.assertRaises(OSError):
+                    validate_split(train_dir, val_dir)
+            self.assertTrue(swapped["done"])
+            self.assertTrue(outside.is_file())
+
     def test_real_pytorch_smoke_training_and_checkpoint_evaluation(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
