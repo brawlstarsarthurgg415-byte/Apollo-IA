@@ -57,7 +57,7 @@ A IA principal consome um resumo derivado desses eventos. O agente não deve dec
 3. **Divisão supervisionada:** implementar a divisora, inicialmente com regras + validação de esquema; depois avaliar um modelo próprio para decomposição. O usuário aprova o plano antes da execução.
 4. **Especialidades:** adicionar uma capacidade de cada vez (por exemplo, testes, depois geração visual), somente quando houver runtime, modelo/ferramenta, dados e avaliação adequados.
 5. **Paralelismo:** fila limitada, isolamento, cancelamento, timeout, recuperação e controle de contenção. Começar com poucos trabalhos simultâneos e medir.
-6. **Escala:** aumentar o limite gradualmente com base em benchmarks, nunca apenas por cadastro. Cem agentes é um teto-alvo de arquitetura, não uma promessa de execução simultânea.
+6. **Escala:** aumentar o limite gradualmente com base em benchmarks, nunca apenas por cadastro. Cem agentes ativos é um teto-alvo de arquitetura, não uma promessa de execução simultânea. Até 200 perfis cadastrados ou aguardando também é meta futura de catálogo/fila; perfis não contam como agentes funcionais e ambos os limites dependem de benchmarks de recursos e isolamento.
 
 ## Orçamento global de parâmetros
 
