@@ -170,7 +170,7 @@ class ApolloInference:
                 generated.append(next_id)
 
         text = self.tokenizer.decode(generated)
-        useful = any(character.isprintable() for character in text)
+        useful = bool(text.strip()) and any(character.isprintable() for character in text)
         self.last_generation = {
             "prompt_tokens": prompt_tokens,
             "tokens_generated": len(generated),
