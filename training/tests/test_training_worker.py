@@ -28,6 +28,26 @@ class TrainingBackgroundWorkerTests(unittest.TestCase):
             "cpu_threads": 1, "cpu_only": True,
         }
 
+    def test_worker_refuses_symlinked_private_home_without_chmod_target(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            outside = root / "outside"
+            outside.mkdir()
+            outside.chmod(0o755)
+            original_mode = outside.stat().st_mode & 0o777
+            link = root / "apollo-home"
+            try:
+                link.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            training = root / "training"
+            training.mkdir()
+            (training / "train.py").write_text("pass\\n", encoding="utf-8")
+            with self.assertRaises(OSError):
+                TrainingBackgroundWorker(home=link, training_dir=training)
+            self.assertEqual(outside.stat().st_mode & 0o777, original_mode)
+            self.assertFalse((outside / "training_jobs").exists())
+
     def test_importing_background_worker_does_not_import_torch(self):
         with tempfile.TemporaryDirectory() as temp:
             code = (
