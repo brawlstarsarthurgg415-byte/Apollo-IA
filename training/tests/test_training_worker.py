@@ -76,15 +76,17 @@ class TrainingBackgroundWorkerTests(unittest.TestCase):
             self.assertEqual(job["command"][1], str(training / "train.py"))
             self.assertNotIn("shell", job)
             self.assertIs(worker._pid_state(job), True)
+            stopped = worker.stop(job["id"])
+            self.assertEqual(stopped["status"], "stopping")
             deadline = time.time() + 5
-            status = "running"
+            status = "stopping"
             while time.time() < deadline:
                 items = worker.list_jobs()
                 status = items[0]["status"]
-                if status != "running":
+                if status != "stopping":
                     break
                 time.sleep(0.02)
-            self.assertEqual(status, "completed")
+            self.assertEqual(status, "stopped")
             self.assertEqual((root / "started.txt").read_text(encoding="utf-8"), "spawned")
 
     def test_start_uses_argument_list_cpu_limits_and_no_shell(self):
