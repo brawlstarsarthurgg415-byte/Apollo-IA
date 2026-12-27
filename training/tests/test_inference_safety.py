@@ -83,9 +83,9 @@ class InferenceSafetyTests(unittest.TestCase):
     def test_non_text_special_token_is_masked_and_readable_text_survives(self):
         with tempfile.TemporaryDirectory() as temp:
             inference = self._inference(Path(temp))
-            text_ids = inference.tokenizer.encode("ok yes done", add_special_tokens=False)
+            text_ids = inference.tokenizer.encode("ok yes done\n", add_special_tokens=False)
             inference.model = SequenceLogitsModel(torch, inference.config.vocab_size, text_ids)
-            self.assertEqual(inference.generate("responda", max_new_tokens=20, temperature=0), "ok yes done")
+            self.assertEqual(inference.generate("responda", max_new_tokens=20, temperature=0), "ok yes done\n")
             self.assertTrue(inference.last_generation["useful_text"])
 
     def test_repetitive_single_token_output_is_not_useful_text(self):
