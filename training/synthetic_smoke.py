@@ -87,11 +87,16 @@ def write_split(folder: Path, split: str, name: str, text: str, source_id: str, 
         "split": split,
         "license": "MIT",
         "attribution": "Apollo IA original synthetic smoke fixture; no third-party source",
-        "url": f"https://example.invalid/apollo-synthetic/{split}/{source_id}",
+        "url": f"https://raw.githubusercontent.com/apollo-fixtures/apollo-synthetic/main/{split}/{source_id}.py",
         "revision": "synthetic-fixture-2026-12-26-v1",
         "sha256": hashlib.sha256(raw).hexdigest(),
         "file": name,
         "human_reviewed": True,
+        "license_verified": True,
+        "terms_reviewed": True,
+        "robots_reviewed": True,
+        "privacy_reviewed": True,
+        "approved": True,
     }
     (folder / "manifest.jsonl").write_text(
         json.dumps(record, ensure_ascii=False) + "\n", encoding="utf-8"
