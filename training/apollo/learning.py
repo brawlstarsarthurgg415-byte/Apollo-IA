@@ -3,6 +3,8 @@
 Memory is prompt context only. Training examples stay pending until reviewed,
 approved, and explicitly exported to a selected train/validation split.
 """
+from __future__ import annotations
+
 import hashlib
 import json
 import re
