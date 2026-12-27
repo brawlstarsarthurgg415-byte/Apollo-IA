@@ -70,6 +70,33 @@ class PrepareDataEndToEndTests(unittest.TestCase):
             for row in rows:
                 prepare_data.collect(sources_path, row["source_id"])
 
+    def test_collect_refuses_symlinked_inbox_destination(self):
+        import hashlib
+        from apollo.dataset import MAX_BYTES
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            row = self._source("collect-link", "collect-link-project", "candidate")
+            content = b"def synthetic_collect():\\n    return 42\\n"
+            digest = hashlib.sha256(content).hexdigest()
+            destination = inbox / f"collect-link-{digest[:12]}.py.txt"
+            outside = root / "outside.py"
+            outside.write_text("sentinel", encoding="utf-8")
+            try:
+                destination.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not supported")
+            with (
+                patch("apollo.dataset._respect_host_rate"),
+                patch("apollo.dataset.check_robots", return_value=5.0),
+                patch("apollo.dataset._open_opener", return_value=FakeOpener({row["url"]: content})),
+            ):
+                with self.assertRaises(OSError):
+                    prepare_data.collect_one(row, inbox)
+            self.assertEqual(outside.read_text(encoding="utf-8"), "sentinel")
+
     def test_collect_review_promote_crlf_and_validate_through_training(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
