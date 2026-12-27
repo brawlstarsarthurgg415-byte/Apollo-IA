@@ -103,6 +103,23 @@ class TrainingExampleCurationTests(unittest.TestCase):
                 )
             self.assertEqual(store.list(), [])
 
+    def test_delete_refuses_to_remove_a_tampered_export_or_manifest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = TrainingExampleStore(root / "home")
+            item = self._add(store)
+            store.approve(item["id"])
+            result = store.export_approved(item["id"], root / "data", "corpus")
+            path = root / "data" / "corpus" / result["file"]
+            path.write_text("tampered synthetic content", encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "Dataset file hash differs"):
+                store.delete(item["id"], data_root=root / "data")
+            self.assertTrue(path.exists())
+            rows = read_approved_manifest(root / "data" / "corpus" / "manifest.jsonl", "corpus")
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(store.get(item["id"])["status"], "approved")
+
     def test_delete_recovers_and_removes_an_interrupted_export_without_manifest_or_queue_marker(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
