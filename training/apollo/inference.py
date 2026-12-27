@@ -8,6 +8,7 @@ MAX_CHECKPOINT_BYTES = 256 * 1024 * 1024
 MAX_TOKENIZER_BYTES = 16 * 1024 * 1024
 MAX_STATE_TENSORS = 512
 MAX_STATE_ELEMENTS = 40_000_000
+MAX_PROMPT_CHARS = 100_000
 
 
 def _looks_repetitive(text: str) -> bool:
@@ -22,7 +23,6 @@ def _looks_repetitive(text: str) -> bool:
         if repetitions >= 3 and tokens == tokens[:width] * repetitions:
             return True
     return False
-MAX_PROMPT_CHARS = 100_000
 
 
 class NoUsefulResponseError(RuntimeError):
