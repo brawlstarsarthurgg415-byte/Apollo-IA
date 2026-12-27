@@ -131,6 +131,23 @@ class LocalMemoryStore:
             return True
 
 
+PROJECT_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+
+def _normalise_project_id(value: str) -> str:
+    project_id = str(value or "").strip()
+    if not PROJECT_ID_PATTERN.fullmatch(project_id):
+        raise ValueError("A stable project ID is required (1-128 characters: letters, numbers, dot, underscore, colon, slash or hyphen).")
+    return project_id.casefold()
+
+
+def _manifest_project_for_item(item: dict) -> str:
+    project_id = item.get("project_id")
+    if isinstance(project_id, str) and project_id.strip():
+        return "user-teaching:" + _normalise_project_id(project_id)
+    # Keep deletion/recovery compatible with exports created before project IDs were required.
+    return "user-teaching-" + str(item.get("id", ""))
+
+
 class TrainingExampleStore:
     """Human-curated teaching examples kept separate from conversation and memory."""
 
@@ -140,11 +157,12 @@ class TrainingExampleStore:
         self.path = self.home / "learning-examples.json"
         self.lock = self.home / ".learning-examples.lock"
 
-    def add(self, text: str, *, source: str, author: str, license_name: str) -> dict:
+    def add(self, text: str, *, source: str, author: str, license_name: str, project_id: str) -> dict:
         clean = str(text).strip()
         source_text = str(source).strip()
         author_text = str(author).strip()
         license_text = str(license_name).strip()
+        stable_project_id = _normalise_project_id(project_id)
         if not clean:
             raise ValueError("Example text cannot be empty.")
         if len(clean) > 20000:
@@ -168,6 +186,7 @@ class TrainingExampleStore:
                 "source": source_text,
                 "author": author_text,
                 "license": license_text,
+                "project_id": stable_project_id,
                 "status": "pending_review",
                 "created_at": time.time(),
                 "updated_at": time.time(),
@@ -243,7 +262,7 @@ class TrainingExampleStore:
             if root is not None and root.is_dir():
                 with exclusive_file_lock(root / ".promotion.lock"):
                     source_id = "user-taught-" + example_id
-                    project = "user-teaching-" + example_id
+                    project = _manifest_project_for_item(selected)
                     records_by_split = {}
                     matching_rows = []
                     for split in ("corpus", "validation"):
@@ -369,20 +388,33 @@ class TrainingExampleStore:
             payload = text.encode("utf-8")
             digest = hashlib.sha256(payload).hexdigest()
             source_id = "user-taught-" + item["id"]
-            project = "user-teaching-" + item["id"]
+            project_id = item.get("project_id")
+            if not isinstance(project_id, str) or not project_id.strip():
+                raise ValueError("This example has no stable project ID. Re-submit it with /learn add --project OWNER/REPOSITORY before export.")
+            project = "user-teaching:" + _normalise_project_id(project_id)
             filename = f"user-{item['id']}-{digest[:12]}.txt"
             destination = target / filename
 
             current = read_approved_manifest(target / "manifest.jsonl", split)
             other_split = "validation" if split == "corpus" else "corpus"
             other_rows = read_approved_manifest(other / "manifest.jsonl", other_split)
-            for row in current + other_rows:
-                if row["source_id"] == source_id or row["project"] == project:
-                    if row["split"] == split and row["file"] == filename and row["sha256"] == digest:
+            for row in current:
+                if row["source_id"] == source_id:
+                    if row["file"] == filename and row["sha256"] == digest and row["project"] == project:
                         item["exported_to"] = {"split": split, "file": filename, "sha256": digest}
                         _save_state(self.path, state)
                         return {"status": "already_exported", "split": split, "file": filename, "sha256": digest}
-                    raise ValueError("This approved example is already assigned to a different dataset location/split.")
+                    raise ValueError("This approved example is already registered with a different export; refusing a second publication.")
+
+            for row in other_rows:
+                if row["source_id"] == source_id or row["project"] == project:
+                    raise ValueError(
+                        f"Project '{project_id}' is already assigned to {other_split}; examples from one project cannot enter both training and validation."
+                    )
+                if row["sha256"] == digest:
+                    raise ValueError(
+                        f"Identical content already exists in {other_split}; refusing to export the same example into {split}."
+                    )
 
             record = {
                 "source_id": source_id,
