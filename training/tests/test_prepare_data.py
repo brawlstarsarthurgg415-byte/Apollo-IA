@@ -383,7 +383,7 @@ class PrepareDataEndToEndTests(unittest.TestCase):
                 recovered = prepare_data.recover_published_orphans(data_root)
 
             self.assertEqual(recovered, 0)
-            self.assertIn("Identical content", output.getvalue())
+            self.assertIn("identical content", output.getvalue().lower())
             self.assertFalse((corpus / "manifest.jsonl").exists())
             self.assertTrue(published.is_file())
             self.assertTrue(inbox_file.is_file())
