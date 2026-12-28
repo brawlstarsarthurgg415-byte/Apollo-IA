@@ -108,7 +108,7 @@ class AgentCatalog:
         chosen = list(dict.fromkeys(roles or suggest_roles(clean)))
         if not chosen or any(role not in self.state["roles"] for role in chosen):
             raise ValueError("O plano contém um papel inexistente.")
-        graph_context = " ".join(str(code_graph_context or "").split())[:2400]
+        graph_context = str(code_graph_context or "").replace("\\r\\n", "\\n").strip()[:2400]
         plan = {"id": uuid.uuid4().hex[:10], "description": clean, "roles": chosen,
                 "status": "pending_user_approval", "routing": "keyword_rules_v1_not_ai",
                 "code_graph_context": graph_context,
