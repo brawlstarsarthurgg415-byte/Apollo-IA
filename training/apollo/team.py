@@ -101,15 +101,17 @@ class AgentCatalog:
         self.state["concurrency_limit"] = value
         self.save()
         return value
-    def draft_plan(self, description: str, roles: list[str] | None = None) -> dict[str, Any]:
+    def draft_plan(self, description: str, roles: list[str] | None = None, code_graph_context: str = "") -> dict[str, Any]:
         clean = " ".join(description.split())[:1000]
         if not clean:
             raise ValueError("Descreva a tarefa.")
         chosen = list(dict.fromkeys(roles or suggest_roles(clean)))
         if not chosen or any(role not in self.state["roles"] for role in chosen):
             raise ValueError("O plano contém um papel inexistente.")
+        graph_context = " ".join(str(code_graph_context or "").split())[:2400]
         plan = {"id": uuid.uuid4().hex[:10], "description": clean, "roles": chosen,
                 "status": "pending_user_approval", "routing": "keyword_rules_v1_not_ai",
+                "code_graph_context": graph_context,
                 "created_at": time.time(), "tasks": []}
         for index, role in enumerate(chosen):
             dependencies = []
@@ -138,6 +140,7 @@ class AgentCatalog:
                 "depends_on": dependencies, "workspace": f"workspaces/{task_id}",
                 "status": "queued", "progress": "Na fila; aguardando modelo próprio e executor seguro.",
                 "executor_state": "blocked_no_model_or_safe_executor", "result": None,
+                "code_graph_context": plan.get("code_graph_context", ""),
                 "events": [{"at": time.time(), "status": "queued", "message": "Aprovado para fila; ainda sem execução."}],
             }
             created.append(task)
