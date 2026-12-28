@@ -236,13 +236,17 @@ def build_graph(project_root: str | Path) -> dict[str, Any]:
                         add_edge(f_id, d["id"], "imports_symbol", f"{rel}:{imp['line']}")
 
         for base in item["visitor"].bases:
-            matches = [x for x in defs_by_name.get(base["base"].split(".")[-1], []) if x[1]["kind"] == "class"]
+            base_name = base["base"].split(".")[-1]
             owner = next((d for d in item["visitor"].defs if d["qname"] == base["class"]), None)
-            if owner and len(matches) == 1:
-                add_edge(owner["id"], matches[0][1]["id"], "inherits", f"{rel}:{base['line']}")
-            elif owner and len(matches) > 1:
-                for _, candidate in matches:
-                    add_edge(owner["id"], candidate["id"], "possible_inheritance", f"{rel}:{base['line']}", True)
+            if not owner:
+                continue
+            reference_id = "reference:" + base["base"]
+            add_node(reference_id, kind="base_reference", name=base["base"])
+            add_edge(owner["id"], reference_id, "declares_base", f"{rel}:{base['line']}")
+            matches = [x for x in defs_by_name.get(base_name, []) if x[1]["kind"] == "class"]
+            for _, candidate in matches:
+                add_edge(owner["id"], candidate["id"], "possible_inheritance",
+                         f"{rel}:{base['line']} base={base['base']}", True)
 
         for call in item["visitor"].calls:
             owner = next((d for d in item["visitor"].defs if d["qname"] == call["owner"]), None)
