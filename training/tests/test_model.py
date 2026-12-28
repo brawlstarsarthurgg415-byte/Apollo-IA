@@ -25,9 +25,11 @@ def load_notebook_model_api():
         "model_parameter_count",
     }
     wanted_classes = {"ApolloConfig", "ApolloLM"}
+    wanted_assignments = {"MAX_MODEL_PARAMETERS"}
     selected = []
     found_functions = set()
     found_classes = set()
+    found_assignments = set()
 
     for cell in notebook.get("cells", []):
         if cell.get("cell_type") != "code":
@@ -43,8 +45,16 @@ def load_notebook_model_api():
             elif isinstance(node, ast.ClassDef) and node.name in wanted_classes:
                 selected.append(node)
                 found_classes.add(node.name)
+            elif isinstance(node, ast.Assign):
+                assigned_names = {
+                    target.id for target in node.targets if isinstance(target, ast.Name)
+                }
+                if assigned_names & wanted_assignments:
+                    selected.append(node)
+                    found_assignments.update(assigned_names & wanted_assignments)
 
-    if found_functions != wanted_functions or found_classes != wanted_classes:
+    if (found_functions != wanted_functions or found_classes != wanted_classes
+            or found_assignments != wanted_assignments):
         raise AssertionError(
             "Kaggle notebook is missing its Apollo model/configuration or parameter-budget helpers."
         )
