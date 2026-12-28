@@ -16,7 +16,9 @@ import torch.nn.functional as F
 
 from apollo.model import ApolloConfig, ApolloLM
 from apollo.tokenizer import ByteBPETokenizer
-from apollo.dataset import read_approved_manifest, risk_findings
+from apollo.dataset import (
+    document_content_fingerprints, normalize_project_id, read_approved_manifest, risk_findings,
+)
 from apollo.devices import resolve_device_plan, print_device_plan
 from apollo.runtime import load_config
 from apollo.safe_files import open_regular_file, read_regular_file
@@ -169,7 +171,7 @@ def _manifest_sources(folder: Path, documents: list[tuple[str, str, str]]) -> se
             raise ValueError(f"Manifest SHA-256 mismatch for original file bytes: {filename}")
         seen_files.add(filename)
         ids.add(f"source_id:{row['source_id']}")
-        ids.add(f"project:{row['project'].strip().casefold()}")
+        ids.add(f"project:{normalize_project_id(row['project'])}")
     missing_files = set(expected) - seen_files
     if missing_files:
         raise ValueError("Manifest does not cover every dataset file: " + ", ".join(sorted(missing_files)[:5]))
@@ -275,10 +277,14 @@ def validate_split(train_dir: str | Path, validation_dir: str | Path):
                     "The detector is heuristic; human review remains mandatory."
                 )
 
-    train_hashes = {raw_sha256 for _, _, raw_sha256 in train_docs}
-    train_text_hashes = {hashlib.sha256(text.encode("utf-8")).hexdigest() for _, text, _ in train_docs}
-    repeated = [name for name, text, raw_sha256 in val_docs
-                if raw_sha256 in train_hashes or hashlib.sha256(text.encode("utf-8")).hexdigest() in train_text_hashes]
+    train_content_hashes: set[str] = set()
+    for _name, text, raw_sha256 in train_docs:
+        train_content_hashes.update(document_content_fingerprints(raw_sha256, text))
+    repeated = [
+        name for name, text, raw_sha256 in val_docs
+        if document_content_fingerprints(raw_sha256, text) & train_content_hashes
+    ]
+
     if repeated:
         raise ValueError("Validation data duplicates training content: " + ", ".join(repeated[:5]))
 
