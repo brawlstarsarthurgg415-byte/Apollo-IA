@@ -24,7 +24,7 @@ A partir da raiz do repositório:
 /graph update
 ```
 
-`/graph map [CAMINHO]` cria ou troca o projeto mapeado. `update` reconstrói o mapa inteiro e atualiza o fingerprint de arquivos; não é uma atualização incremental. O arquivo do grafo fica no diretório privado de estado local (`~/.apollo/code_graphs/`, ou `APOLLO_HOME`), não no repositório. Consultas e resumo de contexto são anexados ao prompt da IA principal, ao rascunho do plano e ao contexto do agente de programação. O `AgentCatalog` também propaga o contexto para tarefas aprovadas, para que um divisor/agente futuro possa recebê-lo.
+`/graph map [CAMINHO]` cria ou troca o projeto mapeado. `update` reconstrói o mapa inteiro e atualiza o fingerprint de arquivos; não é uma atualização incremental. O arquivo do grafo fica no diretório privado de estado local (`~/.apollo/code_graphs/`, ou `APOLLO_HOME`), não no repositório. Consultas e resumo de contexto são anexados ao prompt da IA principal, ao rascunho do plano e ao contexto do agente de programação. O `AgentCatalog` também propaga o contexto para tarefas aprovadas, para que um divisor/agente futuro possa recebê-lo. O contexto preserva quebras de linha e é limitado a 2.400 caracteres na persistência dos planos.
 
 ## Termux e limites
 
