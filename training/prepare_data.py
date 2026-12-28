@@ -31,17 +31,29 @@ def collect(manifest_path: Path, source_id: str | None = None):
 
 
 def approved_source_ids() -> dict[tuple[str, str], str]:
-    """Map source/project identities to one split, rejecting case-only split leaks."""
+    """Return existing identities and fail if any trainer identity crosses splits."""
     found = {}
+    sources_by_split = {"corpus": set(), "validation": set()}
+    projects_by_split = {"corpus": set(), "validation": set()}
     for directory in (DATA / "corpus", DATA / "validation"):
         for item in read_approved_manifest(directory / "manifest.jsonl", directory.name):
-            key = (item["source_id"], normalize_project_id(item["project"]))
-            previous = found.get(key)
-            if previous is not None and previous != directory.name:
-                raise ValueError(
-                    "The same source/project already appears in both training and validation."
-                )
-            found[key] = directory.name
+            source_id = item["source_id"]
+            project_id = normalize_project_id(item["project"])
+            sources_by_split[directory.name].add(source_id)
+            projects_by_split[directory.name].add(project_id)
+            found[(source_id, project_id)] = directory.name
+
+    source_overlap = sources_by_split["corpus"] & sources_by_split["validation"]
+    project_overlap = projects_by_split["corpus"] & projects_by_split["validation"]
+    if source_overlap or project_overlap:
+        identities = sorted(
+            [f"source_id:{value}" for value in source_overlap]
+            + [f"project:{value}" for value in project_overlap]
+        )
+        raise ValueError(
+            "The existing manifests contain source/project identities in both training and validation: "
+            + ", ".join(identities[:5])
+        )
     return found
 
 
@@ -86,6 +98,27 @@ def _split_content_fingerprints(directory: Path) -> dict[str, set[str]]:
                 hashlib.sha256(raw).hexdigest(), decoded
             )
     return fingerprints
+
+
+def _assert_existing_splits_independent(data_root: Path) -> None:
+    """Reject any pre-existing exact-content overlap before promotion or recovery."""
+    train = _split_content_fingerprints(Path(data_root) / "corpus")
+    validation = _split_content_fingerprints(Path(data_root) / "validation")
+    train_index = {}
+    for filename, hashes in train.items():
+        for digest in hashes:
+            train_index.setdefault(digest, []).append(filename)
+    collisions = []
+    for validation_name, hashes in validation.items():
+        for digest in hashes:
+            for train_name in train_index.get(digest, []):
+                collisions.append((train_name, validation_name))
+    if collisions:
+        details = [f"{train_name} ↔ {validation_name}" for train_name, validation_name in collisions[:5]]
+        raise ValueError(
+            "Existing training/validation directories already contain identical content: "
+            + ", ".join(details)
+        )
 
 
 def _assert_no_cross_split_content(
@@ -231,6 +264,7 @@ def recover_published_orphans(data_root: Path) -> int:
             try:
                 with exclusive_file_lock(data_root / ".promotion.lock"):
                     current = approved_source_ids()
+                    _assert_existing_splits_independent(data_root)
                     project_id = normalize_project_id(meta["project"])
                     other_splits = {
                         old_split for (source_id, project), old_split in current.items()
@@ -372,6 +406,7 @@ def review():
         try:
             with exclusive_file_lock(DATA / ".promotion.lock"):
                 current = approved_source_ids()
+                _assert_existing_splits_independent(DATA)
                 previous_splits = {
                     old_split for old_key, old_split in current.items()
                     if key[0] == old_key[0] or key[1] == old_key[1]
