@@ -30,7 +30,7 @@ A partir da raiz do repositório:
 
 O fallback só usa recursos da biblioteca padrão Python e tenta utilizar `O_NOFOLLOW`, `O_DIRECTORY` e `dir_fd`. Em plataformas Android/Python que não ofereçam essas primitivas, o mapeamento falha fechado com erro explícito. O scanner não indexa JavaScript, Kotlin, Java, C/C++, SQL ou dependências instaladas. Também não é análise semântica completa: reflexão, monkey-patching, imports dinâmicos e despacho por string podem não aparecer. O fingerprint permite detectar que arquivos mudaram, mas o usuário deve executar `/graph update` após alterações.
 
-O mapa melhora a navegação estrutural, mas não demonstra maior qualidade de código. Não use relações inferidas como fato sem abrir e verificar o código.
+O mapa oferece contexto estrutural para navegação; ganho de produtividade ou qualidade de código ainda não foi medido. Não use relações inferidas como fato sem abrir e verificar o código.
 
 ## Segurança
 
