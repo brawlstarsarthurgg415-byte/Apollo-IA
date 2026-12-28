@@ -4,7 +4,7 @@ from pathlib import Path
 from contextlib import redirect_stdout
 from io import StringIO
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from apollo.cli import ApolloShell
 
@@ -144,6 +144,49 @@ class CodeGraphTests(unittest.TestCase):
             shell.command("/graph update")
         after = shell._load_code_graph()["project_fingerprint"]
         self.assertNotEqual(before, after)
+
+    def test_main_chat_prompt_receives_graph_context(self):
+        shell = object.__new__(ApolloShell)
+        shell.inference = Mock()
+        shell.inference.generate.return_value = "42"
+        shell.config = {"memory_recall_enabled": False}
+        shell.team = SimpleNamespace(
+            snapshot=lambda: {"registered_agents": 0, "queued_tasks": 0},
+            state={"tasks": []},
+        )
+        shell.chat_history = []
+        shell.last_failed_chat = None
+        shell.recent_agent_runs = lambda: []
+        shell._code_graph_context = lambda task: "Grafo AST local: file:training/apollo/cli.py"
+        profile = {
+            "assistant_name": "Apollo",
+            "tone": "natural, claro e direto em português brasileiro",
+            "user_call_name": "",
+            "custom_instructions": "",
+        }
+        with patch("apollo.cli.get_profile", return_value=profile):
+            shell.chat("Localize draft_plan")
+        prompt = shell.inference.generate.call_args.args[0]
+        self.assertIn("Grafo AST local", prompt["code_graph"])
+
+    def test_programming_agent_receives_graph_context(self):
+        shell = object.__new__(ApolloShell)
+        shell.inference = object()
+        shell.team = SimpleNamespace(
+            snapshot=lambda: {"registered_agents": 0, "queued_tasks": 0},
+            state={"tasks": []},
+        )
+        shell._code_graph_context = lambda task: "Grafo AST local: symbol:team.py::draft_plan"
+        result = {
+            "task_id": "task-1",
+            "status": "awaiting_review_and_isolated_validation",
+            "artifact": "proposal.md",
+        }
+        with patch("apollo.cli.ProgrammingAgent") as agent_class:
+            agent_class.return_value.run.return_value = result
+            shell.run_agent(["run", "programming", "Localize draft_plan"])
+        summary = agent_class.return_value.run.call_args.args[1]
+        self.assertIn("Grafo AST local", summary)
 
     def test_persistence_and_fingerprint_refresh_when_project_changes(self):
         graph = build_graph(self.root)
