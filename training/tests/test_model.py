@@ -131,6 +131,7 @@ class ModelParameterBudgetTests(unittest.TestCase):
 
     def test_main_model_revalidates_mutated_config_before_allocating_tensors(self):
         config = ApolloConfig(**dict(self.SMALL_CONFIG, width=320, heads=1))
+        config.MAX_PARAMETERS = 100_000_000  # instance shadow must not raise the hard ceiling
         config.vocab_size = 65_536
         with mock.patch("apollo.model.nn.Embedding") as embedding:
             with self.assertRaisesRegex(ValueError, "limite local"):

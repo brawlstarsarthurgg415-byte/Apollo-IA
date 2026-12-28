@@ -3,6 +3,9 @@ import torch
 from torch import nn
 
 
+MAX_MODEL_PARAMETERS = 20_000_000
+
+
 def estimate_unique_parameter_count(vocab_size, context, width, layers):
     """Estimate trainable parameters, counting the tied token/head matrix once."""
     return (
@@ -48,7 +51,7 @@ def count_unique_parameters(model):
 
 
 class ApolloConfig:
-    MAX_PARAMETERS = 20_000_000
+    MAX_PARAMETERS = MAX_MODEL_PARAMETERS
 
     def __init__(self, vocab_size, context=128, width=128, layers=4, heads=4, dropout=0.1):
         self.vocab_size = vocab_size
@@ -64,7 +67,7 @@ class ApolloConfig:
         """Revalidate mutable config fields before model allocation."""
         return validate_model_config(
             self.vocab_size, self.context, self.width, self.layers,
-            self.heads, self.dropout, self.MAX_PARAMETERS
+            self.heads, self.dropout, MAX_MODEL_PARAMETERS
         )
 
     @property
