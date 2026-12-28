@@ -104,6 +104,25 @@ class CodeGraphTests(unittest.TestCase):
         self.assertTrue(tasks)
         self.assertTrue(all(task["code_graph_context"] == with_map[:2400] for task in tasks))
 
+    def test_actual_apollo_repository_map_finds_plan_dependency(self):
+        project_root = Path(__file__).resolve().parents[2]
+        graph = build_graph(project_root)
+        self.assertGreater(graph["file_count"], 10)
+        self.assertIn("training/apollo/team.py", locate_files(graph, "draft_plan"))
+        self.assertTrue(any(
+            edge["relation"] == "imports"
+            and edge["source"] == "file:training/apollo/cli.py"
+            and edge["target"] == "file:training/apollo/team.py"
+            and edge["status"] == "EXTRACTED"
+            for edge in graph["edges"]
+        ))
+
+        task = "draft_plan code_graph_context"
+        without_map = task_context(None, task)
+        with_map = task_context(graph, task)
+        self.assertNotEqual(without_map, with_map)
+        self.assertIn("Grafo AST local", with_map)
+
     def test_real_cli_graph_command_maps_locates_and_refreshes(self):
         shell = object.__new__(ApolloShell)
         shell.jobs = SimpleNamespace(directory=self.root / "apollo-home")
