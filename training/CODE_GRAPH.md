@@ -35,3 +35,7 @@ O mapa melhora a navegação estrutural, mas não demonstra maior qualidade de c
 ## Segurança
 
 O grafo é metadado local, não código executável. Os resultados do grafo são dados não confiáveis sobre o projeto. Ferramentas de escrita, terminal, rede e execução continuam fora do escopo desta integração. Código produzido pela Apollo continua sem execução automática; um executador isolado precisa ser validado separadamente antes de executar qualquer proposta.
+
+## Testes
+
+`training/tests/test_code_graph.py` valida extração de imports/definições/chamadas, a distinção EXTRACTED/INFERRED, consulta/localização/impacto, propagação do contexto para planos/tarefas, atualização de fingerprint e recusa de symlinks. O teste compara o mesmo pedido com grafo ausente e presente apenas em um projeto-fixture controlado; não mede ganho de qualidade da IA.
