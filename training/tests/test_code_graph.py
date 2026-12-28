@@ -1,6 +1,12 @@
 import tempfile
 import unittest
 from pathlib import Path
+from contextlib import redirect_stdout
+from io import StringIO
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from apollo.cli import ApolloShell
 
 from apollo.code_graph import (
     build_graph, impact_analysis, load_graph, locate_files, query_graph,
@@ -86,12 +92,39 @@ class CodeGraphTests(unittest.TestCase):
         self.assertNotEqual(without, with_map)
 
         catalog = AgentCatalog(self.root / "apollo-state")
-        plan = catalog.draft_plan("Atualizar o planejamento da CLI",
-                                  code_graph_context=with_map)
-        self.assertEqual(plan["code_graph_context"], with_map[:2400])
-        tasks = catalog.approve_plan(plan["id"])
+        plan_without = catalog.draft_plan(
+            "Atualizar o planejamento da CLI", code_graph_context=without
+        )
+        plan_with = catalog.draft_plan(
+            "Atualizar o planejamento da CLI", code_graph_context=with_map
+        )
+        self.assertIn("Grafo local indisponível", plan_without["code_graph_context"])
+        self.assertIn("Grafo AST local", plan_with["code_graph_context"])
+        tasks = catalog.approve_plan(plan_with["id"])
         self.assertTrue(tasks)
         self.assertTrue(all(task["code_graph_context"] == with_map[:2400] for task in tasks))
+
+    def test_real_cli_graph_command_maps_locates_and_refreshes(self):
+        shell = object.__new__(ApolloShell)
+        shell.jobs = SimpleNamespace(directory=self.root / "apollo-home")
+        shell.config = {}
+        with patch("apollo.cli.save_config"):
+            shell.graph_command(["map", str(self.root)])
+        self.assertIsNotNone(shell._load_code_graph())
+        self.assertIn("Grafo AST local", shell._code_graph_context("Engine"))
+        output = StringIO()
+        with redirect_stdout(output):
+            shell.command("/graph locate Engine")
+        self.assertIn("src/apollo/core.py", output.getvalue())
+
+        before = shell._load_code_graph()["project_fingerprint"]
+        (self.root / "src" / "apollo" / "new_cli.py").write_text(
+            "def command_entry():\n    return 1\n", encoding="utf-8"
+        )
+        with patch("apollo.cli.save_config"):
+            shell.command("/graph update")
+        after = shell._load_code_graph()["project_fingerprint"]
+        self.assertNotEqual(before, after)
 
     def test_persistence_and_fingerprint_refresh_when_project_changes(self):
         graph = build_graph(self.root)
