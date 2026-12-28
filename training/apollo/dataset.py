@@ -19,6 +19,21 @@ ALLOWED_EXTENSIONS = {".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".go", ".rs"
 MAX_BYTES = 1_000_000
 USER_AGENT = "ApolloIA-DataCollector/0.1"
 
+def normalize_project_id(value: str) -> str:
+    """Canonical project identity shared by intake, promotion and training."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Project ID must be a non-empty string.")
+    return value.strip().casefold()
+
+
+def document_content_fingerprints(raw_sha256: str, decoded_text: str) -> set[str]:
+    """Match the trainer's exact-byte and decoded-text duplicate checks."""
+    return {
+        raw_sha256,
+        hashlib.sha256(decoded_text.encode("utf-8")).hexdigest(),
+    }
+
+
 
 class SameHostRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
