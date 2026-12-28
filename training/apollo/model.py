@@ -3,6 +3,28 @@ import torch
 from torch import nn
 
 
+def estimate_unique_parameter_count(vocab_size, context, width, layers):
+    """Estimate trainable parameters, counting the tied token/head matrix once."""
+    return (
+        vocab_size * width
+        + context * width
+        + layers * (12 * width * width + 13 * width)
+        + 2 * width  # final LayerNorm weight and bias
+    )
+
+
+def count_unique_parameters(model):
+    """Count each Parameter object once, including intentionally tied weights."""
+    seen = set()
+    total = 0
+    for parameter in model.parameters():
+        identity = id(parameter)
+        if identity not in seen:
+            seen.add(identity)
+            total += parameter.numel()
+    return total
+
+
 class ApolloConfig:
     MAX_PARAMETERS = 20_000_000
 
@@ -22,7 +44,7 @@ class ApolloConfig:
             raise ValueError("width must be divisible by heads")
         if isinstance(dropout, bool) or not isinstance(dropout, (int, float)) or not 0 <= dropout < 1:
             raise ValueError("dropout precisa ficar no intervalo [0, 1).")
-        estimated = vocab_size * width + context * width + layers * (12 * width * width + 13 * width)
+        estimated = estimate_unique_parameter_count(vocab_size, context, width, layers)
         if estimated > self.MAX_PARAMETERS:
             raise ValueError(f"Configuração estima {estimated:,} parâmetros; limite local: {self.MAX_PARAMETERS:,}.")
         self.vocab_size = vocab_size
@@ -31,6 +53,12 @@ class ApolloConfig:
         self.layers = layers
         self.heads = heads
         self.dropout = float(dropout)
+
+    @property
+    def estimated_parameter_count(self):
+        return estimate_unique_parameter_count(
+            self.vocab_size, self.context, self.width, self.layers
+        )
 
     def to_dict(self):
         return vars(self).copy()
