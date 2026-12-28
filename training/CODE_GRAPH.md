@@ -2,33 +2,33 @@
 
 ## O que está implementado
 
-A Apollo inclui um analisador de fallback baseado em \`ast\` da biblioteca padrão do Python. Ele **não é Graphify**. O Graphify não estava instalado/disponível no ambiente de desenvolvimento, e a resolução de DNS impediu instalar/baixar suas dependências. O fallback não requer pacotes externos, não importa nem executa os módulos do projeto, e foi escolhido para manter a operação local e sem custo.
+A Apollo inclui um analisador de fallback baseado em `ast` da biblioteca padrão do Python. Ele **não é Graphify**. O Graphify não estava instalado/disponível no ambiente de desenvolvimento, e a resolução de DNS impediu instalar/baixar suas dependências. O fallback não requer pacotes externos, não importa nem executa os módulos do projeto, e foi escolhido para manter a operação local e sem custo.
 
-O scanner percorre arquivos \`.py\` e \`.pyi\`, ignora diretórios de ambiente, caches, dependências, datasets e resultados, limita tamanho/quantidade de arquivos e recusa links simbólicos durante a leitura. O grafo inclui arquivos, classes, funções e relações de importação.
+O scanner percorre arquivos `.py` e `.pyi`, ignora diretórios de ambiente, caches, dependências, datasets e resultados, limita tamanho/quantidade de arquivos e recusa links simbólicos durante a leitura. O grafo inclui arquivos, classes, funções e relações de importação.
 
 ## Como distinguir evidência
 
-- \`EXTRACTED\`: evidência sintática direta, por exemplo \`import\`, \`from ... import ...\`, definição de função/classe, chamada explícita de \`self\`/\`cls\` resolvida no mesmo escopo de classe, e declaração sintática de uma classe-base.
-- \`INFERRED\`: associação por nome, por exemplo uma chamada comum que pode corresponder a várias funções, ou a resolução de um nome de classe-base para uma definição candidata. É hipótese, não prova. Abra o arquivo e confira a linha indicada antes de tratar a relação como dependência real.
+- `EXTRACTED`: evidência sintática direta, por exemplo `import`, `from ... import ...`, definição de função/classe, chamada explícita de `self`/`cls` resolvida no mesmo escopo de classe, e declaração sintática de uma classe-base.
+- `INFERRED`: associação por nome, por exemplo uma chamada comum que pode corresponder a várias funções, ou a resolução de um nome de classe-base para uma definição candidata. É hipótese, não prova. Abra o arquivo e confira a linha indicada antes de tratar a relação como dependência real.
 - Relações com módulos externos ou que não puderam ser resolvidos permanecem como nós externos/não resolvidos; o scanner não tenta consultar a rede.
 
 ## CLI
 
 A partir da raiz do repositório:
 
-\`\`\`text
+```text
 /graph map
 /graph query ApolloShell
 /graph locate draft_plan
 /graph impact training/apollo/cli.py
 /graph update
-\`\`\`
+```
 
-\`/graph map [CAMINHO]\` cria ou troca o projeto mapeado. \`update\` reconstrói o mapa inteiro e atualiza o fingerprint de arquivos; não é uma atualização incremental. O arquivo do grafo fica no diretório privado de estado local (\`~/.apollo/code_graphs/\`, ou \`APOLLO_HOME\`), não no repositório. Consultas e resumo de contexto são anexados ao prompt da IA principal, ao rascunho do plano e ao contexto do agente de programação. O \`AgentCatalog\` também propaga o contexto para tarefas aprovadas, para que um divisor/agente futuro possa recebê-lo.
+`/graph map [CAMINHO]` cria ou troca o projeto mapeado. `update` reconstrói o mapa inteiro e atualiza o fingerprint de arquivos; não é uma atualização incremental. O arquivo do grafo fica no diretório privado de estado local (`~/.apollo/code_graphs/`, ou `APOLLO_HOME`), não no repositório. Consultas e resumo de contexto são anexados ao prompt da IA principal, ao rascunho do plano e ao contexto do agente de programação. O `AgentCatalog` também propaga o contexto para tarefas aprovadas, para que um divisor/agente futuro possa recebê-lo.
 
 ## Termux e limites
 
-O fallback só usa recursos da biblioteca padrão Python e tenta utilizar \`O_NOFOLLOW\`, \`O_DIRECTORY\` e \`dir_fd\`. Em plataformas Android/Python que não ofereçam essas primitivas, o mapeamento falha fechado com erro explícito. O scanner não indexa JavaScript, Kotlin, Java, C/C++, SQL ou dependências instaladas. Também não é análise semântica completa: reflexão, monkey-patching, imports dinâmicos e despacho por string podem não aparecer. O fingerprint permite detectar que arquivos mudaram, mas o usuário deve executar \`/graph update\` após alterações.
+O fallback só usa recursos da biblioteca padrão Python e tenta utilizar `O_NOFOLLOW`, `O_DIRECTORY` e `dir_fd`. Em plataformas Android/Python que não ofereçam essas primitivas, o mapeamento falha fechado com erro explícito. O scanner não indexa JavaScript, Kotlin, Java, C/C++, SQL ou dependências instaladas. Também não é análise semântica completa: reflexão, monkey-patching, imports dinâmicos e despacho por string podem não aparecer. O fingerprint permite detectar que arquivos mudaram, mas o usuário deve executar `/graph update` após alterações.
 
 O mapa melhora a navegação estrutural, mas não demonstra maior qualidade de código. Não use relações inferidas como fato sem abrir e verificar o código.
 
