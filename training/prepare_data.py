@@ -2,10 +2,15 @@
 import argparse
 import hashlib
 import json
+import os
 import re
+import stat
 from pathlib import Path
 
-from apollo.dataset import (MAX_BYTES, collect_one, read_jsonl, read_approved_manifest, risk_findings, validate_manifest_record, validate_source)
+from apollo.dataset import (
+    MAX_BYTES, collect_one, document_content_fingerprints, normalize_project_id,
+    read_jsonl, read_approved_manifest, risk_findings, validate_manifest_record, validate_source,
+)
 from apollo.safe_files import (
     exclusive_file_lock, read_regular_file, unlink_regular_file, write_new_regular_file, write_regular_file,
 )
@@ -26,11 +31,80 @@ def collect(manifest_path: Path, source_id: str | None = None):
 
 
 def approved_source_ids() -> dict[tuple[str, str], str]:
+    """Map source/project identities to one split, rejecting case-only split leaks."""
     found = {}
     for directory in (DATA / "corpus", DATA / "validation"):
         for item in read_approved_manifest(directory / "manifest.jsonl", directory.name):
-            found[(item["source_id"], item["project"])] = directory.name
+            key = (item["source_id"], normalize_project_id(item["project"]))
+            previous = found.get(key)
+            if previous is not None and previous != directory.name:
+                raise ValueError(
+                    "The same source/project already appears in both training and validation."
+                )
+            found[key] = directory.name
     return found
+
+
+def _split_content_fingerprints(directory: Path) -> dict[str, set[str]]:
+    """Read every split .txt file using the same byte/text fingerprints as train.py."""
+    directory = Path(directory)
+    try:
+        root_info = directory.lstat()
+    except FileNotFoundError:
+        return {}
+    if not stat.S_ISDIR(root_info.st_mode):
+        raise ValueError(f"Dataset split path is not a real directory: {directory}")
+
+    fingerprints = {}
+
+    def walk_error(error):
+        raise error
+
+    for current, directories, filenames in os.walk(
+        directory, topdown=True, followlinks=False, onerror=walk_error
+    ):
+        current_path = Path(current)
+        for name in list(directories):
+            info = (current_path / name).lstat()
+            if not stat.S_ISDIR(info.st_mode):
+                raise ValueError(
+                    f"Dataset contains a non-directory or symbolic-link directory: {current_path / name}"
+                )
+        for name in filenames:
+            if not name.lower().endswith(".txt"):
+                continue
+            path = current_path / name
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError(f"Dataset text entry is not a regular file: {path}")
+            raw = read_regular_file(path, 20_000_000)
+            try:
+                decoded = raw.decode("utf-8", errors="strict")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"Dataset text entry is not valid UTF-8: {path}") from exc
+            fingerprints[path.relative_to(directory).as_posix()] = document_content_fingerprints(
+                hashlib.sha256(raw).hexdigest(), decoded
+            )
+    return fingerprints
+
+
+def _assert_no_cross_split_content(
+    data_root: Path, split: str, candidate: bytes, candidate_name: str
+) -> None:
+    """Refuse exact byte or decoded-text overlap with any file in the opposite split."""
+    other_split = "validation" if split == "corpus" else "corpus"
+    try:
+        decoded = candidate.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError("Candidate is not valid UTF-8; cross-split content check refused.") from exc
+    candidate_hashes = document_content_fingerprints(hashlib.sha256(candidate).hexdigest(), decoded)
+    existing = _split_content_fingerprints(Path(data_root) / other_split)
+    collisions = [name for name, hashes in existing.items() if candidate_hashes & hashes]
+    if collisions:
+        raise ValueError(
+            f"Identical content for {candidate_name} already exists in {other_split}: "
+            + ", ".join(sorted(collisions)[:5])
+        )
 
 
 def _source_slug(source_id: str) -> str:
@@ -157,12 +231,14 @@ def recover_published_orphans(data_root: Path) -> int:
             try:
                 with exclusive_file_lock(data_root / ".promotion.lock"):
                     current = approved_source_ids()
+                    project_id = normalize_project_id(meta["project"])
                     other_splits = {
                         old_split for (source_id, project), old_split in current.items()
-                        if source_id == meta["source_id"] or project == meta["project"]
+                        if source_id == meta["source_id"] or project == project_id
                     }
-                    if other_splits and split not in other_splits:
+                    if any(old_split != split for old_split in other_splits):
                         raise ValueError("A mesma fonte/projeto já aparece no outro split.")
+                    _assert_no_cross_split_content(data_root, split, content, published.name)
                     refreshed = read_approved_manifest(manifest_path, split)
                     if any(row["file"] == published.name for row in refreshed):
                         print(f"Já reconciliado por outra instância: {published.name}.")
@@ -266,7 +342,11 @@ def review():
         if findings:
             print("REJEITADO: indicadores de segredos/dados pessoais: " + ", ".join(findings))
             continue
-        key = (str(meta.get("source_id", "")), str(meta.get("project", "")))
+        try:
+            key = (str(meta.get("source_id", "")), normalize_project_id(meta.get("project")))
+        except ValueError as exc:
+            print(f"REJEITADO: metadados sem identificador de projeto válido: {exc}")
+            continue
         print("Prévia (até 350 caracteres):")
         print(text[:350].replace("\x00", "�"))
         choice = input("Treino [t], validação independente [v], excluir exemplo [d] ou ignorar [Enter]? ").strip().lower()
@@ -296,8 +376,13 @@ def review():
                     old_split for old_key, old_split in current.items()
                     if key[0] == old_key[0] or key[1] == old_key[1]
                 }
-                if previous_splits and split not in previous_splits:
+                if any(old_split != split for old_split in previous_splits):
                     print("REJEITADO: o mesmo source_id/projeto já está no outro split.")
+                    continue
+                try:
+                    _assert_no_cross_split_content(DATA, split, original_bytes, path.name)
+                except ValueError as exc:
+                    print(f"REJEITADO: {exc}")
                     continue
 
                 target = DATA / split
