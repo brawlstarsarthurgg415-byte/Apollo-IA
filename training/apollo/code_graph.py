@@ -127,6 +127,8 @@ def _read_source(path: Path, root: Path) -> bytes:
 
 def _module(path: Path) -> str:
     parts = list(path.with_suffix("").parts)
+    if parts and parts[0] in {"src", "training"}:
+        parts.pop(0)
     if parts and parts[-1] == "__init__":
         parts.pop()
     return ".".join(parts)
@@ -316,7 +318,9 @@ def locate_files(graph: dict[str, Any], query: str, limit: int = 20) -> list[str
 
 def impact_analysis(graph: dict[str, Any], path: str) -> dict[str, Any]:
     path = path.replace("\\", "/").removeprefix("file:")
-    ids = {n["id"] for n in graph["nodes"] if n.get("kind") == "file" and n.get("path", "").endswith(path)}
+    matching = [n for n in graph["nodes"] if n.get("path", "").endswith(path)]
+    ids = {n["id"] for n in matching if n.get("kind") == "file"}
+    ids.update(n["id"] for n in matching if n.get("kind") in {"class", "function"})
     if not ids:
         return {"found": False, "extracted": [], "inferred": []}
     edges = [e for e in graph["edges"] if e["source"] in ids or e["target"] in ids]
