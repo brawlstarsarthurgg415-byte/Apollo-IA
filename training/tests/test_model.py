@@ -130,7 +130,7 @@ class ModelParameterBudgetTests(unittest.TestCase):
             ApolloConfig(**over_limit)
 
     def test_main_model_revalidates_mutated_config_before_allocating_tensors(self):
-        config = ApolloConfig(**self.SMALL_CONFIG)
+        config = ApolloConfig(**dict(self.SMALL_CONFIG, width=320, heads=1))
         config.vocab_size = 65_536
         with mock.patch("apollo.model.nn.Embedding") as embedding:
             with self.assertRaisesRegex(ValueError, "limite local"):
@@ -141,12 +141,30 @@ class ModelParameterBudgetTests(unittest.TestCase):
         namespace = load_notebook_model_api()
         NotebookConfig = namespace["ApolloConfig"]
         NotebookLM = namespace["ApolloLM"]
-        config = NotebookConfig(**self.SMALL_CONFIG)
+        config = NotebookConfig(**dict(self.SMALL_CONFIG, width=320, heads=1))
         config.vocab_size = 65_536
         with mock.patch.object(nn, "Embedding") as embedding:
             with self.assertRaisesRegex(ValueError, "limite local"):
                 NotebookLM(config)
             embedding.assert_not_called()
+
+
+    def test_main_model_keeps_validated_config_snapshot(self):
+        config = ApolloConfig(**self.SMALL_CONFIG)
+        model = ApolloLM(config)
+        config.context = 8192
+        self.assertEqual(model.config.context, self.SMALL_CONFIG["context"])
+        self.assertIsNot(model.config, config)
+
+    def test_notebook_model_keeps_validated_config_snapshot(self):
+        namespace = load_notebook_model_api()
+        NotebookConfig = namespace["ApolloConfig"]
+        NotebookLM = namespace["ApolloLM"]
+        config = NotebookConfig(**self.SMALL_CONFIG)
+        model = NotebookLM(config)
+        config.context = 8192
+        self.assertEqual(model.config.context, self.SMALL_CONFIG["context"])
+        self.assertIsNot(model.config, config)
 
     def test_actual_notebook_model_matches_main_model_parameter_count(self):
         namespace = load_notebook_model_api()
