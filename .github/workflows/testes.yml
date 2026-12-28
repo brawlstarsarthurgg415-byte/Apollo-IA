@@ -38,12 +38,23 @@ jobs:
         run: |
           cd training
           python synthetic_smoke.py --workspace "$RUNNER_TEMP/apollo-synthetic-smoke" --emit-base64
-      - name: Publicar checkpoint sintético temporário
+      - name: Avaliar tarefas inéditas após o treino sintético
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
+        run: |
+          cd training
+          python evaluate_code_tasks.py \
+            --checkpoint "$RUNNER_TEMP/apollo-synthetic-smoke/apollo-run/checkpoint.pt" \
+            --tasks evaluation/code_tasks.jsonl \
+            --output "$RUNNER_TEMP/apollo-synthetic-smoke/code-evaluation/results.json" \
+            --gpu-mode auto
+      - name: Publicar checkpoint e avaliação sintética
         if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
         uses: actions/upload-artifact@v4
         with:
           name: apollo-synthetic-checkpoint
-          path: ${{ runner.temp }}/apollo-synthetic-smoke/apollo-synthetic-checkpoint.zip
+          path: |
+            ${{ runner.temp }}/apollo-synthetic-smoke/apollo-synthetic-checkpoint.zip
+            ${{ runner.temp }}/apollo-synthetic-smoke/code-evaluation/results.json
           if-no-files-found: error
           retention-days: 7
       - name: Validar sintaxe Python
