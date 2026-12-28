@@ -422,5 +422,17 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
             self.assertEqual(model.last_prompt["code_graph_status"], "removed_for_context")
             self.assertIn("code_graph", model.last_prompt["dropped_sections"])
 
+
+    def test_failed_generation_clears_previous_prompt_diagnostics(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            model = ApolloInference(self._checkpoint(root), gpu_mode="one", gpu_index=999)
+            model.prepare_prompt({"task": "Teste", "code_graph": "GRAFO-ANTERIOR"})
+            self.assertEqual(model.last_prompt["code_graph_status"], "included")
+            with self.assertRaisesRegex(ValueError, "max_new_tokens"):
+                model.generate({"task": "Nova chamada inválida"}, max_new_tokens=0)
+            self.assertEqual(model.last_prompt, {})
+            self.assertEqual(model.last_generation, {})
+
 if __name__ == "__main__":
     unittest.main()

@@ -266,8 +266,9 @@ class ApolloInference:
 
     def generate(self, prompt, max_new_tokens=96, temperature=0.0):
         """Generate a continuation; generated code is never executed."""
-        # Failed calls must never expose metrics left by a previous generation.
+        # Failed calls must never expose prompt diagnostics or metrics from a prior call.
         self.last_generation = {}
+        self.last_prompt = {}
         if isinstance(max_new_tokens, bool) or not 1 <= int(max_new_tokens) <= 512:
             raise ValueError("max_new_tokens precisa ficar entre 1 e 512.")
         if not 0.0 <= float(temperature) <= 2.0:
