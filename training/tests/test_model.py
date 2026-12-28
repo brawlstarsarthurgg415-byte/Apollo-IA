@@ -143,6 +143,7 @@ class ModelParameterBudgetTests(unittest.TestCase):
         NotebookConfig = namespace["ApolloConfig"]
         NotebookLM = namespace["ApolloLM"]
         config = NotebookConfig(**dict(self.SMALL_CONFIG, width=320, heads=1))
+        config.MAX_PARAMETERS = 100_000_000  # instance shadow must not raise the hard ceiling
         config.vocab_size = 65_536
         with mock.patch.object(nn, "Embedding") as embedding:
             with self.assertRaisesRegex(ValueError, "limite local"):
