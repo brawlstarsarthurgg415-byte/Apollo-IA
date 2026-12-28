@@ -227,6 +227,64 @@ class PrepareDataEndToEndTests(unittest.TestCase):
         )
         return candidate, content
 
+    def test_review_refuses_preexisting_project_case_only_leak_between_manifests(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            self._write_approved_split(
+                data_root, "corpus", "existing-train", "ApolloCode/SharedRepo",
+                b"def existing_training_fixture(): return 8\n",
+            )
+            self._write_approved_split(
+                data_root, "validation", "existing-validation", "apollocode/sharedrepo",
+                b"def existing_validation_fixture(): return 9\n",
+            )
+            candidate, _content = self._write_inbox_candidate(
+                data_root, "unrelated-candidate", "unrelated-project"
+            )
+            output = io.StringIO()
+            with (
+                patch.object(prepare_data, "DATA", data_root),
+                patch("builtins.input") as prompt,
+                contextlib.redirect_stdout(output),
+            ):
+                prepare_data.review()
+
+            prompt.assert_not_called()
+            self.assertIn("existing manifests contain source/project identities", output.getvalue())
+            self.assertTrue(candidate.is_file())
+
+    def test_review_refuses_preexisting_identical_content_between_splits(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            already_leaked = b"def same_existing_fixture(): return 31\n"
+            self._write_approved_split(
+                data_root, "corpus", "existing-train", "training-project",
+                already_leaked,
+            )
+            self._write_approved_split(
+                data_root, "validation", "existing-validation", "validation-project",
+                already_leaked,
+            )
+            candidate, _content = self._write_inbox_candidate(
+                data_root, "unrelated-candidate", "unrelated-project"
+            )
+            output = io.StringIO()
+            with (
+                patch.object(prepare_data, "DATA", data_root),
+                patch("builtins.input", return_value="t"),
+                contextlib.redirect_stdout(output),
+            ):
+                prepare_data.review()
+
+            self.assertIn("Existing training/validation directories already contain identical content", output.getvalue())
+            self.assertEqual(
+                len((data_root / "corpus" / "manifest.jsonl").read_text(encoding="utf-8").splitlines()),
+                1,
+            )
+            self.assertTrue(candidate.is_file())
+
     def test_review_rejects_project_id_case_variant_in_opposite_split(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
