@@ -10,7 +10,7 @@ from apollo.cli import ApolloShell
 
 from apollo.code_graph import (
     build_graph, impact_analysis, load_graph, locate_files, query_graph,
-    save_graph, task_context,
+    save_graph, task_context, ensure_graph_current, GraphStaleError,
 )
 from apollo.team import AgentCatalog
 
@@ -140,6 +140,9 @@ class CodeGraphTests(unittest.TestCase):
         (self.root / "src" / "apollo" / "new_cli.py").write_text(
             "def command_entry():\n    return 1\n", encoding="utf-8"
         )
+        self.assertIn("Mapa desatualizado", shell._code_graph_context("Engine"))
+        with self.assertRaises(GraphStaleError):
+            shell._load_code_graph()
         with patch("apollo.cli.save_config"):
             shell.command("/graph update")
         after = shell._load_code_graph()["project_fingerprint"]
@@ -186,7 +189,9 @@ class CodeGraphTests(unittest.TestCase):
             agent_class.return_value.run.return_value = result
             shell.run_agent(["run", "programming", "Localize draft_plan"])
         summary = agent_class.return_value.run.call_args.args[1]
-        self.assertIn("Grafo AST local", summary)
+        graph_context = agent_class.return_value.run.call_args.kwargs["code_graph_context"]
+        self.assertNotIn("Grafo AST local", summary)
+        self.assertIn("Grafo AST local", graph_context)
 
     def test_persistence_and_fingerprint_refresh_when_project_changes(self):
         graph = build_graph(self.root)
@@ -212,6 +217,49 @@ class CodeGraphTests(unittest.TestCase):
         self.assertFalse(any(n.get("path") == "src/apollo/linked.py" for n in graph["nodes"]))
         self.assertTrue(any("symlink" in warning for warning in graph["warnings"]))
 
+
+
+    def test_from_dot_import_resolves_child_module(self):
+        package = self.root / "src" / "apollo"
+        (package / "helper.py").write_text("def helper():\n    return 7\n", encoding="utf-8")
+        (package / "cli.py").write_text(
+            "from . import helper\n\ndef main():\n    return helper.helper()\n",
+            encoding="utf-8",
+        )
+        graph = build_graph(self.root)
+        self.assertTrue(any(
+            edge["source"] == "file:src/apollo/cli.py"
+            and edge["target"] == "file:src/apollo/helper.py"
+            and edge["relation"] == "imports_submodule"
+            and edge["status"] == "EXTRACTED"
+            for edge in graph["edges"]
+        ))
+
+    def test_impact_analysis_flags_ambiguous_basename(self):
+        other = self.root / "src" / "other"
+        other.mkdir(parents=True)
+        (other / "core.py").write_text("def another():\n    return False\n", encoding="utf-8")
+        graph = build_graph(self.root)
+        ambiguous = impact_analysis(graph, "core.py")
+        self.assertTrue(ambiguous["found"])
+        self.assertTrue(ambiguous["ambiguous"])
+        self.assertEqual(set(ambiguous["matched_paths"]),
+                         {"src/apollo/core.py", "src/other/core.py"})
+        self.assertEqual(ambiguous["extracted"], [])
+        exact = impact_analysis(graph, "src/apollo/core.py")
+        self.assertTrue(exact["found"])
+        self.assertFalse(exact["ambiguous"])
+        self.assertEqual(exact["matched_paths"], ["src/apollo/core.py"])
+
+    def test_saved_graph_rejected_when_source_changes(self):
+        graph = build_graph(self.root)
+        ensure_graph_current(graph, self.root)
+        (self.root / "src" / "apollo" / "core.py").write_text(
+            "class Engine:\n    def changed(self):\n        return False\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(GraphStaleError, "fingerprint"):
+            ensure_graph_current(graph, self.root)
 
 if __name__ == "__main__":
     unittest.main()

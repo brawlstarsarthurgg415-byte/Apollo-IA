@@ -75,8 +75,11 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
                 "      - \"8080:80\"\n"
                 "TAREFA ATUAL: este texto faz parte da tarefa."
             )
-            result = ProgrammingAgent(model, home=Path(temp)).run(task, "equipe\n  - agente")
+            result = ProgrammingAgent(model, home=Path(temp)).run(
+                task, "equipe\n  - agente", code_graph_context="GRAFO-AGENTE-SINTETICO"
+            )
             self.assertEqual(model.prompt["task"], task)
+            self.assertEqual(model.prompt["code_graph"], "GRAFO-AGENTE-SINTETICO")
             self.assertEqual(result["task"], task)
             proposal = Path(result["artifact"]).read_text(encoding="utf-8")
             self.assertIn(task, proposal)
@@ -368,6 +371,56 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
             self.assertNotIn("Memória local", model.tokenizer.decode(without_memory))
 
 
+
+
+    def test_prepare_prompt_encodes_graph_in_effective_tokenized_input(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            model = ApolloInference(self._checkpoint(root), gpu_mode="one", gpu_index=999)
+            graph_text = "GRAFO-REAL-DO-TESTE: training/apollo/cli.py importa training/apollo/team.py"
+            ids = model.prepare_prompt({
+                "instructions": "Responda com precisão.",
+                "team_state": "",
+                "history": [],
+                "saved_memory": [],
+                "code_graph": graph_text,
+                "task": "Localize a dependência da CLI.",
+            })
+            rendered = model.tokenizer.decode(ids)
+            self.assertIn("Contexto do grafo do projeto", rendered)
+            self.assertIn(graph_text, rendered)
+            self.assertEqual(model.last_prompt["code_graph_status"], "included")
+
+            ids_without = model.prepare_prompt({
+                "instructions": "Responda com precisão.",
+                "team_state": "",
+                "history": [],
+                "saved_memory": [],
+                "task": "Localize a dependência da CLI.",
+            })
+            rendered_without = model.tokenizer.decode(ids_without)
+            self.assertNotIn(graph_text, rendered_without)
+            self.assertEqual(model.last_prompt["code_graph_status"], "not_provided")
+
+    def test_prepare_prompt_reports_graph_removed_when_context_is_full(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            model = ApolloInference(self._checkpoint(root), gpu_mode="one", gpu_index=999)
+            base = {
+                "instructions": "",
+                "team_state": "",
+                "history": [],
+                "saved_memory": [],
+                "task": "Faça uma verificação curta.",
+            }
+            base_ids = model.prepare_prompt(base)
+            model.config.context = len(base_ids)
+            graph_text = "GRAFO-GRANDE-" + ("dependencia-e-arquitetura-" * 12)
+            ids = model.prepare_prompt({**base, "code_graph": graph_text})
+            rendered = model.tokenizer.decode(ids)
+            self.assertNotIn(graph_text, rendered)
+            self.assertEqual(model.last_prompt["code_graph_status"], "removed_for_context")
+            self.assertIn("code_graph", model.last_prompt["dropped_sections"])
 
 if __name__ == "__main__":
     unittest.main()

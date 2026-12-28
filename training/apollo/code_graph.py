@@ -182,13 +182,14 @@ def build_graph(project_root: str | Path) -> dict[str, Any]:
         rel = path.relative_to(root).as_posix()
         try:
             raw = _read_source(path, root)
+            digest = hashlib.sha256(raw).hexdigest()
+            # Hash readable candidates even when Python syntax is temporarily invalid.
+            file_hashes.append((rel, digest))
             text = raw.decode("utf-8", errors="strict")
             tree = ast.parse(text, filename=rel)
         except (OSError, UnicodeDecodeError, SyntaxError, ValueError) as exc:
             warnings.append(f"skipped {rel}: {type(exc).__name__}")
             continue
-        digest = hashlib.sha256(raw).hexdigest()
-        file_hashes.append((rel, digest))
         module = _module(Path(rel))
         if module:
             modules[module] = rel
@@ -224,16 +225,47 @@ def build_graph(project_root: str | Path) -> dict[str, Any]:
             target = modules.get(module)
             if not target and module + ".__init__" in modules:
                 target = modules[module + ".__init__"]
+            names = imp.get("names", [])
+            if imp.get("level") and not imp.get("module"):
+                # "from . import helper" resolves a package child such as helper.py.
+                package_target = modules.get(module)
+                if package_target:
+                    add_edge(f_id, "file:" + package_target, "imports",
+                             f"{rel}:{imp['line']} package={module}")
+                resolved_children = set()
+                for name in names:
+                    child_module = f"{module}.{name}" if module else name
+                    child_target = modules.get(child_module)
+                    if child_target:
+                        resolved_children.add(name)
+                        add_edge(f_id, "file:" + child_target, "imports_submodule",
+                                 f"{rel}:{imp['line']} from={module or '.'} import {name}")
+                    elif package_target:
+                        for target_file, definition in defs_by_name.get(name, []):
+                            if target_file == package_target:
+                                add_edge(f_id, definition["id"], "imports_symbol",
+                                         f"{rel}:{imp['line']} package export={name}")
+                unresolved = [name for name in names if name not in resolved_children
+                              and not any(target_file == package_target
+                                          for target_file, _ in defs_by_name.get(name, []))]
+                for name in unresolved:
+                    child_name = f"{module}.{name}" if module else name
+                    ext = "external:" + child_name
+                    add_node(ext, kind="external_or_unresolved_module", name=child_name)
+                    add_edge(f_id, ext, "imports_submodule",
+                             f"{rel}:{imp['line']} unresolved relative child={name}")
+                continue
+
             if target:
                 add_edge(f_id, "file:" + target, "imports", f"{rel}:{imp['line']}")
             else:
                 ext = "external:" + (module or "<relative>")
                 add_node(ext, kind="external_or_unresolved_module", name=module)
                 add_edge(f_id, ext, "imports", f"{rel}:{imp['line']}")
-            for name in imp.get("names", []):
-                for target_file, d in defs_by_name.get(name, []):
+            for name in names:
+                for target_file, definition in defs_by_name.get(name, []):
                     if target_file == target:
-                        add_edge(f_id, d["id"], "imports_symbol", f"{rel}:{imp['line']}")
+                        add_edge(f_id, definition["id"], "imports_symbol", f"{rel}:{imp['line']}")
 
         for base in item["visitor"].bases:
             base_name = base["base"].split(".")[-1]
@@ -321,15 +353,48 @@ def locate_files(graph: dict[str, Any], query: str, limit: int = 20) -> list[str
 
 
 def impact_analysis(graph: dict[str, Any], path: str) -> dict[str, Any]:
-    path = path.replace("\\", "/").removeprefix("file:")
-    matching = [n for n in graph["nodes"] if n.get("path", "").endswith(path)]
-    ids = {n["id"] for n in matching if n.get("kind") == "file"}
-    ids.update(n["id"] for n in matching if n.get("kind") in {"class", "function"})
-    if not ids:
-        return {"found": False, "extracted": [], "inferred": []}
+    """Analyze one file path; basename collisions are reported instead of combined."""
+    path = path.replace("\\", "/").removeprefix("file:").removeprefix("./").strip("/")
+    if not path:
+        return {"found": False, "ambiguous": False, "matched_paths": [],
+                "extracted": [], "inferred": []}
+    file_nodes = [n for n in graph["nodes"] if n.get("kind") == "file"]
+    exact = [n for n in file_nodes if n.get("path") == path]
+    matches = exact or [n for n in file_nodes
+                        if n.get("path", "").endswith("/" + path) or n.get("path") == path]
+    matched_paths = sorted({n.get("path", "") for n in matches})
+    if not matches:
+        return {"found": False, "ambiguous": False, "matched_paths": [],
+                "extracted": [], "inferred": []}
+    if len(matched_paths) > 1:
+        return {"found": True, "ambiguous": True, "matched_paths": matched_paths,
+                "extracted": [], "inferred": []}
+    selected_path = matched_paths[0]
+    selected_nodes = [n for n in graph["nodes"] if n.get("path") == selected_path]
+    ids = {n["id"] for n in selected_nodes}
     edges = [e for e in graph["edges"] if e["source"] in ids or e["target"] in ids]
-    return {"found": True, "extracted": [e for e in edges if e["status"] == "EXTRACTED"],
+    return {"found": True, "ambiguous": False, "matched_paths": matched_paths,
+            "extracted": [e for e in edges if e["status"] == "EXTRACTED"],
             "inferred": [e for e in edges if e["status"] == "INFERRED"]}
+
+
+class GraphStaleError(ValueError):
+    """Raised when a saved AST map no longer describes the current source tree."""
+
+
+def ensure_graph_current(graph: dict[str, Any], project_root: str | Path) -> dict[str, Any]:
+    """Fail closed unless the map fingerprint matches a fresh scan of the source tree."""
+    root = Path(project_root).expanduser().resolve(strict=True)
+    try:
+        recorded = Path(graph.get("project_root")).expanduser().resolve(strict=True)
+    except (TypeError, OSError, ValueError):
+        raise GraphStaleError("mapa sem raiz de projeto verificável") from None
+    if recorded != root:
+        raise GraphStaleError("a raiz configurada não corresponde à raiz registrada no mapa")
+    current = build_graph(root)
+    if current["project_fingerprint"] != graph.get("project_fingerprint"):
+        raise GraphStaleError("o fingerprint do projeto mudou desde a criação do mapa")
+    return graph
 
 
 def task_context(graph: dict[str, Any] | None, task: str, limit: int = 1800) -> str:

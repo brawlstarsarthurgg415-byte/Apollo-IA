@@ -16,7 +16,7 @@ class ProgrammingAgent:
         self.model = model
         self.home = Path(home) if home is not None else state_dir()
 
-    def run(self, task, team_summary=""):
+    def run(self, task, team_summary="", code_graph_context=""):
         task_text = str(task)
         if not task_text.strip():
             raise ValueError("Descreva a tarefa de programação.")
@@ -44,6 +44,7 @@ class ProgrammingAgent:
             ),
             "team_state": team_text,
             "history": [],
+            "code_graph": str(code_graph_context),
             "task": task_text,
         }
         report("generating", "Gerando proposta com o checkpoint Apollo local.")
@@ -93,6 +94,7 @@ class ProgrammingAgent:
             "checkpoint": str(self.model.checkpoint_path),
             "checkpoint_step": self.model.checkpoint_step,
             "generation": dict(self.model.last_generation),
+            "prompt_context": dict(getattr(self.model, "last_prompt", {}) or {}),
             "response_status": response_status,
             "generation_error": response_error if response_status == "generation_failed" else "",
             "generation_error_type": response_error_type,

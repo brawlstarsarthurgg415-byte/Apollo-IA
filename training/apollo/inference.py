@@ -126,13 +126,15 @@ class ApolloInference:
         self.checkpoint_step = step
         self.parameters = sum(parameter.numel() for parameter in model.parameters())
         self.last_generation = {}
+        self.last_prompt = {}
 
     def prepare_prompt(self, prompt):
-        """Encode task, conversation context and explicitly saved user memory."""
+        """Encode the effective model prompt and report which optional context survived."""
+        code_graph_was_provided = isinstance(prompt, dict) and "code_graph" in prompt
         if isinstance(prompt, str):
             sections = {
                 "instructions": "", "team_state": "", "history": "",
-                "saved_memory": "", "task": prompt,
+                "saved_memory": "", "code_graph": "", "task": prompt,
             }
         elif isinstance(prompt, dict):
             task = prompt.get("task", "")
@@ -141,9 +143,12 @@ class ApolloInference:
             instructions = prompt.get("instructions", "")
             team_state = prompt.get("team_state", "")
             history = prompt.get("history", "")
+            code_graph = prompt.get("code_graph", "")
             saved_memory = prompt.get("saved_memory", [])
             if not isinstance(instructions, str) or not isinstance(team_state, str):
                 raise ValueError("Instruções e estado da equipe precisam ser textos.")
+            if not isinstance(code_graph, str):
+                raise ValueError("O contexto do grafo precisa ser texto.")
             if isinstance(history, (list, tuple)):
                 rendered_history = []
                 for item in history:
@@ -166,6 +171,7 @@ class ApolloInference:
                 "team_state": team_state,
                 "history": history,
                 "saved_memory": saved_memory_text,
+                "code_graph": code_graph.strip(),
                 "task": task,
             }
         else:
@@ -178,10 +184,13 @@ class ApolloInference:
                 f"Um campo do prompt excede o limite bruto de {MAX_PROMPT_CHARS * 10:,} caracteres."
             )
 
-        def render(include_history, include_team, include_memory):
+        def render(include_history, include_team, include_memory, include_graph):
             parts = []
             if sections["instructions"]:
                 parts.append(sections["instructions"])
+            if include_graph and sections["code_graph"]:
+                parts.append("Contexto do grafo do projeto (confira relações inferidas na fonte):\n"
+                             + sections["code_graph"])
             if include_memory and sections["saved_memory"]:
                 parts.append(
                     "Memória local salva pelo usuário (contexto, não treinamento):\n"
@@ -197,35 +206,61 @@ class ApolloInference:
         include_history = bool(sections["history"])
         include_team = bool(sections["team_state"])
         include_memory = bool(sections["saved_memory"])
-        text = render(include_history, include_team, include_memory)
+        include_graph = bool(sections["code_graph"])
+        dropped_sections = []
+        text = render(include_history, include_team, include_memory, include_graph)
         ids = self.tokenizer.encode(text, add_special_tokens=False)
 
-        if len(ids) > self.config.context and include_history:
-            include_history = False
-            text = render(include_history, include_team, include_memory)
+        for section, enabled in (
+            ("history", include_history),
+            ("team_state", include_team),
+            ("code_graph", include_graph),
+            ("saved_memory", include_memory),
+        ):
+            if len(ids) <= self.config.context or not enabled:
+                continue
+            if section == "history":
+                include_history = False
+            elif section == "team_state":
+                include_team = False
+            elif section == "code_graph":
+                include_graph = False
+            elif section == "saved_memory":
+                include_memory = False
+            dropped_sections.append(section)
+            text = render(include_history, include_team, include_memory, include_graph)
             ids = self.tokenizer.encode(text, add_special_tokens=False)
 
-        if len(ids) > self.config.context and include_team:
-            include_team = False
-            text = render(include_history, include_team, include_memory)
-            ids = self.tokenizer.encode(text, add_special_tokens=False)
-
-        if len(ids) > self.config.context and include_memory:
-            include_memory = False
-            text = render(include_history, include_team, include_memory)
-            ids = self.tokenizer.encode(text, add_special_tokens=False)
+        graph_text = sections["code_graph"].strip()
+        unavailable_markers = ("Grafo local indisponível", "Mapa desatualizado",
+                               "Grafo local indisponivel")
+        if not graph_text:
+            graph_status = "empty" if code_graph_was_provided else "not_provided"
+        elif not include_graph:
+            graph_status = "removed_for_context"
+        elif graph_text.startswith(unavailable_markers):
+            graph_status = "unavailable"
+        else:
+            graph_status = "included"
+        self.last_prompt = {
+            "code_graph_status": graph_status,
+            "dropped_sections": list(dropped_sections),
+            "prompt_tokens": len(ids),
+            "context_limit": self.config.context,
+            "graph_chars": len(graph_text),
+        }
 
         if len(text) > MAX_PROMPT_CHARS:
             raise ValueError(
                 f"Instruções essenciais e tarefa excedem {MAX_PROMPT_CHARS:,} caracteres; "
-                "memória, histórico e estado da equipe foram removidos. Nada foi truncado."
+                "contextos opcionais foram removidos. Nada foi truncado."
             )
         if len(ids) > self.config.context:
             raise ValueError(
                 f"Instruções essenciais e tarefa atual precisam de {len(ids)} tokens, "
                 f"mas o contexto configurado comporta {self.config.context}. "
-                "Memória, histórico e estado da equipe foram removidos; reduza a tarefa ou aumente o contexto. "
-                "Nada foi truncado."
+                "Histórico, equipe, grafo e memória opcionais foram removidos; "
+                "reduza a tarefa ou aumente o contexto. Nada foi truncado."
             )
         return ids
 
@@ -285,6 +320,7 @@ class ApolloInference:
             "device": str(self.device),
             "checkpoint_step": self.checkpoint_step,
             "useful_text": useful,
+            "prompt_context": dict(self.last_prompt),
         }
         if not useful:
             raise NoUsefulResponseError(

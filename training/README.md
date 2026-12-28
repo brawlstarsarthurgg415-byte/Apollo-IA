@@ -188,3 +188,14 @@ O modelo é inicializado aleatoriamente e o treino implementado não carrega pes
 O limite de **20.000.000 de parâmetros únicos é aplicado individualmente a cada instância/modelo Apollo** por `ApolloConfig` e é revalidado por `ApolloLM` antes da alocação de tensores. A estimativa inclui o LayerNorm final e conta pesos compartilhados, como embedding/output, uma única vez.
 
 Esse teto local **não representa o orçamento combinado da arquitetura futura**. Ele não soma principal, divisora e agentes, não deduplica checkpoints compartilhados entre modelos distintos e não implementa o inventário/orçamento global de até 10B parâmetros únicos. Esse orçamento combinado precisará de um controle separado, que contabilize IDs de pesos compartilhados uma única vez em todo o sistema.
+
+
+## Mapa do projeto e contexto efetivo do modelo
+
+`/graph map [CAMINHO]` cria o mapa local AST e `/graph update` o atualiza. O provedor nesta branch é `apollo-local-ast-fallback`, não o Graphify oficial. Antes de qualquer uso, a CLI recalcula o fingerprint do projeto e bloqueia mapas desatualizados; depois de mudar o código, execute `/graph update`.
+
+O campo `code_graph` é uma seção própria de `ApolloInference.prepare_prompt()` e seus tokens fazem parte da entrada efetiva do modelo. `last_prompt.code_graph_status` informa `included`, `removed_for_context`, `unavailable`, `empty` ou `not_provided`. Quando o limite é excedido, o contexto é removido na ordem: histórico, estado da equipe, grafo e memória salva. O chat e o agente exibem quando o grafo foi removido. Isso confirma apenas a presença do contexto nos tokens, não uma melhora de qualidade.
+
+Relações `EXTRACTED` vêm da sintaxe observada. `INFERRED` são hipóteses por nome e exigem conferência no arquivo/linha. `/graph impact core.py` não combina resultados quando vários arquivos têm esse nome; informe o caminho relativo completo.
+
+**Graphify oficial:** a tentativa de indexação retornou que o GitHub App do Graphify está suspenso ou desinstalado para a conta deste repositório. O titular precisa reativar/reinstalar o App na página Repositories do Graphify e habilitar o Apollo-IA. O conector Graphify disponível nesta sessão do ChatGPT também não é, por si só, uma API/MCP endpoint utilizável pelo processo da Apollo CLI. Até o App estar reconectado e uma interface de runtime oficial estar acessível, a CLI usa o fallback AST local e informa isso sem alegar que consultou o Graphify.

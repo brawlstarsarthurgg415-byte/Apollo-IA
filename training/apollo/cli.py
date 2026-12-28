@@ -11,7 +11,7 @@ from apollo.team import AgentCatalog
 from apollo.agent_runtime import ProgrammingAgent
 from apollo.code_graph import (
     build_graph, save_graph, load_graph, query_graph, locate_files,
-    impact_analysis, task_context, graph_file_for,
+    impact_analysis, task_context, graph_file_for, ensure_graph_current, GraphStaleError,
 )
 
 from apollo.devices import detect_accelerators, optional_torch, resolve_device_plan, print_device_plan
@@ -176,13 +176,32 @@ class ApolloShell:
         path = self._graph_path()
         if not path.exists():
             return None
-        return load_graph(path)
+        graph = load_graph(path)
+        return ensure_graph_current(graph, self._graph_root())
 
     def _code_graph_context(self, task):
         try:
             return task_context(self._load_code_graph(), str(task), limit=1800)
+        except GraphStaleError as exc:
+            return f"Mapa desatualizado ({exc}); contexto do mapa bloqueado. Execute /graph update."
         except (OSError, ValueError, TypeError) as exc:
             return f"Grafo local indisponível ({type(exc).__name__}); use leitura direta dos arquivos e não assuma relações."
+
+    def _report_graph_prompt(self):
+        details = getattr(self.inference, "last_prompt", {})
+        if not isinstance(details, dict):
+            return
+        status = details.get("code_graph_status")
+        if status == "included":
+            print("Contexto do grafo incluído no prompt do modelo; isso não comprova melhora de qualidade.")
+        elif status == "removed_for_context":
+            print("Contexto do grafo REMOVIDO por falta de espaço; o modelo não o recebeu.")
+        elif status == "unavailable":
+            print("Grafo não utilizado: mapa ausente ou desatualizado; consulte os arquivos diretamente.")
+        elif status == "empty":
+            print("Nenhum contexto de grafo foi fornecido.")
+        elif status == "not_provided":
+            print("Esta chamada não recebeu contexto de grafo.")
 
     def graph_command(self, args):
         if not args:
@@ -197,11 +216,17 @@ class ApolloShell:
             print(f"Grafo atualizado: {path}")
             print(f"Arquivos={graph['file_count']} | nós={graph['node_count']} | relações={graph['edge_count']}")
             print(f"Fingerprint={graph['project_fingerprint']}")
-            print("Relações EXTRACTED vêm da sintaxe; INFERRED são hipóteses por nome e exigem conferência no código.")
+            print(f"Fonte: {graph.get('generator', 'gerador desconhecido')}.")
+            print("Graphify oficial indisponível neste runtime; /graph usa o fallback AST local.")
+            print("EXTRACTED vem da sintaxe; INFERRED são hipóteses e exigem conferência no arquivo e na linha.")
             if graph["warnings"]:
                 print(f"Avisos/arquivos ignorados: {len(graph['warnings'])}; use /graph query para consultar o mapa.")
             return
-        graph = self._load_code_graph()
+        try:
+            graph = self._load_code_graph()
+        except GraphStaleError as exc:
+            print(f"Mapa desatualizado: {exc}. Execute /graph update; nenhuma relação antiga foi exibida.")
+            return
         if graph is None:
             raise FileNotFoundError("Mapa ausente. Execute /graph map [CAMINHO] primeiro.")
         query = " ".join(args[1:]).strip()
@@ -220,6 +245,11 @@ class ApolloShell:
             impact = impact_analysis(graph, query)
             if not impact["found"]:
                 print("Arquivo não encontrado no grafo.")
+                return
+            if impact.get("ambiguous"):
+                print("Caminho ambíguo; nenhum impacto foi combinado. Informe o caminho relativo completo:")
+                for candidate in impact.get("matched_paths", []):
+                    print(f"  {candidate}")
                 return
             print("Relações extraídas:")
             for edge in impact["extracted"]:
@@ -639,9 +669,11 @@ class ApolloShell:
                 self.chat_history = self.chat_history[-12:]
             self.last_failed_chat = message
             print(f"Falha na geração ({type(exc).__name__}): {exc}")
+            self._report_graph_prompt()
             print("A mensagem foi preservada no histórico. Use /retry para tentar novamente; nenhuma resposta foi inventada.")
             return
 
+        self._report_graph_prompt()
         if retrying:
             self.chat_history.append(("Apollo", response or "[sem resposta útil]"))
         else:
@@ -671,12 +703,22 @@ class ApolloShell:
             f"Perfis cadastrados={snapshot['registered_agents']}; "
             f"tarefas na fila={snapshot['queued_tasks']}; "
             f"tarefas recentes={self.team.state.get('tasks', [])[-5:]}"
-            + "\n" + self._code_graph_context(task)
         )
-        result = ProgrammingAgent(self.inference).run(task, summary)
+        graph_context = self._code_graph_context(task)
+        result = ProgrammingAgent(self.inference).run(
+            task, summary, code_graph_context=graph_context
+        )
         print(f"Tarefa {result['task_id']} finalizada.")
         print(f"Estado: {result['status']}.")
         print(f"Artefato: {result['artifact']}")
+        prompt_context = result.get("prompt_context", {})
+        graph_status = prompt_context.get("code_graph_status") if isinstance(prompt_context, dict) else None
+        if graph_status == "included":
+            print("Contexto do grafo incluído no prompt do agente; qualidade não foi comprovada.")
+        elif graph_status == "removed_for_context":
+            print("Contexto do grafo removido por falta de espaço; o agente não o recebeu.")
+        elif graph_status in {"unavailable", "empty", "not_provided"}:
+            print("Agente sem contexto útil de grafo nesta chamada.")
         if result.get("status") == "awaiting_review_and_isolated_validation":
             print("Aguardando revisão humana e validação isolada.")
             if result.get("response_status") == "no_useful_response":
