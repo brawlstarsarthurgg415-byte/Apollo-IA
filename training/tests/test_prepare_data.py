@@ -186,6 +186,24 @@ class PrepareDataEndToEndTests(unittest.TestCase):
                 self.assertTrue(Path(summary.get("checkpoint_path", root / "runs" / "apollo-crlf-e2e" / "checkpoint.pt")).is_file()
                                 if "checkpoint_path" in summary else (root / "runs" / "apollo-crlf-e2e" / "checkpoint.pt").is_file())
 
+    def _write_approved_split(self, data_root, split, source_id, project, content):
+        directory = data_root / split
+        directory.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256(content).hexdigest()
+        filename = f"{source_id}-{digest[:12]}.txt"
+        (directory / filename).write_bytes(content)
+        row = dict(self._source(source_id, project, "approved"))
+        row.update({
+            "sha256": digest,
+            "file": filename,
+            "split": split,
+            "human_reviewed": True,
+        })
+        (directory / "manifest.jsonl").write_text(
+            json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        return directory / filename
+
     def _write_inbox_candidate(self, data_root, source_id="synthetic-review", project="synthetic-review-project"):
         import json
         import hashlib
@@ -208,6 +226,109 @@ class PrepareDataEndToEndTests(unittest.TestCase):
             json.dumps(metadata, ensure_ascii=False), encoding="utf-8"
         )
         return candidate, content
+
+    def test_review_rejects_project_id_case_variant_in_opposite_split(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            self._write_approved_split(
+                data_root, "corpus", "existing-train", "ApolloCode/SharedRepo",
+                b"def existing_training_fixture(): return 8\n",
+            )
+            candidate, _content = self._write_inbox_candidate(
+                data_root, "candidate-validation", "apollocode/sharedrepo"
+            )
+            output = io.StringIO()
+            with (
+                patch.object(prepare_data, "DATA", data_root),
+                patch("builtins.input", return_value="v"),
+                contextlib.redirect_stdout(output),
+            ):
+                prepare_data.review()
+
+            self.assertIn("source_id/projeto já está no outro split", output.getvalue())
+            self.assertFalse((data_root / "validation" / "manifest.jsonl").exists())
+            self.assertTrue(candidate.is_file())
+
+    def test_review_rejects_identical_content_already_in_opposite_split(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            candidate, content = self._write_inbox_candidate(
+                data_root, "candidate-identical", "new-validation-project"
+            )
+            self._write_approved_split(
+                data_root, "corpus", "existing-train", "different-training-project", content
+            )
+            output = io.StringIO()
+            with (
+                patch.object(prepare_data, "DATA", data_root),
+                patch("builtins.input", return_value="v"),
+                contextlib.redirect_stdout(output),
+            ):
+                prepare_data.review()
+
+            self.assertIn("Identical content", output.getvalue())
+            self.assertIn("corpus", output.getvalue())
+            self.assertFalse((data_root / "validation" / "manifest.jsonl").exists())
+            self.assertFalse(candidate.parent.parent.joinpath("validation", candidate.name).exists())
+
+    def test_recover_published_orphan_rejects_case_variant_project_from_other_split(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            existing = b"def already_validated_fixture(): return 11\n"
+            self._write_approved_split(
+                data_root, "validation", "existing-validation", "ApolloCode/RecoveryRepo", existing
+            )
+            inbox_file, content = self._write_inbox_candidate(
+                data_root, "recover-case-variant", "apollocode/recoveryrepo"
+            )
+            corpus = data_root / "corpus"
+            corpus.mkdir(parents=True)
+            published = corpus / "recover-case-variant-orphan.txt"
+            published.write_bytes(content)
+            output = io.StringIO()
+            with (
+                patch.object(prepare_data, "DATA", data_root),
+                patch("builtins.input", return_value="s"),
+                contextlib.redirect_stdout(output),
+            ):
+                recovered = prepare_data.recover_published_orphans(data_root)
+
+            self.assertEqual(recovered, 0)
+            self.assertIn("mesma fonte/projeto já aparece no outro split", output.getvalue())
+            self.assertFalse((corpus / "manifest.jsonl").exists())
+            self.assertTrue(published.is_file())
+            self.assertTrue(inbox_file.is_file())
+
+    def test_recover_published_orphan_rejects_identical_content_in_other_split(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_root = root / "data"
+            inbox_file, content = self._write_inbox_candidate(
+                data_root, "recover-identical-content", "independent-recovery-project"
+            )
+            self._write_approved_split(
+                data_root, "validation", "existing-validation", "different-validation-project", content
+            )
+            corpus = data_root / "corpus"
+            corpus.mkdir(parents=True)
+            published = corpus / "recover-identical-content-orphan.txt"
+            published.write_bytes(content)
+            output = io.StringIO()
+            with (
+                patch.object(prepare_data, "DATA", data_root),
+                patch("builtins.input", return_value="s"),
+                contextlib.redirect_stdout(output),
+            ):
+                recovered = prepare_data.recover_published_orphans(data_root)
+
+            self.assertEqual(recovered, 0)
+            self.assertIn("Identical content", output.getvalue())
+            self.assertFalse((corpus / "manifest.jsonl").exists())
+            self.assertTrue(published.is_file())
+            self.assertTrue(inbox_file.is_file())
 
     def test_review_refuses_candidate_symlink_without_reading_target(self):
         with tempfile.TemporaryDirectory() as temp:
