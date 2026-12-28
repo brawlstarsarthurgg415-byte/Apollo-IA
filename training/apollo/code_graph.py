@@ -317,7 +317,7 @@ def locate_files(graph: dict[str, Any], query: str, limit: int = 20) -> list[str
         if node.get("kind") in {"class", "function"}:
             path = node.get("path", "")
             scores[path] = max(scores.get(path, 0), _score(node, terms))
-    return [p for score, p in sorted(scores.items(), key=lambda x: (-x[1], x[0])) if score][:max(1, min(limit, 50))]
+    return [path for path, score in sorted(scores.items(), key=lambda item: (-item[1], item[0])) if score][:max(1, min(limit, 50))]
 
 
 def impact_analysis(graph: dict[str, Any], path: str) -> dict[str, Any]:
