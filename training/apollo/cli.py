@@ -9,6 +9,10 @@ from apollo.training_worker import TrainingBackgroundWorker
 from apollo.dataset import ALLOWED_LICENSES
 from apollo.team import AgentCatalog
 from apollo.agent_runtime import ProgrammingAgent
+from apollo.code_graph import (
+    build_graph, save_graph, load_graph, query_graph, locate_files,
+    impact_analysis, task_context, graph_file_for,
+)
 
 from apollo.devices import detect_accelerators, optional_torch, resolve_device_plan, print_device_plan
 from apollo.runtime import (
@@ -161,15 +165,84 @@ class ApolloShell:
         self.team.register_role(args[1], " ".join(args[2:]))
         print(f"Papel {args[1]} cadastrado.")
 
+    def _graph_root(self):
+        configured = self.config.get("code_graph_project_root")
+        return Path(configured).expanduser() if configured else Path(__file__).resolve().parents[2]
+
+    def _graph_path(self, root=None):
+        return graph_file_for(self.jobs.directory, root or self._graph_root())
+
+    def _load_code_graph(self):
+        path = self._graph_path()
+        if not path.exists():
+            return None
+        return load_graph(path)
+
+    def _code_graph_context(self, task):
+        try:
+            return task_context(self._load_code_graph(), str(task), limit=1800)
+        except (OSError, ValueError, TypeError) as exc:
+            return f"Grafo local indisponível ({type(exc).__name__}); use leitura direta dos arquivos e não assuma relações."
+
+    def graph_command(self, args):
+        if not args:
+            raise ValueError("Uso: /graph map [CAMINHO] | update | query TEXTO | locate TEXTO | impact ARQUIVO")
+        action = args[0].lower()
+        if action in {"map", "update"}:
+            root = Path(" ".join(args[1:])).expanduser() if len(args) > 1 else self._graph_root()
+            graph = build_graph(root)
+            path = save_graph(graph, graph_file_for(self.jobs.directory, root))
+            self.config["code_graph_project_root"] = str(Path(root).resolve())
+            save_config(self.config)
+            print(f"Grafo atualizado: {path}")
+            print(f"Arquivos={graph['file_count']} | nós={graph['node_count']} | relações={graph['edge_count']}")
+            print(f"Fingerprint={graph['project_fingerprint']}")
+            print("Relações EXTRACTED vêm da sintaxe; INFERRED são hipóteses por nome e exigem conferência no código.")
+            if graph["warnings"]:
+                print(f"Avisos/arquivos ignorados: {len(graph['warnings'])}; use /graph query para consultar o mapa.")
+            return
+        graph = self._load_code_graph()
+        if graph is None:
+            raise FileNotFoundError("Mapa ausente. Execute /graph map [CAMINHO] primeiro.")
+        query = " ".join(args[1:]).strip()
+        if not query:
+            raise ValueError("Informe um termo ou caminho para a consulta.")
+        if action == "query":
+            result = query_graph(graph, query)
+            for node in result["matches"]:
+                print(f"{node['kind']}: {node.get('qualified_name') or node.get('path')} — {node.get('path')}:{node.get('line', 1)}")
+            for edge in result["edges"]:
+                print(f"{edge['status']} {edge['relation']}: {edge['source']} -> {edge['target']} [{edge['evidence']}]")
+        elif action == "locate":
+            paths = locate_files(graph, query)
+            print("\n".join(paths) if paths else "Nenhum arquivo correspondente no grafo.")
+        elif action == "impact":
+            impact = impact_analysis(graph, query)
+            if not impact["found"]:
+                print("Arquivo não encontrado no grafo.")
+                return
+            print("Relações extraídas:")
+            for edge in impact["extracted"]:
+                print(f"  {edge['relation']}: {edge['source']} -> {edge['target']} [{edge['evidence']}]")
+            print("Relações inferidas (não confirmadas):")
+            for edge in impact["inferred"]:
+                print(f"  {edge['relation']}: {edge['source']} -> {edge['target']} [{edge['evidence']}]")
+            print("Confira cada relação inferida abrindo o código antes de tratá-la como dependência real.")
+        else:
+            raise ValueError("Ações aceitas: map, update, query, locate, impact.")
+
     def plan(self, args):
         if len(args) < 2:
             raise ValueError("Uso: /plan draft TAREFA | /plan approve ID | /plan reject ID")
         action = args[0].lower()
         plan_id = args[1]
         if action == "draft":
-            plan = self.team.draft_plan(" ".join(args[1:]))
+            task_text = " ".join(args[1:])
+            graph_context = self._code_graph_context(task_text)
+            plan = self.team.draft_plan(task_text, code_graph_context=graph_context)
             print(f"Rascunho {plan['id']} criado. Papéis sugeridos: {', '.join(plan['roles'])}.")
             print("Roteamento por regras simples, não por agente chefe IA.")
+            print("Contexto do grafo anexado ao plano; relações inferidas exigem revisão no código.")
             print("Revise e aprove com /plan approve " + plan["id"] + " ou descarte com /plan reject " + plan["id"] + ".")
         elif action == "approve":
             tasks = self.team.approve_plan(plan_id)
@@ -546,6 +619,7 @@ class ApolloShell:
             "team_state": team_context,
             "history": history,
             "task": message,
+            "code_graph": self._code_graph_context(message),
         }
         # Only explicitly saved items are retrieved. Chat turns are never added
         # to memory, the pending learning queue, or training data automatically.
@@ -597,6 +671,7 @@ class ApolloShell:
             f"Perfis cadastrados={snapshot['registered_agents']}; "
             f"tarefas na fila={snapshot['queued_tasks']}; "
             f"tarefas recentes={self.team.state.get('tasks', [])[-5:]}"
+            + "\n" + self._code_graph_context(task)
         )
         result = ProgrammingAgent(self.inference).run(task, summary)
         print(f"Tarefa {result['task_id']} finalizada.")
@@ -622,6 +697,7 @@ class ApolloShell:
             print("/setup /status /agents N (1..100) /profile name|calls|tone|instructions TEXTO")
             print("/roles /role add ID descrição /agent add PAPEL NOME [--instructions TEXTO] /team")
             print("/plan draft TAREFA | /plan approve ID | /plan reject ID")
+            print("/graph map [CAMINHO] | /graph update | /graph query TEXTO | /graph locate TEXTO | /graph impact ARQUIVO")
             print("/task TEXTO /pause [ID] /resume [ID] /stop [ID]")
             print("/budget memory MB|cpu CORES|runtime SEG|cost USD /persist on 24h|indefinido|off")
             print("/model status|load CAMINHO|unload /chat TEXTO /retry")
@@ -645,6 +721,7 @@ class ApolloShell:
         elif cmd == "/agent" and args and args[0].lower() == "run": self.run_agent(args)
         elif cmd == "/agent": self.agent(args)
         elif cmd == "/plan": self.plan(args)
+        elif cmd == "/graph": self.graph_command(args)
         elif cmd == "/team": self.team_status()
         elif cmd == "/persist": self.persist(args)
         elif cmd == "/budget": self.budget(args)
