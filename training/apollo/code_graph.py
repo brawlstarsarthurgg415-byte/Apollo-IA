@@ -238,8 +238,10 @@ def build_graph(project_root: str | Path) -> dict[str, Any]:
                     child_target = modules.get(child_module)
                     if child_target:
                         resolved_children.add(name)
+                        # A package initializer may re-export an attribute with this name;
+                        # the AST identifies a likely child module, not runtime import resolution.
                         add_edge(f_id, "file:" + child_target, "imports_submodule",
-                                 f"{rel}:{imp['line']} from={module or '.'} import {name}")
+                                 f"{rel}:{imp['line']} from={module or '.'} import {name}", True)
                     elif package_target:
                         for target_file, definition in defs_by_name.get(name, []):
                             if target_file == package_target:
@@ -253,7 +255,7 @@ def build_graph(project_root: str | Path) -> dict[str, Any]:
                     ext = "external:" + child_name
                     add_node(ext, kind="external_or_unresolved_module", name=child_name)
                     add_edge(f_id, ext, "imports_submodule",
-                             f"{rel}:{imp['line']} unresolved relative child={name}")
+                             f"{rel}:{imp['line']} unresolved relative child={name}", True)
                 continue
 
             if target:

@@ -231,6 +231,14 @@ class CodeGraphTests(unittest.TestCase):
             edge["source"] == "file:src/apollo/cli.py"
             and edge["target"] == "file:src/apollo/helper.py"
             and edge["relation"] == "imports_submodule"
+            and edge["status"] == "INFERRED"
+            and edge["confidence"] == "low"
+            for edge in graph["edges"]
+        ))
+        self.assertTrue(any(
+            edge["source"] == "file:src/apollo/cli.py"
+            and edge["target"] == "file:src/apollo/__init__.py"
+            and edge["relation"] == "imports"
             and edge["status"] == "EXTRACTED"
             for edge in graph["edges"]
         ))

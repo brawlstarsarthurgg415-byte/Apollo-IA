@@ -2,14 +2,14 @@
 
 ## O que está implementado
 
-A Apollo inclui um analisador de fallback baseado em `ast` da biblioteca padrão do Python. Ele **não é Graphify**. O Graphify não estava instalado/disponível no ambiente de desenvolvimento, e a resolução de DNS impediu instalar/baixar suas dependências. O fallback não requer pacotes externos, não importa nem executa os módulos do projeto, e foi escolhido para manter a operação local e sem custo.
+A Apollo inclui um analisador de fallback baseado em `ast` da biblioteca padrão do Python. Ele **não é Graphify**. A integração Graphify oficial foi tentada, mas o GitHub App está suspenso ou desinstalado para a conta deste repositório e o workspace não tem repositórios autorizados para indexar. O fallback não requer pacotes externos, não importa nem executa os módulos do projeto, e mantém o caminho local sem custo.
 
 O scanner percorre arquivos `.py` e `.pyi`, ignora diretórios de ambiente, caches, dependências, datasets e resultados, limita tamanho/quantidade de arquivos e recusa links simbólicos durante a leitura. O grafo inclui arquivos, classes, funções e relações de importação.
 
 ## Como distinguir evidência
 
 - `EXTRACTED`: evidência sintática direta, por exemplo `import`, `from ... import ...`, definição de função/classe, chamada explícita de `self`/`cls` resolvida no mesmo escopo de classe, e declaração sintática de uma classe-base.
-- `INFERRED`: associação por nome, por exemplo uma chamada comum que pode corresponder a várias funções, ou a resolução de um nome de classe-base para uma definição candidata. É hipótese, não prova. Abra o arquivo e confira a linha indicada antes de tratar a relação como dependência real.
+- `INFERRED`: associação por nome ou alvo provável, por exemplo uma chamada comum que pode corresponder a várias funções, uma classe-base resolvida pelo nome, ou o possível submódulo de `from . import helper`. Nesse último caso a AST confirma o import relativo, mas não distingue completamente um submódulo de um atributo reexportado pelo `__init__.py`. É hipótese, não prova. Abra o arquivo e confira a linha indicada antes de tratar a relação como dependência real.
 - Relações com módulos externos ou que não puderam ser resolvidos permanecem como nós externos/não resolvidos; o scanner não tenta consultar a rede.
 
 ## CLI
@@ -28,7 +28,7 @@ A partir da raiz do repositório:
 
 ## Termux e limites
 
-O fallback só usa recursos da biblioteca padrão Python e tenta utilizar `O_NOFOLLOW`, `O_DIRECTORY` e `dir_fd`. Em plataformas Android/Python que não ofereçam essas primitivas, o mapeamento falha fechado com erro explícito. O scanner não indexa JavaScript, Kotlin, Java, C/C++, SQL ou dependências instaladas. Também não é análise semântica completa: reflexão, monkey-patching, imports dinâmicos e despacho por string podem não aparecer. O fingerprint permite detectar que arquivos mudaram, mas o usuário deve executar `/graph update` após alterações.
+O fallback só usa recursos da biblioteca padrão Python e tenta utilizar `O_NOFOLLOW`, `O_DIRECTORY` e `dir_fd`. Em plataformas Android/Python que não ofereçam essas primitivas, o mapeamento falha fechado com erro explícito. O scanner não indexa JavaScript, Kotlin, Java, C/C++, SQL ou dependências instaladas. Também não é análise semântica completa: reflexão, monkey-patching, imports dinâmicos e despacho por string podem não aparecer. Antes de cada uso, a CLI recalcula o fingerprint e bloqueia o mapa se a árvore mudou; então o usuário deve executar `/graph update`.
 
 O mapa oferece contexto estrutural para navegação; ganho de produtividade ou qualidade de código ainda não foi medido. Não use relações inferidas como fato sem abrir e verificar o código.
 
