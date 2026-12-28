@@ -181,6 +181,27 @@ class InferenceSafetyTests(unittest.TestCase):
             with self.assertRaisesRegex(NoUsefulResponseError, "não produziu texto útil"):
                 inference.generate("responda", max_new_tokens=32, temperature=0)
 
+    def test_low_alphabet_long_output_is_rejected_but_short_answers_survive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inference = self._inference(Path(temp))
+            collapsed = (
+                "a" + ("C" * 40) + ("0" * 32) + (" " * 80) + ("C" * 40)
+            )
+            token_ids = inference.tokenizer.encode(collapsed, add_special_tokens=False)
+            inference.model = SequenceLogitsModel(torch, inference.config.vocab_size, token_ids)
+            with self.assertRaisesRegex(NoUsefulResponseError, "não produziu texto útil"):
+                inference.generate("responda", max_new_tokens=len(token_ids) + 2, temperature=0)
+            self.assertFalse(inference.last_generation["useful_text"])
+
+            for sample in ("42", "x=1", "print(1)"):
+                with self.subTest(sample=sample):
+                    ids = inference.tokenizer.encode(sample, add_special_tokens=False)
+                    inference.model = SequenceLogitsModel(torch, inference.config.vocab_size, ids)
+                    self.assertEqual(
+                        inference.generate("responda", max_new_tokens=len(ids) + 2, temperature=0),
+                        sample,
+                    )
+
     def test_failed_generation_clears_metrics_from_previous_success(self):
         with tempfile.TemporaryDirectory() as temp:
             inference = self._inference(Path(temp))

@@ -15,6 +15,10 @@ def _looks_repetitive(text: str) -> bool:
     compact = "".join(character for character in text if not character.isspace()).casefold()
     if len(compact) >= 12 and len(set(compact)) <= 2:
         return True
+    # Long outputs using only three non-whitespace symbols are usually token collapse.
+    # Keep short valid answers (e.g. "42", "x=1", "print(1)") unaffected.
+    if len(compact) >= 32 and len(set(compact)) <= 3:
+        return True
     tokens = text.casefold().split()
     for width in range(1, min(4, len(tokens) // 3 + 1)):
         if len(tokens) % width:
