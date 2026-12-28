@@ -38,4 +38,4 @@ O grafo é metadado local, não código executável. Os resultados do grafo são
 
 ## Testes
 
-`training/tests/test_code_graph.py` valida extração de imports/definições/chamadas, a distinção EXTRACTED/INFERRED, consulta/localização/impacto, propagação do contexto para planos/tarefas, atualização de fingerprint e recusa de symlinks. O teste compara o mesmo pedido com grafo ausente e presente apenas em um projeto-fixture controlado; não mede ganho de qualidade da IA.
+`training/tests/test_code_graph.py` valida extração de imports/definições/chamadas, a distinção EXTRACTED/INFERRED, consulta/localização/impacto, propagação do contexto para planos/tarefas, atualização de fingerprint e recusa de symlinks. Também constrói o mapa do checkout Apollo no runner e confirma a relação de importação CLI → AgentCatalog, sem importar/rodar código do projeto. O teste compara o mesmo pedido com grafo ausente e presente apenas em um projeto-fixture controlado; não mede ganho de qualidade da IA.
