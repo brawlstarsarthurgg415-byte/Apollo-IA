@@ -182,3 +182,9 @@ python train.py --data data/corpus --validation-data data/validation --out runs/
 A opção `update` mantém pesos, tokenizer e estado do optimizer, treina com os datasets atualizados após validar novamente a separação treino/validação e registra fingerprints antigos/novos no checkpoint e no resumo. Ela **não** adiciona conversas ao dataset, não aprova dados e não mistura os splits. Use apenas depois de aprovar manualmente os novos exemplos; mantenha `apollo-v001` intacto para rollback. Sem a flag, a política continua `strict`.
 
 O modelo é inicializado aleatoriamente e o treino implementado não carrega pesos pré-treinados nem usa APIs de inferência de terceiros. A CLI básica, memória e fila de exemplos não importam PyTorch; treino e inferência experimental continuam dependendo de PyTorch. O limite de 10B parâmetros únicos combinados, 100 agentes ativos e 200 cadastrados/aguardando é uma meta arquitetural condicionada a hardware e medições, não capacidade comprovada.
+
+## Teto de parâmetros do modelo
+
+O limite de **20.000.000 de parâmetros únicos é aplicado individualmente a cada instância/modelo Apollo** por `ApolloConfig` e é revalidado por `ApolloLM` antes da alocação de tensores. A estimativa inclui o LayerNorm final e conta pesos compartilhados, como embedding/output, uma única vez.
+
+Esse teto local **não representa o orçamento combinado da arquitetura futura**. Ele não soma principal, divisora e agentes, não deduplica checkpoints compartilhados entre modelos distintos e não implementa o inventário/orçamento global de até 10B parâmetros únicos. Esse orçamento combinado precisará de um controle separado, que contabilize IDs de pesos compartilhados uma única vez em todo o sistema.

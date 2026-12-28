@@ -63,7 +63,9 @@ A IA principal consome um resumo derivado desses eventos. O agente não deve dec
 
 A meta informada é **até 10 bilhões de parâmetros únicos no total da Apollo ativada**: principal + divisora + todos os agentes. Não significa 10B por agente.
 
-Não há alocação definida neste documento. Antes de escolher tamanhos, medir alternativas e submeter a divisão para aprovação. Se vários papéis usam o mesmo backbone/pesos, contar esses parâmetros uma única vez no total. Adaptadores ou cabeças adicionais devem ser contabilizados separadamente, e pesos distintos devem ser somados.
+Não há alocação definida neste documento. Antes de escolher tamanhos, medir alternativas e submeter a divisão para aprovação.
+
+O teto local de **20.000.000 de parâmetros únicos é por instância/modelo Apollo**. A validação de `ApolloConfig` e `ApolloLM` limita cada modelo individualmente; ela não implementa a soma de principal + divisora + agentes nem o orçamento global de 10B. O inventário combinado descrito acima permanece um controle arquitetural futuro e precisa deduplicar os mesmos pesos/checkpoints compartilhados entre componentes. Se vários papéis usam o mesmo backbone/pesos, contar esses parâmetros uma única vez no total. Adaptadores ou cabeças adicionais devem ser contabilizados separadamente, e pesos distintos devem ser somados.
 
 Um inventário futuro deve informar:
 - Identificador do componente e checkpoint/hash.
