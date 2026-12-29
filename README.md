@@ -45,5 +45,15 @@ Leia `training/BROWSER_RESEARCH.md`. Não foi integrado por falta de build/runti
 
 Nenhum servidor será criado e nenhum recurso será pago ou publicado sem autorização.
 
+## Apollo Studio experimental (computador)
+
+Para testar um fluxo prático que gera um pequeno jogo arcade WebGL, capa vetorial e anúncio MP4 local, sem depender do checkpoint Apollo:
+
+    python -m experimental.studio_server
+
+Abra http://127.0.0.1:8765/ se o navegador não iniciar sozinho. Requer Python 3.10+ e FFmpeg para o MP4; não exige PyTorch, npm, chaves ou APIs externas. O Studio fica em localhost e grava em experimental/outputs/. Veja [experimental/README.md](experimental/README.md).
+
+**Proveniência:** o jogo vem de um template paramétrico local, a capa é SVG por regras e o vídeo é renderizado em quadros PPM e codificado pelo FFmpeg. Nenhum dos três é gerado pelo modelo Apollo; não há ainda agentes de programação, imagem ou vídeo baseados em modelos treinados.
+
 ## Treinar no Kaggle (gratuito)
 O notebook autocontido training/kaggle/Apollo_Kaggle_Zero_Cost.ipynb treina e avalia um modelo pequeno iniciado do zero, usa GPU gratuita quando disponível (ou CPU), salva checkpoints retomáveis e não baixa pesos/pacotes nem usa APIs de inferência. Guia: training/KAGGLE.md. A GPU gratuita depende de disponibilidade e quota; nenhum recurso pago é utilizado ou provisionado.
