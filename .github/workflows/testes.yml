@@ -74,6 +74,10 @@ jobs:
           test -f "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/index.html"
           test -f "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/cover.svg"
           if command -v ffmpeg >/dev/null 2>&1; then test -s "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/ad.mp4"; fi
+          node --check "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/game.js"
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/ad.mp4" | grep -qx '640x360'
+          duration=$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/ad.mp4")
+          python -c 'import sys; d=float(sys.argv[1]); assert 2.9 <= d <= 3.1, d' "$duration"
       - name: Publicar demonstração Flappy do Apollo Studio
         if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
         uses: actions/upload-artifact@v4
