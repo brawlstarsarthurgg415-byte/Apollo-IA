@@ -75,9 +75,9 @@ jobs:
         with:
           name: apollo-studio-flappy3d
           path: |
-            \${{ runner.temp }}/apollo-studio-output/flappy-sky-3d/
-            \${{ runner.temp }}/apollo-studio-output/flappy-sky-3d.zip
-            \${{ runner.temp }}/apollo-studio-result.json
+            ${{ runner.temp }}/apollo-studio-output/flappy-sky-3d/
+            ${{ runner.temp }}/apollo-studio-output/flappy-sky-3d.zip
+            ${{ runner.temp }}/apollo-studio-result.json
           if-no-files-found: error
           retention-days: 14
       - name: Validar sintaxe Python
