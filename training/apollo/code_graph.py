@@ -192,7 +192,7 @@ def build_graph(project_root: str | Path) -> dict[str, Any]:
             continue
         module = _module(Path(rel))
         if module:
-            modules[module] = rel
+            modules.setdefault(module, []).append(rel)
         visitor = _Visitor()
         visitor.visit(tree)
         parsed[rel] = {"module": module, "visitor": visitor, "sha256": digest, "size": len(raw)}
@@ -205,6 +205,25 @@ def build_graph(project_root: str | Path) -> dict[str, Any]:
         edges[key] = {"source": a, "target": b, "relation": relation,
                       "status": "INFERRED" if inferred else "EXTRACTED",
                       "confidence": "low" if inferred else "high", "evidence": evidence}
+
+    def add_ambiguous_import(source_rel, line, module_name, candidates):
+        candidate_paths = sorted({str(candidate) for candidate in candidates})
+        ambiguous_id = f"ambiguous_import:{source_rel}:{line}:{module_name}"
+        add_node(ambiguous_id, kind="ambiguous_import", name=module_name,
+                 module=module_name, path=source_rel, line=line,
+                 candidates=candidate_paths)
+        evidence = f"{source_rel}:{line} module={module_name}"
+        key = ("file:" + source_rel, ambiguous_id, "ambiguous_import", evidence)
+        edges[key] = {
+            "source": "file:" + source_rel,
+            "target": ambiguous_id,
+            "relation": "ambiguous_import",
+            "status": "AMBIGUOUS",
+            "confidence": "none",
+            "evidence": evidence,
+            "candidates": candidate_paths,
+        }
+        return ambiguous_id
 
     for rel, item in parsed.items():
         f_id = "file:" + rel
@@ -222,52 +241,87 @@ def build_graph(project_root: str | Path) -> dict[str, Any]:
             module = imp["module"]
             if imp.get("level"):
                 module = _resolve_relative(item["module"], Path(rel), imp["level"], module)
-            target = modules.get(module)
-            if not target and module + ".__init__" in modules:
-                target = modules[module + ".__init__"]
+            module_candidates = sorted(set(modules.get(module, [])))
+            if not module_candidates and module + ".__init__" in modules:
+                module_candidates = sorted(set(modules[module + ".__init__"]))
             names = imp.get("names", [])
+            target = module_candidates[0] if len(module_candidates) == 1 else None
+
             if imp.get("level") and not imp.get("module"):
-                # "from . import helper" resolves a package child such as helper.py.
-                package_target = modules.get(module)
+                # "from . import helper" has two Python-level possibilities:
+                # a package attribute re-exported from __init__.py, or a child module.
+                # Never collapse multiple filesystem candidates to one target.
+                if len(module_candidates) > 1:
+                    add_ambiguous_import(rel, imp["line"], module or ".", module_candidates)
+                    continue
+                package_target = target
                 if package_target:
                     add_edge(f_id, "file:" + package_target, "imports",
                              f"{rel}:{imp['line']} package={module}")
-                resolved_children = set()
+
                 for name in names:
                     child_module = f"{module}.{name}" if module else name
-                    child_target = modules.get(child_module)
-                    if child_target:
-                        resolved_children.add(name)
-                        # A package initializer may re-export an attribute with this name;
-                        # the AST identifies a likely child module, not runtime import resolution.
-                        add_edge(f_id, "file:" + child_target, "imports_submodule",
-                                 f"{rel}:{imp['line']} from={module or '.'} import {name}", True)
-                    elif package_target:
-                        for target_file, definition in defs_by_name.get(name, []):
-                            if target_file == package_target:
-                                add_edge(f_id, definition["id"], "imports_symbol",
-                                         f"{rel}:{imp['line']} package export={name}")
-                unresolved = [name for name in names if name not in resolved_children
-                              and not any(target_file == package_target
-                                          for target_file, _ in defs_by_name.get(name, []))]
-                for name in unresolved:
-                    child_name = f"{module}.{name}" if module else name
-                    ext = "external:" + child_name
-                    add_node(ext, kind="external_or_unresolved_module", name=child_name)
-                    add_edge(f_id, ext, "imports_submodule",
-                             f"{rel}:{imp['line']} unresolved relative child={name}", True)
+                    child_candidates = sorted(set(modules.get(child_module, [])))
+                    if len(child_candidates) > 1:
+                        add_ambiguous_import(
+                            rel, imp["line"], child_module, child_candidates
+                        )
+                        continue
+                    if len(child_candidates) == 1:
+                        # A package attribute can shadow a same-named submodule.
+                        add_edge(
+                            f_id, "file:" + child_candidates[0], "imports_submodule",
+                            f"{rel}:{imp['line']} from={module or '.'} import {name}",
+                            True,
+                        )
+                        continue
+
+                    exports = [
+                        definition["id"]
+                        for target_file, definition in defs_by_name.get(name, [])
+                        if package_target and target_file == package_target
+                    ]
+                    if len(exports) == 1:
+                        add_edge(f_id, exports[0], "imports_symbol",
+                                 f"{rel}:{imp['line']} package export={name}")
+                    elif len(exports) > 1:
+                        add_ambiguous_import(
+                            rel, imp["line"], f"{module or '.'}.{name}", exports
+                        )
+                    else:
+                        unresolved_name = f"{module}.{name}" if module else name
+                        external = "external:" + unresolved_name
+                        add_node(external, kind="external_or_unresolved_module",
+                                 name=unresolved_name)
+                        add_edge(f_id, external, "imports_submodule",
+                                 f"{rel}:{imp['line']} unresolved relative child={name}", True)
+                continue
+
+            if len(module_candidates) > 1:
+                add_ambiguous_import(rel, imp["line"], module, module_candidates)
                 continue
 
             if target:
                 add_edge(f_id, "file:" + target, "imports", f"{rel}:{imp['line']}")
             else:
-                ext = "external:" + (module or "<relative>")
-                add_node(ext, kind="external_or_unresolved_module", name=module)
-                add_edge(f_id, ext, "imports", f"{rel}:{imp['line']}")
-            for name in names:
-                for target_file, definition in defs_by_name.get(name, []):
-                    if target_file == target:
-                        add_edge(f_id, definition["id"], "imports_symbol", f"{rel}:{imp['line']}")
+                external = "external:" + (module or "<relative>")
+                add_node(external, kind="external_or_unresolved_module", name=module)
+                add_edge(f_id, external, "imports", f"{rel}:{imp['line']}")
+
+            if target:
+                for name in names:
+                    symbols = [
+                        definition["id"]
+                        for target_file, definition in defs_by_name.get(name, [])
+                        if target_file == target
+                    ]
+                    if len(symbols) == 1:
+                        add_edge(f_id, symbols[0], "imports_symbol",
+                                 f"{rel}:{imp['line']}")
+                    elif len(symbols) > 1:
+                        add_ambiguous_import(
+                            rel, imp["line"], f"{module}.{name}", symbols
+                        )
 
         for base in item["visitor"].bases:
             base_name = base["base"].split(".")[-1]
@@ -367,17 +421,27 @@ def impact_analysis(graph: dict[str, Any], path: str) -> dict[str, Any]:
     matched_paths = sorted({n.get("path", "") for n in matches})
     if not matches:
         return {"found": False, "ambiguous": False, "matched_paths": [],
-                "extracted": [], "inferred": []}
+                "extracted": [], "inferred": [], "ambiguous_edges": []}
     if len(matched_paths) > 1:
         return {"found": True, "ambiguous": True, "matched_paths": matched_paths,
-                "extracted": [], "inferred": []}
+                "extracted": [], "inferred": [], "ambiguous_edges": []}
     selected_path = matched_paths[0]
     selected_nodes = [n for n in graph["nodes"] if n.get("path") == selected_path]
     ids = {n["id"] for n in selected_nodes}
     edges = [e for e in graph["edges"] if e["source"] in ids or e["target"] in ids]
+    ambiguous_edges = [
+        edge for edge in graph["edges"]
+        if edge["status"] == "AMBIGUOUS"
+        and (
+            edge["source"] in ids
+            or edge["target"] in ids
+            or selected_path in edge.get("candidates", [])
+        )
+    ]
     return {"found": True, "ambiguous": False, "matched_paths": matched_paths,
             "extracted": [e for e in edges if e["status"] == "EXTRACTED"],
-            "inferred": [e for e in edges if e["status"] == "INFERRED"]}
+            "inferred": [e for e in edges if e["status"] == "INFERRED"],
+            "ambiguous_edges": ambiguous_edges}
 
 
 class GraphStaleError(ValueError):
