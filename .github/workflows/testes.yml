@@ -57,7 +57,30 @@ jobs:
             ${{ runner.temp }}/apollo-synthetic-smoke/code-evaluation/results.json
           if-no-files-found: error
           retention-days: 7
+      - name: Testar Apollo Studio local ponta a ponta
+        run: python -m unittest discover -s experimental/tests -v
+      - name: Gerar demonstração Flappy e publicar artefatos locais
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
+        run: |
+          python -m experimental.project_generator \
+            --prompt 'Crie um jogo Flappy 3D jogável, tema espaço neon e dificuldade desafiadora, com capa e anúncio curto.' \
+            --out "$RUNNER_TEMP/apollo-studio-output" > "$RUNNER_TEMP/apollo-studio-result.json"
+          cat "$RUNNER_TEMP/apollo-studio-result.json"
+          test -f "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/index.html"
+          test -f "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/cover.svg"
+          if command -v ffmpeg >/dev/null 2>&1; then test -s "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/ad.mp4"; fi
+      - name: Publicar demonstração Flappy do Apollo Studio
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: apollo-studio-flappy3d
+          path: |
+            \${{ runner.temp }}/apollo-studio-output/flappy-sky-3d/
+            \${{ runner.temp }}/apollo-studio-output/flappy-sky-3d.zip
+            \${{ runner.temp }}/apollo-studio-result.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Validar sintaxe Python
-        run: python -m compileall -q training
+        run: python -m compileall -q training experimental
       - name: Validar configuração do Wrangler
         run: node -e "JSON.parse(require('node:fs').readFileSync('wrangler.jsonc', 'utf8')); console.log('wrangler.jsonc válido')"
