@@ -108,8 +108,8 @@ def cover_svg(config):
 <rect width="1200" height="675" fill="url(#sky)"/><circle cx="910" cy="185" r="82" fill="url(#sun)"/>
 <path d="M0 510Q170 380 340 505T680 495T1020 480T1200 510V675H0Z" fill="#0a1728"/>
 <g fill="{t["pipe"]}" stroke="#e9fff5" stroke-opacity=".35" stroke-width="6"><path d="M770 0h92v246h-92zM752 226h128v48H752zM1000 364h92v311h-92zM982 342h128v48H982z"/></g>
-<g transform="translate(505 323) rotate(-8)"><circle r="74" fill="{t["bird"]}" stroke="#fff2c1" stroke-width="10"/><path d="M-20 20Q-78 4-62-40Q-8-42 6 8Z" fill="#fff0bd"/><circle cx="28" cy="-22" r="13" fill="#172033"/><path d="M58 4l76 22-76 25z" fill="#f08c39"/></g>
-<text x="76" y="130" fill="#fff" font-family="Arial,sans-serif" font-size="24" font-weight="700" letter-spacing="9">APOLLO CODE • EXPERIMENTO LOCAL</text>
+<g transform="translate(550 405) rotate(-8)"><circle r="74" fill="{t["bird"]}" stroke="#fff2c1" stroke-width="10"/><path d="M-20 20Q-78 4-62-40Q-8-42 6 8Z" fill="#fff0bd"/><circle cx="28" cy="-22" r="13" fill="#172033"/><path d="M58 4l76 22-76 25z" fill="#f08c39"/></g>
+<text x="76" y="112" fill="#fff" font-family="Arial,sans-serif" font-size="22" font-weight="700" letter-spacing="7">APOLLO CODE • DEMO LOCAL</text>
 <text x="72" y="220" fill="#fff" font-family="Arial,sans-serif" font-size="68" font-weight="900">{title}</text>
 <text x="78" y="278" fill="#e7eef8" font-family="Arial,sans-serif" font-size="27">VOE • DESVIE • SUPERE SEU RECORDE</text>
 <rect x="78" y="560" width="332" height="56" rx="28" fill="{t["accent"]}"/><text x="244" y="597" text-anchor="middle" fill="#101827" font-family="Arial,sans-serif" font-size="20" font-weight="800">JOGUE AGORA</text></svg>'''
