@@ -61,7 +61,7 @@ def make_handler(output_root:Path,pipeline=None,manager=None,load_error=None):
                 headers={}
                 if target.suffix.lower()==".html":
                     headers["Content-Security-Policy"]="sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src data:; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-                    headers["Content-Disposition"]='inline; filename="apollo-generated-game.html"'
+                    headers["Content-Disposition"]='attachment; filename="apollo-generated-game.html"'
                 self._send(200,body,kind+suffix,headers); return
             self._send(404,b"Not found","text/plain; charset=utf-8")
         def do_POST(self):
