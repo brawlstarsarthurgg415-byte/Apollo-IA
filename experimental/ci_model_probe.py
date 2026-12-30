@@ -35,6 +35,9 @@ def main():
             raise RuntimeError("Studio did not record the effective model prompt.")
         if not isinstance(generation,dict) or "max_new_tokens" not in generation:
             raise RuntimeError("Studio did not preserve Apollo generation metrics.")
+        token_ids=generation.get("generated_token_ids")
+        if not isinstance(token_ids,list) or len(token_ids)!=generation.get("tokens_generated"):
+            raise RuntimeError("Studio did not preserve the exact generated token sequence.")
     summary={
         "status":"real_local_model_probe_completed",
         "model":result["model"],
