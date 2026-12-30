@@ -69,7 +69,7 @@ A CI executa o Studio contra um checkpoint real criado no próprio job, iniciado
 
 ## Treino experimental do Apollo Studio — Flappy Bird 3D
 
-A versão experimental tem um treino adicional, separado do smoke test de 12 passos. Ele prepara um currículo original AI-assisted da Apollo sob MIT (sem trechos copiados de terceiros), gera manifestos com hashes e commit de origem fixado, declara `human_reviewed=false`, cria treino e validação com projetos separados e preserva tarefas inéditas e treina o modelo aleatório no CPU gratuito do runner público do GitHub Actions. O job também chama o próprio Apollo Studio no pedido Flappy Bird 3D, guarda saídas brutas, IDs de tokens, ferramentas, validações e artefatos que realmente surgirem.
+A versão experimental tem um treino adicional, separado do smoke test de 12 passos. Ele prepara um currículo original AI-assisted da Apollo sob MIT (sem trechos copiados de terceiros), gera manifestos com hashes e commit de origem fixado, declara `human_reviewed=false`, cria treino e validação com projetos separados e preserva tarefas inéditas e treina o modelo aleatório no CPU gratuito do runner público do GitHub Actions. A primeira tentativa real expôs prompt maior que contexto 256; a configuração seguinte amplia o contexto para 512 e repete a avaliação com o checkpoint final. O job também chama o próprio Apollo Studio no pedido Flappy Bird 3D, guarda saídas brutas, IDs de tokens, ferramentas, validações e artefatos que realmente surgirem.
 
 Para reproduzir em computador com Python 3.11, PyTorch e Pillow instalados, FFmpeg disponível e checkout da branch experimental:
 
