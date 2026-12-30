@@ -41,4 +41,11 @@ Um Transformer de texto não gera automaticamente imagem, vídeo ou malha 3D.
 - 3D: representação geométrica própria (malha, voxels, splats ou implícita), corpus licenciado, topologia/UV/rig e métricas geométricas.
 - Voz/áudio: modelo de áudio próprio e dados licenciados/consentidos.
 
-Nenhum gerador de imagem, vídeo ou 3D está implementado. Esses papéis são organizacionais. Inferência Android futura pode ser investigada com ExecuTorch AAR e XNNPACK em arm64-v8a, mas isso é runtime, não pesos: o modelo Apollo terá de ser exportado e validado por operadores, memória e qualidade antes de integrar.
+O Apollo Studio experimental agora conecta três papéis ao mesmo checkpoint de texto ApolloLM:
+- Programação: o modelo pode escrever HTML/JavaScript WebGL; o Studio só faz análise estática/sintática e entrega o arquivo para revisão. Não executa o código nem fornece sandbox, portanto jogabilidade não foi comprovada.
+- Imagem: o modelo pode escrever SVG como texto. O validador XML/allowlist verifica formato e referências; não existe encoder visual, difusão ou outro modelo neural de imagem. A capacidade real depende do texto útil que o checkpoint conseguir produzir.
+- Vídeo: o modelo pode escrever um storyboard JSON; Pillow/FFmpeg podem renderizar esse storyboard em MP4. O vídeo é desenhado/codificado por ferramenta local, não sintetizado por um modelo temporal. Se o modelo não escrever storyboard válido, nenhum vídeo é inventado.
+
+Esses três papéis compartilham os mesmos pesos textuais; não são três modelos especializados. Nenhum modelo neural dedicado de imagem, vídeo ou 3D está implementado. Não há gerador de malha 3D ou editor temporal treinado. O estado atual é uma integração experimental de saídas textuais com validadores/renderizadores locais, não uma capacidade multimodal comprovada.
+
+Inferência Android futura pode ser investigada com ExecuTorch AAR e XNNPACK em arm64-v8a, mas isso é runtime, não pesos: o modelo Apollo terá de ser exportado e validado por operadores, memória e qualidade antes de integrar.
