@@ -1,5 +1,6 @@
 name: Testes
 on:
+  workflow_dispatch:
   push:
     branches: ["main", "feat/**"]
   pull_request:
@@ -47,7 +48,7 @@ jobs:
         run: node -e "JSON.parse(require('node:fs').readFileSync('wrangler.jsonc', 'utf8')); console.log('wrangler.jsonc válido')"
 
   studio-training:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1' && contains(github.event.head_commit.message, '[train-studio]'))
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 45
