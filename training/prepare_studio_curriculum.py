@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 
 from apollo.dataset import risk_findings
@@ -46,7 +47,19 @@ def _verify_license() -> tuple[bytes, str]:
 def _validate_revision(value: str) -> str:
     if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{40}", value):
         raise ValueError("--revision must be a pinned 40-character Git commit SHA.")
-    return value
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(REPOSITORY_ROOT), "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=10, check=True,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("Could not verify the checked-out Git revision locally.") from exc
+    actual = result.stdout.strip().lower()
+    if actual != value:
+        raise ValueError(
+            f"--revision {value} does not match the checked-out commit {actual}; refusing unpinned curriculum origin."
+        )
+    return actual
 
 
 def prepare(revision: str) -> dict:
@@ -90,7 +103,7 @@ def prepare(revision: str) -> dict:
                 "project": project,
                 "split": split,
                 "license": "MIT",
-                "attribution": "Apollo IA project-authored original curriculum; no third-party code or creative content.",
+                "attribution": "AI-assisted original instructional examples drafted for Apollo IA in this task; no third-party code, datasets, or assets copied.",
                 "url": "apollo-project://" + source_relative.as_posix(),
                 "revision": revision,
                 "sha256": digest,
@@ -100,7 +113,7 @@ def prepare(revision: str) -> dict:
                 "source_path": source_relative.as_posix(),
                 "license_path": "training/studio_curriculum/LICENSE",
                 "license_sha256": license_sha,
-                "authorship": "Original first-party examples written specifically for this Apollo Studio experiment; no external source was copied.",
+                "authorship": "AI-assisted original instructional examples drafted for Apollo IA in this task under the maintainer request; not independent human-authored samples and no external source was copied.",
                 "approval_basis": APPROVAL_BASIS,
                 "origin_revision": revision,
                 "maintainer_scope_approved": True,
