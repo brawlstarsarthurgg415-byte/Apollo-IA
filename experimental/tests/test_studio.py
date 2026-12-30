@@ -1,6 +1,7 @@
 import json
 import tempfile
 import threading
+import time
 import unittest
 import urllib.request
 import urllib.error
@@ -158,6 +159,33 @@ class AIPipelineValidationTests(unittest.TestCase):
                     safe_output_file(root, "../" + outside.name)
             finally:
                 outside.unlink(missing_ok=True)
+
+class RunManagerTests(unittest.TestCase):
+    def test_only_one_shared_model_run_can_be_active(self):
+        class BlockingPipeline:
+            def __init__(self):
+                self.entered = threading.Event()
+                self.release = threading.Event()
+            def run(self, prompt, output_root, report=None):
+                self.entered.set()
+                if not self.release.wait(2):
+                    raise TimeoutError("test pipeline release timeout")
+                return {"status": "completed", "stages": []}
+
+        with tempfile.TemporaryDirectory() as temp:
+            pipeline = BlockingPipeline()
+            manager = RunManager(pipeline, Path(temp))
+            run_id = manager.start("Primeiro pedido")
+            self.assertTrue(pipeline.entered.wait(1))
+            with self.assertRaisesRegex(ValueError, "execução Apollo em andamento"):
+                manager.start("Segundo pedido")
+            pipeline.release.set()
+            deadline = time.monotonic() + 1
+            while manager.active_run_id is not None and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertIsNone(manager.active_run_id)
+            self.assertEqual(manager.get(run_id)["result"]["status"], "completed")
+
 
 class StudioServerTests(unittest.TestCase):
     def test_server_refuses_generation_without_checkpoint(self):
