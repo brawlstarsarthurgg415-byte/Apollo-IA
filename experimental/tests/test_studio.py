@@ -194,6 +194,57 @@ class RunManagerTests(unittest.TestCase):
 
 
 class StudioServerTests(unittest.TestCase):
+    def test_local_http_run_surfaces_agent_artifacts_without_executing_game(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            pipeline = ApolloStudioPipeline.__new__(ApolloStudioPipeline)
+            pipeline.model = FakeModel()
+            pipeline.lock = threading.Lock()
+            pipeline.checkpoint = str(pipeline.model.checkpoint_path)
+            output_root = root / "outputs"
+            manager = RunManager(pipeline, output_root)
+            server = ThreadingHTTPServer(
+                ("127.0.0.1", 0),
+                make_handler(output_root, pipeline=pipeline, manager=manager),
+            )
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_port}"
+            try:
+                request = urllib.request.Request(
+                    base + "/api/runs",
+                    data=json.dumps({"prompt": "Flappy Bird 3D com tema espacial"}).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(request, timeout=2) as response:
+                    self.assertEqual(response.status, 202)
+                    run_id = json.loads(response.read())["run_id"]
+
+                deadline = time.monotonic() + 8
+                record = None
+                while time.monotonic() < deadline:
+                    with urllib.request.urlopen(base + "/api/runs/" + run_id, timeout=2) as response:
+                        record = json.loads(response.read())
+                    if record.get("result") or record.get("error"):
+                        break
+                    time.sleep(0.05)
+                self.assertIsNotNone(record)
+                self.assertIsNotNone(record.get("result"))
+                result = record["result"]
+                self.assertEqual(len(result["stages"]), 3)
+                self.assertTrue(result["stages"][0]["artifact_url"])
+                self.assertTrue(result["stages"][1]["artifact_url"])
+                with urllib.request.urlopen(base + result["stages"][0]["artifact_url"], timeout=2) as response:
+                    self.assertIn("attachment", response.headers.get("Content-Disposition", ""))
+                    self.assertIn(b"<canvas", response.read())
+                with urllib.request.urlopen(base + result["stages"][1]["artifact_url"], timeout=2) as response:
+                    self.assertIn(b"<svg", response.read()[:300])
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=3)
+
     def test_server_refuses_generation_without_checkpoint(self):
         with tempfile.TemporaryDirectory() as temp:
             server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(Path(temp)))
