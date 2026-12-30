@@ -61,3 +61,7 @@ Ou defina `APOLLO_CHECKPOINT`. O servidor usa localhost:8765. Requer PyTorch com
 
 ## Treinar no Kaggle (gratuito)
 O notebook autocontido training/kaggle/Apollo_Kaggle_Zero_Cost.ipynb treina e avalia um modelo pequeno iniciado do zero, usa GPU gratuita quando disponível (ou CPU), salva checkpoints retomáveis e não baixa pesos/pacotes nem usa APIs de inferência. Guia: training/KAGGLE.md. A GPU gratuita depende de disponibilidade e quota; nenhum recurso pago é utilizado ou provisionado.
+
+
+## Evidência de capacidade atual
+A CI executa o Studio contra um checkpoint real criado no próprio job, iniciado do zero. No probe registrado em 30/12/2026, o checkpoint tinha 7.064 parâmetros e 12 passos; as três chamadas (programação, SVG e storyboard) retornaram tokens, mas todas foram recusadas como texto inútil (substituição UTF-8/repetição). Resultado: **zero artefatos criativos válidos**. O probe comprova que o Studio carrega o ApolloLM e chama cada papel, não que o modelo saiba programar ou criar mídia. O relatório completo fica no artifact `apollo-studio-ai-trace` da GitHub Actions.
