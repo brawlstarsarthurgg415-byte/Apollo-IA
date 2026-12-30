@@ -58,9 +58,12 @@ def evaluate_tasks(model, tasks, output_path):
         try:
             response = model.generate(prompt, max_new_tokens=192, temperature=0.0)
         except NoUsefulResponseError as exc:
-            response = ""
+            metrics = dict(getattr(model, "last_generation", {}))
+            response = str(metrics.get("raw_output", ""))
             response_status = "no_useful_response"
             generation_error = str(exc)
+        else:
+            metrics = dict(getattr(model, "last_generation", {}))
 
         if item["language"] == "python" and response:
             syntax = inspect_python_syntax(response)
@@ -76,6 +79,8 @@ def evaluate_tasks(model, tasks, output_path):
             "response": response,
             "response_characters": len(response),
             "response_status": response_status,
+            "generation": metrics,
+            "generated_token_ids": metrics.get("generated_token_ids", []),
             "syntax": syntax,
             "functional_tests": "not_run_no_verified_sandbox",
             "human_review": "required",
