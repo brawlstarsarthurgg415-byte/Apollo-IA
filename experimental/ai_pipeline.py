@@ -186,20 +186,25 @@ class ApolloStudioPipeline:
                 raw,metrics=self._generate(prompt,limit,temperature); stage["raw_output"]=raw[:MAX_OUTPUT_CHARS]; stage["generation"]=metrics
                 event(role,"model_output_received",f"Apollo produziu {len(raw)} caracteres.",characters=len(raw))
                 if role=="programming":
+                    stage["tools"].append("HTML output gate: document structure -> static capability scan -> optional node --check; not a sandbox")
                     source,script,validation=validate_game_html(raw); path=folder/"game.html"; path.write_text(source,encoding="utf-8")
                     stage.update({"status":"generated_syntax_valid" if validation["javascript_syntax"]["status"]=="passed" else "generated_not_syntax_checked","artifact":str(path),"validation":validation,"sha256":hashlib.sha256(source.encode()).hexdigest()})
-                    stage["tools"]=[validation["javascript_syntax"]["tool"],"validação restrita de HTML/JS; execução bloqueada"]
+                    stage["tools"].append(validation["javascript_syntax"]["tool"])
+                    stage["tools"].append("HTML/JS static validation passed; generated code was not executed")
                     event(role,stage["status"],"HTML do próprio agente salvo. O Studio não executou o código.")
                 elif role=="image":
+                    stage["tools"].append("SVG output gate: complete-root check -> XML parser -> element/attribute allowlist (ordered checks)")
                     svg=validate_svg(raw); path=folder/"cover.svg"; path.write_text(svg,encoding="utf-8")
-                    stage.update({"status":"generated_validated_svg","artifact":str(path),"sha256":hashlib.sha256(svg.encode()).hexdigest(),"tools":["XML parser + allowlist SVG"]})
+                    stage.update({"status":"generated_validated_svg","artifact":str(path),"sha256":hashlib.sha256(svg.encode()).hexdigest()})
                     event(role,stage["status"],"SVG original do agente salvo; sem fallback visual.")
                 else:
+                    stage["tools"].append("JSON storyboard parser and schema validator (attempted)")
                     board=parse_storyboard(raw); path=folder/"storyboard.json"; path.write_text(json.dumps(board,ensure_ascii=False,indent=2),encoding="utf-8")
-                    stage.update({"status":"storyboard_generated","artifact":str(path),"storyboard":board,"tools":["JSON validator"]})
+                    stage.update({"status":"storyboard_generated","artifact":str(path),"storyboard":board})
+                    stage["tools"].append("Pillow + FFmpeg local storyboard renderer (attempted; fixed 2D primitives)")
                     try:
                         video=folder/"ad.mp4"; details=render_video(board,video)
-                        stage.update({"status":"video_rendered_from_model_storyboard","video_artifact":str(video),"video":details}); stage["tools"].append(details["tool"])
+                        stage.update({"status":"video_rendered_from_model_storyboard","video_artifact":str(video),"video":details})
                         event(role,stage["status"],"Storyboard da Apollo renderizado por ferramenta local.")
                     except Exception as exc:
                         stage["render_error"]=f"{type(exc).__name__}: {exc}"; event(role,"storyboard_only","Storyboard da Apollo; vídeo não renderizado: "+stage["render_error"])
