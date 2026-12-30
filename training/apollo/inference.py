@@ -288,8 +288,8 @@ class ApolloInference:
         # Failed calls must never expose prompt diagnostics or metrics from a prior call.
         self.last_generation = {}
         self.last_prompt = {}
-        if isinstance(max_new_tokens, bool) or not 1 <= int(max_new_tokens) <= 512:
-            raise ValueError("max_new_tokens precisa ficar entre 1 e 512.")
+        if isinstance(max_new_tokens, bool) or not 1 <= int(max_new_tokens) <= 1536:
+            raise ValueError("max_new_tokens precisa ficar entre 1 e 1536.")
         if not 0.0 <= float(temperature) <= 2.0:
             raise ValueError("temperature precisa ficar entre 0 e 2.")
         token_ids = self.prepare_prompt(prompt)
