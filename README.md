@@ -38,7 +38,7 @@ Leia training/README.md. Em ambiente Python/PyTorch compatível, carregue um che
 Leia `training/DATA_SOURCES.md`. Coleta é opt-in, um arquivo individual por vez, em hosts/HTTPS permitidos, respeitando robots/termos/limites. Download não autoriza treino: cada arquivo precisa revisão e promoção explícita. Todo arquivo precisa de manifesto com hash e proveniência; sem manifesto completo, o treinamento falha.
 
 ## Modelo 10B e multimodalidade
-Leia `training/SCALE_AND_MODALITIES.md`. 10B está fora do telefone e exige infraestrutura especializada. Imagem, vídeo, pintura e 3D precisam de modelos e datasets próprios; nenhum gerador visual está implementado.
+Leia `training/SCALE_AND_MODALITIES.md`. 10B está fora do telefone e exige infraestrutura especializada. O Studio experimental oferece apenas saídas textuais SVG e storyboard via o mesmo ApolloLM; Pillow/FFmpeg renderizam o storyboard. Não há modelo neural especializado de imagem, vídeo, pintura ou 3D, nem gerador de malha 3D treinado.
 
 ## Obscura
 Leia `training/BROWSER_RESEARCH.md`. Não foi integrado por falta de build/runtime Termux/Android documentado e necessidade de isolamento de sistema operacional. WebView/Custom Tabs são alternativas futuras para leitura assistida.
