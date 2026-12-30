@@ -65,9 +65,29 @@ def make_handler(output_root:Path,pipeline=None,manager=None,load_error=None):
                     headers["Content-Disposition"]='attachment; filename="apollo-generated-game.html"'
                 self._send(200,body,kind+suffix,headers); return
             self._send(404,b"Not found","text/plain; charset=utf-8")
+        def _same_origin_studio_request(self):
+            import ipaddress
+            expected_host = f"127.0.0.1:{self.server.server_port}"
+            try:
+                peer = ipaddress.ip_address(self.client_address[0])
+            except ValueError:
+                return False
+            return (
+                peer.is_loopback
+                and self.headers.get("Host", "").lower() == expected_host
+                and self.headers.get("Origin", "") == f"http://{expected_host}"
+                and self.headers.get("Sec-Fetch-Site", "") == "same-origin"
+                and self.headers.get("X-Apollo-Studio-Request", "") == "same-origin"
+            )
+        def do_OPTIONS(self):
+            self._send(403,b"Cross-origin requests are not allowed.","text/plain; charset=utf-8")
         def do_POST(self):
             if urlsplit(self.path).path!="/api/runs":
                 self._send(404,b"Not found","text/plain; charset=utf-8"); return
+            if not self._same_origin_studio_request():
+                self._send(403,b"Somente a interface local do Apollo Studio pode iniciar gerações.","text/plain; charset=utf-8"); return
+            if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
+                self._send(415,b"Content-Type application/json é obrigatório.","text/plain; charset=utf-8"); return
             if not manager:
                 self._send(409,json.dumps({"error":"Checkpoint Apollo não carregado. Inicie com --checkpoint CAMINHO/checkpoint.pt ou defina APOLLO_CHECKPOINT.","load_error":load_error},ensure_ascii=False).encode(),"application/json; charset=utf-8"); return
             try: length=int(self.headers.get("Content-Length","0"))
