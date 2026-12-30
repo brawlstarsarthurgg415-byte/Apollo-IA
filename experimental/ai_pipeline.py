@@ -10,7 +10,7 @@ MAX_OUTPUT_CHARS=100_000
 SAFE_TAGS={"svg","g","defs","linearGradient","radialGradient","stop","rect","circle","ellipse","path","text","tspan","polygon","polyline","line"}
 SAFE_ATTRS={"xmlns","width","height","viewBox","x","y","x1","y1","x2","y2","cx","cy","r","rx","ry","d","points","fill","fill-opacity","stroke","stroke-width","stroke-opacity","stroke-linecap","stroke-linejoin","opacity","transform","font-family","font-size","font-weight","text-anchor","offset","stop-color","stop-opacity","id","role","aria-label","gradientUnits","gradientTransform"}
 HEX=re.compile(r"^#[0-9a-fA-F]{6}$")
-JS_BLOCKED=re.compile(r"\b(?:eval|Function|fetch|XMLHttpRequest|WebSocket|Worker|SharedWorker|importScripts|require|process|localStorage|sessionStorage|indexedDB|serviceWorker|cookie|window\.open|document\.write|location\.)\b",re.I)
+JS_BLOCKED=re.compile(r"\b(?:eval\s*\(|new\s+Function\s*\(|fetch\s*\(|XMLHttpRequest\b|WebSocket\b|new\s+(?:Shared)?Worker\b|importScripts\s*\(|require\s*\(|process\b|localStorage\b|sessionStorage\b|indexedDB\b|serviceWorker\b|document\.cookie\b|window\.open\s*\(|document\.write\s*\(|location\.)",re.I)
 
 def _strip_fence(value):
     text=value.strip()
