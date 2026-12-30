@@ -21,6 +21,7 @@ if str(TRAINING) not in sys.path:
 from apollo.inference import ApolloInference
 from apollo.model import ApolloConfig, estimate_unique_parameter_count
 from evaluate import evaluate
+from evaluate_code_tasks import evaluate_tasks, load_tasks
 from prepare_studio_curriculum import prepare
 from train import train
 from experimental.ai_pipeline import ApolloStudioPipeline
@@ -126,6 +127,13 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
     )
 
     inference = ApolloInference(checkpoint_path, gpu_mode="auto", gpu_index=0)
+    code_tasks_path = TRAINING / "evaluation" / "code_tasks.jsonl"
+    code_task_evaluation_path = workspace / "heldout-code-task-evaluation.json"
+    code_task_results = evaluate_tasks(
+        inference,
+        load_tasks(code_tasks_path),
+        code_task_evaluation_path,
+    )
     pipeline = ApolloStudioPipeline(checkpoint_path, gpu_mode="auto", gpu_index=0)
     attempt_root = workspace / "studio-attempts"
     attempt_root.mkdir(parents=True, exist_ok=True)
@@ -210,6 +218,14 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
             "first": first_evaluation,
             "final": final_evaluation,
             "warning": "Validation loss measures next-token fit only; it is not evidence of coding, image or video ability.",
+        },
+        "heldout_code_task_evaluation": {
+            "path": str(code_task_evaluation_path),
+            "tasks": len(code_task_results),
+            "non_empty_responses": sum(bool(item.get("response", "").strip()) for item in code_task_results),
+            "python_syntax_passed": sum(item.get("syntax", {}).get("syntax_ok") is True for item in code_task_results),
+            "functional_tests_run": 0,
+            "warning": "These independent tasks measure response availability and syntax only; they do not prove functional correctness.",
         },
         "heldout_prompt": HELD_OUT_PROMPT,
         "attempts": attempts,
