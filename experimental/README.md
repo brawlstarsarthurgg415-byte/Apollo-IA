@@ -85,3 +85,19 @@ Uma etapa sem saída válida fica sem artefato. Não há template, preenchimento
 
 ## Evidência real obtida
 Em 30/12/2026 a CI chamou os três papéis usando o checkpoint Apollo da própria execução (7.064 parâmetros, 12 passos, CPU). Programação: 512 tokens, saída inválida; imagem: 384 tokens, saída repetitiva; vídeo: 256 tokens, saída repetitiva. As três respostas foram marcadas como não úteis e **nenhum artefato criativo foi criado**. Isso é falha explícita, não fallback. O artifact `apollo-studio-ai-trace` preserva prompt, texto bruto, métricas e estado de cada agente.
+
+
+## Treino real do Studio e tentativa Flappy
+
+O treino de CI e o script \`experimental/studio_training_run.py\` usam seis arquivos originais de currículo (três roles no treino e três projetos diferentes na validação). O currículo está em \`training/studio_curriculum/\`, MIT; manifesto marca \`human_reviewed=false\` e registra revisão Git fixada, hash da licença, hashes dos arquivos e varredura heurística de privacidade. Isso não finge uma revisão humana independente. O heldout Flappy fica em \`training/evaluation/studio_tasks.jsonl\` e é excluído do treino e validação.
+
+Execute do computador com checkout limpo:
+
+\`\`\`bash
+REVISION="$(git rev-parse HEAD)"
+python -m experimental.studio_training_run --revision "$REVISION" --workspace training/runs/studio-flappy --first-steps 1200 --extra-steps 800
+\`\`\`
+
+O runner usa configuração pequena (context 256, width 64, 2 layers, 4 heads, batch 4, LR 3e-4) e inicialização aleatória. Se a primeira tentativa do pedido heldout não validar os três resultados, retoma o mesmo checkpoint por mais passos e tenta novamente. Não há inferência externa. O pacote \`apollo-studio-flappy-training.zip\` preserva checkpoint, tokenizer, datasets, manifests, métricas de validação, outputs brutos, IDs dos tokens, traces e artefatos criados.
+
+O HTML/JS gerado não é executado. O verificador estático não é sandbox; para execução futura seria necessário isolamento descartável separado. O renderer local do anúncio ainda desenha primitivas 2D predefinidas a partir das escolhas de texto/paleta/formas/movimento escritas pelo modelo; não existe modelo neural de vídeo.
