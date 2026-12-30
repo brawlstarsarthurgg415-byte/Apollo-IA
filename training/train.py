@@ -221,25 +221,30 @@ def _near_duplicate_candidates(train_docs: list[tuple[str, str, str]],
 
 
 def _evaluation_overlap_candidates(documents):
-    """Flag exact or high-overlap text reuse of held-out task prompts in one split."""
-    task_path = Path(__file__).resolve().parent / "evaluation" / "code_tasks.jsonl"
-    if not task_path.is_file():
-        return []
+    """Flag exact or high-overlap text reuse of all independent held-out task prompts."""
+    evaluation_root = Path(__file__).resolve().parent / "evaluation"
+    task_paths = (
+        evaluation_root / "code_tasks.jsonl",
+        evaluation_root / "studio_tasks.jsonl",
+    )
     tasks = []
-    for line_number, line in enumerate(task_path.read_text(encoding="utf-8").splitlines(), 1):
-        if not line.strip():
+    for task_path in task_paths:
+        if not task_path.is_file():
             continue
-        row = json.loads(line)
-        if row.get("split") != "evaluation" or not row.get("prompt"):
-            raise ValueError(f"Invalid held-out evaluation task at {task_path}:{line_number}")
-        criteria = row.get("acceptance_criteria", [])
-        task_text = " ".join([row["prompt"]] + [str(item) for item in criteria])
-        tokens = re.findall(r"\w+", task_text.casefold())
-        shingles = {
-            " ".join(tokens[index:index + 5])
-            for index in range(max(0, len(tokens) - 4))
-        }
-        tasks.append((str(row.get("task_id", line_number)), " ".join(tokens), shingles))
+        for line_number, line in enumerate(task_path.read_text(encoding="utf-8").splitlines(), 1):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if row.get("split") != "evaluation" or not row.get("prompt"):
+                raise ValueError(f"Invalid held-out evaluation task at {task_path}:{line_number}")
+            criteria = row.get("acceptance_criteria", [])
+            task_text = " ".join([row["prompt"]] + [str(item) for item in criteria])
+            tokens = re.findall(r"\w+", task_text.casefold())
+            shingles = {
+                " ".join(tokens[index:index + 5])
+                for index in range(max(0, len(tokens) - 4))
+            }
+            tasks.append((str(row.get("task_id", line_number)), " ".join(tokens), shingles))
 
     matches = []
     for filename, text, _raw_sha in documents:
