@@ -136,7 +136,7 @@ class ApolloStudioPipeline:
         from apollo.inference import ApolloInference
         self.model=ApolloInference(checkpoint,gpu_mode=gpu_mode,gpu_index=gpu_index); self.lock=threading.Lock(); self.checkpoint=str(self.model.checkpoint_path)
     def model_info(self):
-        return {"loaded":True,"backend":"ApolloInference local","checkpoint":self.checkpoint,"checkpoint_step":self.model.checkpoint_step,"parameters":self.model.parameters,"device":str(self.model.device),"architecture":self.model.config.to_dict(),"pretrained_weights":False,"external_inference_api":False,"agents":"um ApolloLM compartilhado com três prompts de papel; não há pesos separados de imagem/vídeo"}
+        return {"loaded":True,"backend":"ApolloInference local","checkpoint":self.checkpoint,"checkpoint_step":self.model.checkpoint_step,"parameters":self.model.parameters,"device":str(self.model.device),"architecture":self.model.config.to_dict(),"checkpoint_declared_provenance":self.model.checkpoint_provenance,"external_inference_api":self.model.checkpoint_provenance.get("external_inference_api"),"agents":"um ApolloLM compartilhado com três prompts de papel; não há pesos separados de imagem/vídeo"}
     def _fit_prompt(self,instructions,user_prompt):
         suffix="\n\nProduza a saída original desta etapa agora."
         prefix=instructions+"\n\nPedido do usuário:\n"
