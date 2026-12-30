@@ -235,6 +235,8 @@ class StudioServerTests(unittest.TestCase):
                 self.assertEqual(len(result["stages"]), 3)
                 self.assertTrue(result["stages"][0]["artifact_url"])
                 self.assertTrue(result["stages"][1]["artifact_url"])
+                self.assertTrue(result["stages"][0]["artifact_url"].startswith("/output/" + result["run_id"] + "/"))
+                self.assertTrue(result["stages"][1]["artifact_url"].startswith("/output/" + result["run_id"] + "/"))
                 with urllib.request.urlopen(base + result["stages"][0]["artifact_url"], timeout=2) as response:
                     self.assertIn("attachment", response.headers.get("Content-Disposition", ""))
                     self.assertIn(b"<canvas", response.read())
