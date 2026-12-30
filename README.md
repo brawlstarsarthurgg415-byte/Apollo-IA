@@ -65,3 +65,30 @@ O notebook autocontido training/kaggle/Apollo_Kaggle_Zero_Cost.ipynb treina e av
 
 ## Evidência de capacidade atual
 A CI executa o Studio contra um checkpoint real criado no próprio job, iniciado do zero. No probe registrado em 30/12/2026, o checkpoint tinha 7.064 parâmetros e 12 passos; as três chamadas (programação, SVG e storyboard) retornaram tokens, mas todas foram recusadas como texto inútil (substituição UTF-8/repetição). Resultado: **zero artefatos criativos válidos**. O probe comprova que o Studio carrega o ApolloLM e chama cada papel, não que o modelo saiba programar ou criar mídia. O relatório completo fica no artifact `apollo-studio-ai-trace` da GitHub Actions.
+
+
+## Treino experimental do Apollo Studio — Flappy Bird 3D
+
+A versão experimental tem um treino adicional, separado do smoke test de 12 passos. Ele prepara um currículo original da Apollo sob MIT, gera manifestos com hash e revisão de origem, cria treino e validação com projetos separados, preserva tarefas inéditas e treina o modelo aleatório no CPU gratuito do runner público do GitHub Actions. O job também chama o próprio Apollo Studio no pedido Flappy Bird 3D, guarda saídas brutas, IDs de tokens, ferramentas, validações e artefatos que realmente surgirem.
+
+Para reproduzir em computador com Python 3.11, PyTorch e Pillow instalados, FFmpeg disponível e checkout da branch experimental:
+
+\`\`\`bash
+REVISION="$(git rev-parse HEAD)"
+python -m experimental.studio_training_run \\
+  --revision "$REVISION" \\
+  --workspace training/runs/studio-flappy \\
+  --first-steps 1200 \\
+  --extra-steps 800
+\`\`\`
+
+O arquivo resultante será \`training/runs/studio-flappy/apollo-studio-flappy-training.zip\`; ele contém checkpoint, tokenizer, dados/manifests, validação, traces e arquivos gerados. Não use a loss de validação como prova de capacidade criativa.
+
+Para abrir o Studio com o checkpoint final:
+
+\`\`\`bash
+python -m experimental.studio_server \\
+  --checkpoint training/runs/studio-flappy/training/apollo-studio-model/checkpoint.pt
+\`\`\`
+
+O servidor só aceita POSTs da própria origem em loopback e não emite CORS. O HTML gerado é entregue como download; análise estática e \`node --check\` não são sandbox e o código não é executado.
