@@ -92,3 +92,16 @@ python -m experimental.studio_server \\
 ```
 
 O servidor só aceita POSTs da própria origem em loopback e não emite CORS. O HTML gerado é entregue como download; análise estática e `node --check` não são sandbox e o código não é executado.
+
+
+### Resultado observado em 30/12/2026 — primeira rodada de aprendizado real
+
+O runner gratuito CPU concluiu 1.200 passos e retomou o mesmo checkpoint por mais 800 (2.000 no total), com inicialização aleatória, sem pesos pré-treinados e sem API de inferência externa. Arquitetura: 165.632 parâmetros únicos, width 64, 2 camadas, 4 cabeças, contexto 512. O corpus AI-assisted tinha apenas 3 documentos de treino/29.972 bytes e 3 projetos separados de validação/10.334 bytes; o pedido Flappy ficou em avaliação inédita.
+
+- Perda independente de validação: 2,496 no passo 1.200 e 1,749 no passo 2.000; perplexidade final 7,58. Esses números não demonstram habilidade criativa.
+- Cinco tarefas inéditas de programação: 5 respostas de texto, 0 blocos Python com sintaxe válida, 0 testes funcionais executados.
+- Flappy: duas tentativas (passos 1.200 e 2.000); programação produziu texto incoerente e falhou na estrutura HTML; imagem não produziu SVG completo; vídeo não produziu JSON válido. Zero de três artefatos válidos; nenhum MP4 foi renderizado.
+- O contexto agora foi suficiente: os prompts efetivos tiveram 438–487 tokens dentro da janela de 512, sem truncamento. Portanto o segundo fracasso não foi o overflow da primeira rodada; foi qualidade/coerência da geração.
+- Os rastros mantêm texto bruto, IDs dos tokens, prompts, métricas e erros. Os traces deste run antecedem a correção do registro de ferramentas: a lista `tools` aparece vazia nas falhas, mas os erros identificam o gate que foi chamado. O código atual já registra o gate tentado e tem teste de regressão para isso.
+
+O pacote ZIP dessa execução contém o checkpoint e tokenizer, fontes e manifestos, validação, duas avaliações inéditas, duas tentativas e saídas brutas. Não contém um jogo, capa, storyboard ou anúncio final, pois a Apollo ainda não conseguiu criá-los.
