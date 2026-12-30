@@ -128,6 +128,21 @@ class ApolloInference:
         self.device_plan = plan
         self.checkpoint_path = selected.resolve()
         self.checkpoint_step = step
+        declared_provenance = state.get("provenance")
+        if isinstance(declared_provenance, dict):
+            self.checkpoint_provenance = {
+                "initialization": declared_provenance.get("initialization", "unknown"),
+                "pretrained_weights": declared_provenance.get("pretrained_weights"),
+                "external_inference_api": declared_provenance.get("external_inference_api"),
+                "source": "checkpoint_declared_not_cryptographically_verified",
+            }
+        else:
+            self.checkpoint_provenance = {
+                "initialization": "unverified_legacy_checkpoint",
+                "pretrained_weights": None,
+                "external_inference_api": None,
+                "source": "checkpoint_has_no_provenance_metadata",
+            }
         self.parameters = sum(parameter.numel() for parameter in model.parameters())
         self.last_generation = {}
         self.last_prompt = {}
