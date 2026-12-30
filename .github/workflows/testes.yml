@@ -44,6 +44,21 @@ jobs:
         run: |
           cd training
           python synthetic_smoke.py --workspace "$RUNNER_TEMP/apollo-synthetic-smoke" --emit-base64
+      - name: Testar três agentes contra o checkpoint Apollo real da CI
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
+        run: |
+          python -m experimental.ci_model_probe \
+            --checkpoint "$RUNNER_TEMP/apollo-synthetic-smoke/apollo-run/checkpoint.pt" \
+            --out "$RUNNER_TEMP/apollo-studio-ai-probe"
+      - name: Publicar trace do Studio com inferência local real
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: apollo-studio-ai-trace
+          path: |
+            ${{ runner.temp }}/apollo-studio-ai-probe/
+          if-no-files-found: error
+          retention-days: 14
       - name: Avaliar tarefas inéditas após o treino sintético
         if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
         run: |
