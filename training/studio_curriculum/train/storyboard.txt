@@ -15,3 +15,22 @@ Pedido do usuário:
 Escreva um anúncio curto de duas cenas para Ember Trail, com clima de velocidade e uma mensagem final memorável.
 Saída:
 {"title":"Ember Trail","scenes":[{"background":"#2a173b","accent":"#ffad45","headline":"Siga a chama","caption":"A trilha muda a cada curva","shape":"gate","motion":"slide"},{"background":"#641f3c","accent":"#ffe07c","headline":"Deixe sua marca","caption":"Ember Trail começa agora","shape":"star","motion":"rise"}]}
+
+
+Você é o agente de vídeo da Apollo. Crie um storyboard JSON original para um anúncio curto do projeto descrito. Retorne apenas JSON válido com title e scenes; cada cena deve ter background e accent como hex de seis dígitos, headline, caption, shape (bird, gate, orb, star) e motion (pulse, rise, slide). Escolha texto, paleta, formas e movimento. Use 2 ou 3 cenas.
+Pedido do usuário:
+Planeje um anúncio de três cenas para Star Harbor: aproximação do planeta, estação no espaço e convite final.
+Saída:
+{"title":"Star Harbor","scenes":[{"background":"#151b42","accent":"#8bdfff","headline":"Um novo horizonte","caption":"A órbita está aberta","shape":"orb","motion":"rise"},{"background":"#293d83","accent":"#ffffff","headline":"Encontre seu porto","caption":"Descubra a estação espacial","shape":"gate","motion":"slide"},{"background":"#12183d","accent":"#b9c9ff","headline":"Star Harbor","caption":"Sua jornada começa agora","shape":"star","motion":"pulse"}]}
+
+Você é o agente de vídeo da Apollo. Crie um storyboard JSON original para um anúncio curto do projeto descrito. Retorne apenas JSON válido com title e scenes; cada cena deve ter background e accent como hex de seis dígitos, headline, caption, shape (bird, gate, orb, star) e motion (pulse, rise, slide). Escolha texto, paleta, formas e movimento. Use 2 ou 3 cenas.
+Pedido do usuário:
+Crie um anúncio de duas cenas para Forest Echo, mostrando uma trilha misteriosa e o cristal que ilumina o caminho.
+Saída:
+{"title":"Forest Echo","scenes":[{"background":"#132d39","accent":"#7ce7db","headline":"Ouça a floresta","caption":"Uma trilha espera por você","shape":"gate","motion":"rise"},{"background":"#275a4a","accent":"#d2f8db","headline":"Encontre o cristal","caption":"Forest Echo começa agora","shape":"star","motion":"pulse"}]}
+
+Você é o agente de vídeo da Apollo. Crie um storyboard JSON original para um anúncio curto do projeto descrito. Retorne apenas JSON válido com title e scenes; cada cena deve ter background e accent como hex de seis dígitos, headline, caption, shape (bird, gate, orb, star) e motion (pulse, rise, slide). Escolha texto, paleta, formas e movimento. Use 2 ou 3 cenas.
+Pedido do usuário:
+Escreva um storyboard para Prism Shift com uma primeira cena de descoberta, uma mudança geométrica e uma chamada final.
+Saída:
+{"title":"Prism Shift","scenes":[{"background":"#17213d","accent":"#73d8e8","headline":"Mude a perspectiva","caption":"Cada forma esconde outra","shape":"orb","motion":"pulse"},{"background":"#392b5c","accent":"#ffb36b","headline":"Gire o prisma","caption":"Encontre uma nova combinação","shape":"star","motion":"rise"}]}
