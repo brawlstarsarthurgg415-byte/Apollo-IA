@@ -137,6 +137,20 @@ class ApolloStudioPipeline:
         self.model=ApolloInference(checkpoint,gpu_mode=gpu_mode,gpu_index=gpu_index); self.lock=threading.Lock(); self.checkpoint=str(self.model.checkpoint_path)
     def model_info(self):
         return {"loaded":True,"backend":"ApolloInference local","checkpoint":self.checkpoint,"checkpoint_step":self.model.checkpoint_step,"parameters":self.model.parameters,"device":str(self.model.device),"architecture":self.model.config.to_dict(),"pretrained_weights":False,"external_inference_api":False,"agents":"um ApolloLM compartilhado com três prompts de papel; não há pesos separados de imagem/vídeo"}
+    def _fit_prompt(self,instructions,user_prompt):
+        suffix="\n\nProduza a saída original desta etapa agora."
+        prefix=instructions+"\n\nPedido do usuário:\n"
+        user=user_prompt[:1500]
+        def count(value):
+            text="Tarefa atual do usuário:\n"+value
+            return len(self.model.tokenizer.encode(text,add_special_tokens=False))
+        while user and count(prefix+user+suffix)>self.model.config.context:
+            user=user[:max(0,len(user)*3//4)]
+        prompt=prefix+user+suffix
+        token_count=count(prompt)
+        if token_count>self.model.config.context:
+            raise ValueError(f"Prompt do agente exige {token_count} tokens, acima do contexto {self.model.config.context}; checkpoint pequeno demais para esta função.")
+        return prompt,{"prompt_tokens":token_count,"context_limit":self.model.config.context,"user_prompt_chars_used":len(user),"user_prompt_truncated":len(user)<len(user_prompt)}
     def _generate(self,prompt,tokens):
         with self.lock:
             result=self.model.generate(prompt,max_new_tokens=tokens,temperature=0.0); metrics=dict(self.model.last_generation)
@@ -155,9 +169,10 @@ class ApolloStudioPipeline:
             ("video","Você é o agente de roteiro/anúncio da Apollo. Crie um storyboard original de anúncio para jogo Flappy Bird 3D. Retorne SOMENTE JSON válido: {\"title\":\"...\",\"scenes\":[{\"background\":\"#112233\",\"accent\":\"#aabbcc\",\"headline\":\"...\",\"caption\":\"...\",\"shape\":\"bird|gate|orb|star\",\"motion\":\"pulse|rise|slide\"}]}. Use 2 ou 3 cenas. Você escolhe texto, paleta, formas e movimentos.",256)]
         for role,instructions,limit in roles:
             event(role,"working",f"Agente {role} chamando o checkpoint Apollo.")
-            prompt=instructions+"\n\nPedido do usuário:\n"+user_prompt[:1500]+"\n\nProduza a saída original desta etapa agora."
-            stage={"agent":role,"model":"ApolloLM shared checkpoint","checkpoint":self.checkpoint,"checkpoint_step":self.model.checkpoint_step,"prompt":prompt,"status":"failed","raw_output":"","generation":{},"tools":[],"artifact":None,"error":None}
+            stage={"agent":role,"model":"ApolloLM shared checkpoint","checkpoint":self.checkpoint,"checkpoint_step":self.model.checkpoint_step,"prompt":"","prompt_fit":{},"status":"failed","raw_output":"","generation":{},"tools":[],"artifact":None,"error":None}
             try:
+                prompt,prompt_fit=self._fit_prompt(instructions,user_prompt)
+                stage["prompt"]=prompt; stage["prompt_fit"]=prompt_fit
                 raw,metrics=self._generate(prompt,limit); stage["raw_output"]=raw[:MAX_OUTPUT_CHARS]; stage["generation"]=metrics
                 event(role,"model_output_received",f"Apollo produziu {len(raw)} caracteres.",characters=len(raw))
                 if role=="programming":
@@ -179,6 +194,10 @@ class ApolloStudioPipeline:
                     except Exception as exc:
                         stage["render_error"]=f"{type(exc).__name__}: {exc}"; event(role,"storyboard_only","Storyboard da Apollo; vídeo não renderizado: "+stage["render_error"])
             except Exception as exc:
+                generation=getattr(self.model,"last_generation",{})
+                if isinstance(generation,dict):
+                    stage["generation"]=dict(generation)
+                    stage["raw_output"]=str(generation.get("raw_output",""))[:MAX_OUTPUT_CHARS]
                 stage["status"]="model_or_validation_failed"; stage["error"]=f"{type(exc).__name__}: {exc}"; event(role,stage["status"],stage["error"])
             stages.append(stage)
         trace={"run_id":run_id,"user_prompt":user_prompt,"model":self.model_info(),"stages":stages,"events":events,"fixed_content":{"role_prompts":"instruções de sistema, não conteúdo gerado","game_source_template":"nenhum","cover_template":"nenhum","video":"Apollo escreve storyboard; Pillow/FFmpeg apenas renderizam as cenas declaradas"}}
