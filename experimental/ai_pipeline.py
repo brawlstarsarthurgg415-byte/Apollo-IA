@@ -153,8 +153,19 @@ class ApolloStudioPipeline:
         return prompt,{"prompt_tokens":token_count,"context_limit":self.model.config.context,"user_prompt_chars_used":len(user),"user_prompt_truncated":len(user)<len(user_prompt)}
     def _generate(self,prompt,tokens):
         with self.lock:
-            result=self.model.generate(prompt,max_new_tokens=tokens,temperature=0.0); metrics=dict(self.model.last_generation)
-        if not result.strip(): raise ValueError("Apollo retornou texto vazio.")
+            try:
+                result=self.model.generate(prompt,max_new_tokens=tokens,temperature=0.0)
+            except Exception as exc:
+                try:
+                    exc.apollo_generation_metrics=dict(self.model.last_generation)
+                except Exception:
+                    pass
+                raise
+            metrics=dict(self.model.last_generation)
+        if not isinstance(result,str) or not result.strip():
+            error=ValueError("Apollo retornou texto vazio.")
+            error.apollo_generation_metrics=metrics
+            raise error
         return result,metrics
     def run(self,user_prompt,output_root,report=None):
         if not isinstance(user_prompt,str) or not user_prompt.strip() or len(user_prompt)>MAX_PROMPT_CHARS: raise ValueError("Pedido vazio ou acima de 4.000 caracteres.")
@@ -194,8 +205,8 @@ class ApolloStudioPipeline:
                     except Exception as exc:
                         stage["render_error"]=f"{type(exc).__name__}: {exc}"; event(role,"storyboard_only","Storyboard da Apollo; vídeo não renderizado: "+stage["render_error"])
             except Exception as exc:
-                generation=getattr(self.model,"last_generation",{})
-                if isinstance(generation,dict):
+                generation=getattr(exc,"apollo_generation_metrics",{})
+                if not stage["generation"] and isinstance(generation,dict):
                     stage["generation"]=dict(generation)
                     stage["raw_output"]=str(generation.get("raw_output",""))[:MAX_OUTPUT_CHARS]
                 stage["status"]="model_or_validation_failed"; stage["error"]=f"{type(exc).__name__}: {exc}"; event(role,stage["status"],stage["error"])
@@ -217,12 +228,25 @@ class ApolloStudioPipeline:
 
 class RunManager:
     def __init__(self,pipeline,output_root):
-        self.pipeline=pipeline; self.output_root=output_root.resolve(); self.output_root.mkdir(parents=True,exist_ok=True); self.lock=threading.Lock(); self.runs={}
+        self.pipeline=pipeline; self.output_root=output_root.resolve(); self.output_root.mkdir(parents=True,exist_ok=True); self.lock=threading.Lock(); self.runs={}; self.active_run_id=None
     def start(self,prompt):
         if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>MAX_PROMPT_CHARS: raise ValueError("Pedido vazio ou acima de 4.000 caracteres.")
         run_id=uuid.uuid4().hex[:12]
-        with self.lock: self.runs[run_id]={"run_id":run_id,"status":"queued","events":[],"result":None,"error":None}
-        threading.Thread(target=self._work,args=(run_id,prompt),daemon=True).start(); return run_id
+        with self.lock:
+            if self.active_run_id is not None:
+                raise ValueError("Já existe uma execução Apollo em andamento. Aguarde o resultado antes de iniciar outra.")
+            self.active_run_id=run_id
+            self.runs[run_id]={"run_id":run_id,"status":"queued","events":[],"result":None,"error":None}
+        thread=threading.Thread(target=self._work,args=(run_id,prompt),daemon=True)
+        try:
+            thread.start()
+        except Exception:
+            with self.lock:
+                if self.active_run_id==run_id: self.active_run_id=None
+                self.runs[run_id]["status"]="failed"
+                self.runs[run_id]["error"]="Não foi possível iniciar o worker local."
+            raise
+        return run_id
     def _report(self,run_id,item):
         with self.lock:
             record=self.runs.get(run_id)
@@ -234,6 +258,9 @@ class RunManager:
             with self.lock: self.runs[run_id]["result"]=result; self.runs[run_id]["status"]=result["status"]
         except Exception as exc:
             with self.lock: self.runs[run_id]["error"]=f"{type(exc).__name__}: {exc}"; self.runs[run_id]["status"]="failed"
+        finally:
+            with self.lock:
+                if self.active_run_id==run_id: self.active_run_id=None
     def get(self,run_id):
         with self.lock:
             record=self.runs.get(run_id); return json.loads(json.dumps(record,ensure_ascii=False)) if record else None
