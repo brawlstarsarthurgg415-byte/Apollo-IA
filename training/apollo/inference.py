@@ -325,6 +325,7 @@ class ApolloInference:
             "device": str(self.device),
             "checkpoint_step": self.checkpoint_step,
             "useful_text": useful,
+            "raw_output": text[:100_000],
             "prompt_context": dict(self.last_prompt),
         }
         if not useful:
