@@ -66,7 +66,7 @@ function showResults(record){
  $("#result-summary").textContent="Etapas com artefatos validados: "+result.success_count+" de "+result.total_stages+". O checkpoint foi o mesmo nas três chamadas.";
  const files=$("#files");files.replaceChildren();
  link(files,"↓ ZIP com artefatos + trace",result.files.archive_url);
- link(files,"Abrir jogo (CSP sandbox)",result.files.game_url);
+ link(files,"Baixar HTML do jogo (não executado)",result.files.game_url);
  link(files,"Ver capa SVG",result.files.cover_url);
  link(files,"▶ Vídeo MP4",result.files.video_url);
  link(files,"Storyboard JSON",result.files.storyboard_url);
