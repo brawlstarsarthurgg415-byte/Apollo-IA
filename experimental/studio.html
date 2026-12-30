@@ -83,7 +83,12 @@ function showResults(record){
   if(stage.artifact_url)link(card,"Abrir artefato",stage.artifact_url);
   if(stage.video_url)link(card,"Abrir vídeo",stage.video_url);
   const details=element("details","");details.append(element("summary","", "Ver texto bruto realmente produzido pelo modelo"));
-  details.append(element("pre","",stage.raw_output||"(nenhum texto útil retornado)"));card.append(details);
+  details.append(element("pre","",stage.raw_output||"(nenhum texto útil retornado)"));
+  if(stage.generation&&Array.isArray(stage.generation.generated_token_ids)){
+   const tokens=element("details","");tokens.append(element("summary","", "Ver IDs exatos dos tokens gerados"));
+   tokens.append(element("pre","",JSON.stringify(stage.generation.generated_token_ids)));details.append(tokens);
+  }
+  card.append(details);
   stageBox.append(card);
  }
 }
