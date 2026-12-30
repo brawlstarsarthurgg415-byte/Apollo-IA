@@ -583,6 +583,7 @@ def train(args) -> dict:
     tokenizer_path = out / "tokenizer.json"
     checkpoint_path = out / "checkpoint.pt"
 
+    checkpoint_provenance = {"initialization": "random_from_scratch", "pretrained_weights": False, "external_inference_api": False}
     dataset_changed_on_resume = False
     data_revision_history = []
     if args.resume:
@@ -592,6 +593,15 @@ def train(args) -> dict:
         except FileNotFoundError as exc:
             raise ValueError("--resume was specified, but checkpoint.pt does not exist.") from exc
         tok = ByteBPETokenizer.load(tokenizer_path)
+        declared_provenance = state.get("provenance")
+        if isinstance(declared_provenance, dict):
+            checkpoint_provenance = {
+                "initialization": declared_provenance.get("initialization", "unknown"),
+                "pretrained_weights": declared_provenance.get("pretrained_weights"),
+                "external_inference_api": declared_provenance.get("external_inference_api"),
+            }
+        else:
+            checkpoint_provenance = {"initialization": "unverified_legacy_checkpoint", "pretrained_weights": None, "external_inference_api": None}
         previous_train_fp = state.get("train_fingerprint")
         previous_val_fp = state.get("validation_fingerprint")
         if not isinstance(previous_train_fp, str) or not isinstance(previous_val_fp, str):
@@ -718,6 +728,7 @@ def train(args) -> dict:
             _assert_finite_weights(base_model)
             payload = {
                 "step": step, "config": config.to_dict(), "model": base_model.state_dict(),
+                "provenance": dict(checkpoint_provenance),
                 "optimizer": optimizer.state_dict(), "history": history,
                 "rng": torch.get_rng_state(),
                 "cuda_rng": torch.cuda.get_rng_state_all() if device.type == "cuda" else None,
