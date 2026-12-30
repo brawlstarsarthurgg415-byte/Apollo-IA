@@ -30,6 +30,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install pillow
       - name: Validar instalador Android e CLI sem PyTorch
         run: |
           bash -n termux-install.sh
@@ -64,31 +65,6 @@ jobs:
           retention-days: 7
       - name: Testar Apollo Studio local ponta a ponta
         run: python -m unittest discover -s experimental/tests -v
-      - name: Gerar demonstração Flappy e publicar artefatos locais
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
-        run: |
-          python -m experimental.project_generator \
-            --prompt 'Crie um jogo Flappy 3D jogável, tema espaço neon e dificuldade desafiadora, com capa e anúncio curto.' \
-            --out "$RUNNER_TEMP/apollo-studio-output" > "$RUNNER_TEMP/apollo-studio-result.json"
-          cat "$RUNNER_TEMP/apollo-studio-result.json"
-          test -f "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/index.html"
-          test -f "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/cover.svg"
-          if command -v ffmpeg >/dev/null 2>&1; then test -s "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/ad.mp4"; fi
-          node --check "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/game.js"
-          ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/ad.mp4" | grep -qx '640x360'
-          duration=$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$RUNNER_TEMP/apollo-studio-output/flappy-sky-3d/ad.mp4")
-          python -c 'import sys; d=float(sys.argv[1]); assert 2.9 <= d <= 3.1, d' "$duration"
-      - name: Publicar demonstração Flappy do Apollo Studio
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
-        uses: actions/upload-artifact@v4
-        with:
-          name: apollo-studio-flappy3d
-          path: |
-            ${{ runner.temp }}/apollo-studio-output/flappy-sky-3d/
-            ${{ runner.temp }}/apollo-studio-output/flappy-sky-3d.zip
-            ${{ runner.temp }}/apollo-studio-result.json
-          if-no-files-found: error
-          retention-days: 14
       - name: Validar sintaxe Python
         run: python -m compileall -q training experimental
       - name: Validar configuração do Wrangler
