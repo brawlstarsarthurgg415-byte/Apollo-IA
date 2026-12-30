@@ -2,7 +2,7 @@
 
 ## Treino aplicado ao Apollo Studio
 
-Para avançar além do checkpoint de 12 passos usado apenas como smoke, existe um currículo first-party AI-assisted MIT em `training/studio_curriculum/`, sem conteúdo copiado de terceiros, com treino, validação independente e um heldout Flappy separado. O preparador verifica hashes, licença MIT, commit de origem e varredura heurística de segredos/PII; os manifestos identificam a autoria AI-assisted, fixam o commit e os hashes e deixam claro `human_reviewed=false`. O treino usa pesos aleatórios e pode ser repetido com `python -m experimental.studio_training_run`. Os resultados de geração são auditados em traces; perda baixa nunca é tratada como prova de programação ou criação visual.
+A primeira rodada de 2.000 passos com contexto 256 reduziu loss, mas todas as saídas Flappy falharam: dois prompts excederam o contexto, a capa ficou corrompida e nenhuma das cinco tarefas de programação passou na sintaxe. A rodada adaptativa usa contexto 512; esse ajuste corrige o overflow do prompt, não garante competência. Existe um currículo first-party AI-assisted MIT em `training/studio_curriculum/`, sem conteúdo copiado de terceiros, com treino, validação independente e um heldout Flappy separado. O preparador verifica hashes, licença MIT, commit de origem e varredura heurística de segredos/PII; os manifestos identificam a autoria AI-assisted, fixam o commit e os hashes e deixam claro `human_reviewed=false`. O treino usa pesos aleatórios e pode ser repetido com `python -m experimental.studio_training_run`. Os resultados de geração são auditados em traces; perda baixa nunca é tratada como prova de programação ou criação visual.
 # Escala do modelo próprio e modalidades
 
 ## Política de escala
