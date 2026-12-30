@@ -214,7 +214,7 @@ class StudioServerTests(unittest.TestCase):
                 request = urllib.request.Request(
                     base + "/api/runs",
                     data=json.dumps({"prompt": "Flappy Bird 3D com tema espacial"}).encode(),
-                    headers={"Content-Type": "application/json"},
+                    headers={"Content-Type": "application/json", "Origin": base, "Sec-Fetch-Site": "same-origin", "X-Apollo-Studio-Request": "same-origin"},
                     method="POST",
                 )
                 with urllib.request.urlopen(request, timeout=2) as response:
@@ -247,6 +247,44 @@ class StudioServerTests(unittest.TestCase):
                 server.server_close()
                 thread.join(timeout=3)
 
+    def test_server_rejects_cross_site_generation_before_dispatch(self):
+        class NoCallManager:
+            def __init__(self):
+                self.called = False
+            def start(self, prompt):
+                self.called = True
+                raise AssertionError("cross-origin request reached the run manager")
+
+        with tempfile.TemporaryDirectory() as temp:
+            manager = NoCallManager()
+            server = ThreadingHTTPServer(
+                ("127.0.0.1", 0),
+                make_handler(Path(temp), pipeline=object(), manager=manager),
+            )
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_port}"
+            try:
+                malicious = urllib.request.Request(
+                    base + "/api/runs",
+                    data=json.dumps({"prompt": "Generate"}).encode(),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Origin": "https://other-site.invalid",
+                        "Sec-Fetch-Site": "cross-site",
+                        "X-Apollo-Studio-Request": "same-origin",
+                    },
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(malicious)
+                self.assertEqual(error.exception.code, 403)
+                self.assertFalse(manager.called)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=3)
+
     def test_server_refuses_generation_without_checkpoint(self):
         with tempfile.TemporaryDirectory() as temp:
             server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(Path(temp)))
@@ -261,7 +299,7 @@ class StudioServerTests(unittest.TestCase):
                 request = urllib.request.Request(
                     base + "/api/runs",
                     data=json.dumps({"prompt": "Crie um jogo"}).encode(),
-                    headers={"Content-Type": "application/json"},
+                    headers={"Content-Type": "application/json", "Origin": base, "Sec-Fetch-Site": "same-origin", "X-Apollo-Studio-Request": "same-origin"},
                     method="POST",
                 )
                 with self.assertRaises(urllib.error.HTTPError) as error:
