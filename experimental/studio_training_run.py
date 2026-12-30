@@ -43,7 +43,7 @@ def training_args(data_root: Path, output: Path, steps: int, *, resume: bool):
         out=str(output),
         steps=steps,
         batch_size=4,
-        context=256,
+        context=512,
         width=64,
         layers=2,
         heads=4,
@@ -112,7 +112,7 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
     training_root.mkdir(parents=True, exist_ok=True)
     checkpoint_root = training_root / "apollo-studio-model"
     expected_params = estimate_unique_parameter_count(
-        vocab_size=512, context=256, width=64, layers=2
+        vocab_size=512, context=512, width=64, layers=2
     )
 
     first_summary = train(training_args(data_root, checkpoint_root, first_steps, resume=False))
@@ -128,12 +128,15 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
 
     inference = ApolloInference(checkpoint_path, gpu_mode="auto", gpu_index=0)
     code_tasks_path = TRAINING / "evaluation" / "code_tasks.jsonl"
-    code_task_evaluation_path = workspace / "heldout-code-task-evaluation.json"
-    code_task_results = evaluate_tasks(
+    code_tasks = load_tasks(code_tasks_path)
+    code_task_evaluation_first_path = workspace / "heldout-code-task-evaluation-first-phase.json"
+    code_task_results_first = evaluate_tasks(
         inference,
-        load_tasks(code_tasks_path),
-        code_task_evaluation_path,
+        code_tasks,
+        code_task_evaluation_first_path,
     )
+    code_task_evaluation_final_path = code_task_evaluation_first_path
+    code_task_results_final = code_task_results_first
     pipeline = ApolloStudioPipeline(checkpoint_path, gpu_mode="auto", gpu_index=0)
     attempt_root = workspace / "studio-attempts"
     attempt_root.mkdir(parents=True, exist_ok=True)
@@ -156,6 +159,12 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
         )
         inference = ApolloInference(checkpoint_path, gpu_mode="auto", gpu_index=0)
         pipeline = ApolloStudioPipeline(checkpoint_path, gpu_mode="auto", gpu_index=0)
+        code_task_evaluation_final_path = workspace / "heldout-code-task-evaluation-final.json"
+        code_task_results_final = evaluate_tasks(
+            inference,
+            code_tasks,
+            code_task_evaluation_final_path,
+        )
         second_result = pipeline.run(
             HELD_OUT_PROMPT + " Refine your own previous decisions and produce the complete deliverables.",
             attempt_root,
@@ -219,13 +228,25 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
             "final": final_evaluation,
             "warning": "Validation loss measures next-token fit only; it is not evidence of coding, image or video ability.",
         },
-        "heldout_code_task_evaluation": {
-            "path": str(code_task_evaluation_path),
-            "tasks": len(code_task_results),
-            "non_empty_responses": sum(bool(item.get("response", "").strip()) for item in code_task_results),
-            "python_syntax_passed": sum(item.get("syntax", {}).get("syntax_ok") is True for item in code_task_results),
+        "context_limit": config.context,
+        "checkpoint_relative_path": "training/apollo-studio-model/checkpoint.pt",
+        "tokenizer_relative_path": "training/apollo-studio-model/tokenizer.json",
+        "heldout_code_task_evaluation_first_phase": {
+            "path": str(code_task_evaluation_first_path),
+            "checkpoint_step": first_summary.get("steps"),
+            "tasks": len(code_task_results_first),
+            "non_empty_responses": sum(bool(item.get("response", "").strip()) for item in code_task_results_first),
+            "python_syntax_passed": sum(item.get("syntax", {}).get("syntax_ok") is True for item in code_task_results_first),
             "functional_tests_run": 0,
-            "warning": "These independent tasks measure response availability and syntax only; they do not prove functional correctness.",
+        },
+        "heldout_code_task_evaluation_final": {
+            "path": str(code_task_evaluation_final_path),
+            "checkpoint_step": int(final_checkpoint_state["step"]),
+            "tasks": len(code_task_results_final),
+            "non_empty_responses": sum(bool(item.get("response", "").strip()) for item in code_task_results_final),
+            "python_syntax_passed": sum(item.get("syntax", {}).get("syntax_ok") is True for item in code_task_results_final),
+            "functional_tests_run": 0,
+            "warning": "These independent tasks measure response availability and optional syntax only; they do not prove functional correctness.",
         },
         "heldout_prompt": HELD_OUT_PROMPT,
         "attempts": attempts,
