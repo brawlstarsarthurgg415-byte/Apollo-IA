@@ -85,7 +85,7 @@ def make_handler(output_root:Path,pipeline=None,manager=None,load_error=None):
             if urlsplit(self.path).path!="/api/runs":
                 self._send(404,b"Not found","text/plain; charset=utf-8"); return
             if not self._same_origin_studio_request():
-                self._send(403,b"Somente a interface local do Apollo Studio pode iniciar gerações.","text/plain; charset=utf-8"); return
+                self._send(403,b"Only the local Apollo Studio UI may start generations.","text/plain; charset=utf-8"); return
             if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
                 self._send(415,b"Content-Type application/json é obrigatório.","text/plain; charset=utf-8"); return
             if not manager:
