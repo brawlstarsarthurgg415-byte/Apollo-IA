@@ -41,14 +41,15 @@ def make_handler(output_root:Path,pipeline=None,manager=None,load_error=None):
                     self._send(404,b'{"error":"Execucao nao encontrada."}',"application/json; charset=utf-8"); return
                 if record.get("result"):
                     result=record["result"]
+                    output_run_id=result.get("run_id",run_id)
                     for stage in result.get("stages",[]):
                         for key,filename in (("artifact_url","artifact"),("video_url","video_artifact")):
                             value=stage.get(filename)
-                            stage[key]="/output/"+run_id+"/"+Path(value).name if value else None
+                            stage[key]="/output/"+output_run_id+"/"+Path(value).name if value else None
                     files=result.get("files",{})
                     for key in ("archive","trace","game","cover","storyboard","video"):
                         value=files.get(key)
-                        files[key+"_url"]="/output/"+run_id+"/"+Path(value).name if value else None
+                        files[key+"_url"]="/output/"+output_run_id+"/"+Path(value).name if value else None
                     result.pop("project_dir",None)
                     for stage in result.get("stages",[]): stage.pop("artifact",None); stage.pop("video_artifact",None)
                 self._send(200,json.dumps(record,ensure_ascii=False).encode(),"application/json; charset=utf-8"); return
