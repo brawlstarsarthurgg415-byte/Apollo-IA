@@ -101,3 +101,15 @@ python -m experimental.studio_training_run --revision "$REVISION" --workspace tr
 A primeira rodada usou context 256 e mostrou que os prompts dos agentes precisavam de 260–265 tokens; o modelo não gerou conteúdo válido. A rodada adaptativa usa context 512, width 64, 2 layers, 4 heads, batch 4, LR 3e-4 e inicialização aleatória. A avaliação de programação é executada após a primeira fase e novamente após a retomada final. Se a primeira tentativa do pedido heldout não validar os três resultados, retoma o mesmo checkpoint por mais passos e tenta novamente. Não há inferência externa. O pacote `apollo-studio-flappy-training.zip` preserva checkpoint, tokenizer, datasets, manifests, métricas de validação, outputs brutos, IDs dos tokens, traces e artefatos criados.
 
 O HTML/JS gerado não é executado. O verificador estático não é sandbox; para execução futura seria necessário isolamento descartável separado. O renderer local do anúncio ainda desenha primitivas 2D predefinidas a partir das escolhas de texto/paleta/formas/movimento escritas pelo modelo; não existe modelo neural de vídeo.
+
+
+## Resultado concreto do treino e da geração (30/12/2026)
+
+- Treino do zero: 1.200 passos + retomada de 800, total 2.000; CPU; 165.632 parâmetros únicos; width 64; 2 layers; 4 heads; context 512; nenhum peso pré-treinado; nenhuma API externa.
+- Dados: 3 documentos/3 projetos de treino (29.972 bytes) e 3 documentos/3 projetos diferentes de validação (10.334 bytes). Currículo original AI-assisted, MIT selecionado para esses arquivos, `human_reviewed`=false; nenhuma fonte de terceiros usada. Cada arquivo e a licença tiveram hash verificado contra o commit fixado.
+- Validação independente final: 5.488 tokens, mean loss 2,0257, perplexity 7,5813. Na primeira fase, perplexity 13,7101. É ajuste de próximo token, não benchmark de criação.
+- Tarefas inéditas de programação: 5/5 respostas não vazias; 0/5 blocos Python sintaticamente válidos; 0 testes funcionais, por não haver sandbox.
+- Flappy integrado: tentativas nos passos 1.200 e 2.000. Os prompts couberam no contexto 512. Programação: HTML inválido; capa: nenhum SVG completo; vídeo: JSON malformado. Resultado: 0/3 artefatos. Não houve game.html, cover.svg, storyboard.json ou ad.mp4 válido.
+- Nenhum código gerado foi executado. O HTML scanner não é sandbox. Não houve renderização de vídeo, porque nenhum storyboard passou no parser.
+
+O checkpoint está em training/apollo-studio-model/checkpoint.pt dentro do pacote e o tokenizer em training/apollo-studio-model/tokenizer.json. O relatório e os traces incluem texto bruto e IDs exatos dos tokens. As falhas anteriores à correção de observabilidade têm uma lista `tools` vazia; os erros indicam os gates chamados. O código atual registra explicitamente as ferramentas/gates tentados e tem um teste novo para a saída malformada.
