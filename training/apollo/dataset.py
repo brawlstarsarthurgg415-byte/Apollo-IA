@@ -296,7 +296,7 @@ def validate_manifest_record(row, expected_split: str, line_number: int = 1) -> 
 
 def _verify_project_authored_license(row: dict, manifest_path: Path, line_number: int) -> None:
     """Pin first-party source bytes to the repository revision and verify the MIT license file."""
-    repo_root = manifest_path.resolve().parents[2]
+    repo_root = manifest_path.resolve().parents[3]
     source_relative = Path(row["source_path"])
     license_relative = Path(row["license_path"])
     for relative, field in ((source_relative, "source_path"), (license_relative, "license_path")):
