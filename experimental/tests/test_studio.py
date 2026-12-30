@@ -46,6 +46,12 @@ class FakeModel:
         self.parameters = 9000
         self.device = "cpu"
         self.config = FakeConfig()
+        self.checkpoint_provenance = {
+            "initialization": "random_from_scratch",
+            "pretrained_weights": False,
+            "external_inference_api": False,
+            "source": "test_fixture_declared",
+        }
         self.tokenizer = FakeTokenizer()
         self.last_generation = {}
         self.calls = 0
