@@ -140,6 +140,40 @@ class AIPipelineValidationTests(unittest.TestCase):
             self.assertEqual(len(events), len(result["events"]))
             self.assertEqual(result["fixed_content"]["game_source_template"], "nenhum")
 
+    def test_failed_agent_outputs_still_record_attempted_validators(self):
+        class MalformedModel(FakeModel):
+            def generate(self, prompt, max_new_tokens, temperature):
+                self.calls += 1
+                self.last_generation = {
+                    "tokens_generated": 12,
+                    "max_new_tokens": max_new_tokens,
+                    "temperature": temperature,
+                    "checkpoint_step": 12,
+                    "useful_text": True,
+                    "raw_output": "texto malformado produzido pelo modelo",
+                    "generated_token_ids": [90] * 12,
+                }
+                if "agente de programação" in prompt:
+                    return "texto sem HTML"
+                if "agente visual" in prompt:
+                    return "texto sem SVG"
+                return "{storyboard inválido"
+
+        with tempfile.TemporaryDirectory() as temp:
+            pipeline = ApolloStudioPipeline.__new__(ApolloStudioPipeline)
+            pipeline.model = MalformedModel()
+            pipeline.lock = threading.Lock()
+            pipeline.checkpoint = str(pipeline.model.checkpoint_path)
+            result = pipeline.run("Flappy Bird 3D.", Path(temp))
+            stages = {stage["agent"]: stage for stage in result["stages"]}
+            self.assertIn("HTML output gate", " ".join(stages["programming"]["tools"]))
+            self.assertIn("SVG output gate", " ".join(stages["image"]["tools"]))
+            self.assertIn("JSON storyboard parser", " ".join(stages["video"]["tools"]))
+            self.assertEqual(result["success_count"], 0)
+            for stage in result["stages"]:
+                self.assertEqual(len(stage["generation"]["generated_token_ids"]), 12)
+                self.assertIn("texto malformado", stage["raw_output"])
+
     def test_video_tool_renders_model_storyboard_when_tools_exist(self):
         try:
             import PIL  # noqa: F401
