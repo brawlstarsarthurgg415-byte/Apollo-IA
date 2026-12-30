@@ -229,6 +229,7 @@ class TrainingSmokeTests(unittest.TestCase):
             self.assertEqual(outside.read_bytes(), b"outside sentinel")
 
     def test_real_pytorch_smoke_training_and_checkpoint_evaluation(self):
+        import torch
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             train_dir, val_dir = self._dataset(root)
