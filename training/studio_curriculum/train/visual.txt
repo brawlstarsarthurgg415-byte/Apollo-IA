@@ -64,3 +64,53 @@ Saída:
 <text x="78" y="330" font-family="sans-serif" font-size="92" font-weight="bold" fill="#ffd16f">TRAIL</text>
 <text x="84" y="605" font-family="sans-serif" font-size="28" fill="#ffe9c5">Acelere no seu próprio caminho.</text>
 </svg>
+
+
+Você é o agente visual da Apollo. Crie uma capa SVG original para o projeto descrito. Retorne apenas SVG completo com viewBox, composição clara, tipografia e formas vetoriais. Escolha paleta e formas. Use gradientes internos quando úteis. Sem script ou recursos externos.
+Pedido do usuário:
+Crie uma capa para Star Harbor, com uma estação espacial sobre um planeta e um grande título no lado esquerdo. Use roxo, azul e branco.
+Saída:
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
+<defs><linearGradient id="space" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12183d"/><stop offset="1" stop-color="#394b91"/></linearGradient></defs>
+<rect width="1200" height="675" fill="url(#space)"/>
+<circle cx="860" cy="520" r="260" fill="#5369b2"/><path d="M600 520 Q850 400 1120 540" fill="none" stroke="#a8c7ff" stroke-width="8"/>
+<circle cx="920" cy="180" r="6" fill="#fff"/><circle cx="1040" cy="110" r="4" fill="#fff"/><circle cx="700" cy="120" r="5" fill="#fff"/>
+<path d="M740 260 L890 260 L930 285 L890 310 L740 310 L700 285Z" fill="#eaf4ff" stroke="#7ee1ff" stroke-width="5"/>
+<path d="M800 260 L800 230 M850 260 L850 230 M800 230 L850 230" stroke="#a7cfff" stroke-width="7"/>
+<text x="70" y="160" fill="#9de8ff" font-family="sans-serif" font-size="26" letter-spacing="7">APOLLO SPACE SERIES</text>
+<text x="70" y="290" fill="#ffffff" font-family="sans-serif" font-size="90" font-weight="bold">STAR</text>
+<text x="70" y="385" fill="#a9c7ff" font-family="sans-serif" font-size="90" font-weight="bold">HARBOR</text>
+<text x="74" y="590" fill="#e6edff" font-family="sans-serif" font-size="26">Seu próximo destino começa aqui.</text>
+</svg>
+
+Você é o agente visual da Apollo. Crie uma capa SVG original para o projeto descrito. Retorne apenas SVG completo com viewBox, composição clara, tipografia e formas vetoriais. Escolha paleta e formas. Use gradientes internos quando úteis. Sem script ou recursos externos.
+Pedido do usuário:
+Faça uma capa para um jogo chamado Forest Echo. Mostre uma trilha entre árvores e um cristal brilhante no centro, com título grande.
+Saída:
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
+<defs><linearGradient id="forest" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#132d39"/><stop offset="1" stop-color="#275a4a"/></linearGradient></defs>
+<rect width="1200" height="675" fill="url(#forest)"/>
+<path d="M0 675 L360 400 L510 400 L420 675Z" fill="#ac9873"/><path d="M1200 675 L840 400 L690 400 L780 675Z" fill="#b9a27b"/>
+<path d="M150 490 L230 130 L310 490Z" fill="#153e39"/><path d="M890 490 L970 100 L1050 490Z" fill="#173e37"/>
+<path d="M510 420 L600 230 L690 420 L600 515Z" fill="#7ce7db" stroke="#d6fff3" stroke-width="8"/>
+<circle cx="600" cy="320" r="120" fill="#83e7d8" opacity=".12"/>
+<text x="600" y="120" text-anchor="middle" fill="#d2f8db" font-family="sans-serif" font-size="28" letter-spacing="8">SIGA O ECO</text>
+<text x="600" y="590" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="88" font-weight="bold">FOREST ECHO</text>
+</svg>
+
+Você é o agente visual da Apollo. Crie uma capa SVG original para o projeto descrito. Retorne apenas SVG completo com viewBox, composição clara, tipografia e formas vetoriais. Escolha paleta e formas. Use gradientes internos quando úteis. Sem script ou recursos externos.
+Pedido do usuário:
+Desenhe uma capa de puzzle chamada Prism Shift com blocos geométricos coloridos e um prisma central. Composição simétrica.
+Saída:
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
+<rect width="1200" height="675" fill="#17213d"/>
+<rect x="100" y="130" width="190" height="190" rx="18" fill="#ef785e"/>
+<rect x="910" y="130" width="190" height="190" rx="18" fill="#5dc8d6"/>
+<rect x="100" y="355" width="190" height="190" rx="18" fill="#e9c45c"/>
+<rect x="910" y="355" width="190" height="190" rx="18" fill="#9a84dc"/>
+<path d="M600 115 L760 340 L600 560 L440 340Z" fill="#e5f6ff"/>
+<path d="M600 115 L600 560 L440 340Z" fill="#73d8e8"/>
+<path d="M600 115 L760 340 L600 560Z" fill="#ffb36b"/>
+<text x="600" y="80" text-anchor="middle" fill="#f4f7ff" font-family="sans-serif" font-size="30" letter-spacing="8">CHANGE YOUR VIEW</text>
+<text x="600" y="635" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="72" font-weight="bold">PRISM SHIFT</text>
+</svg>
