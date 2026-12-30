@@ -30,7 +30,7 @@ a{color:#89d9ff}.files{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}.fil
 <textarea id="prompt" maxlength="4000">Crie um Flappy Bird 3D simples e jogável, com gravidade, impulso, obstáculos, colisão, pontuação, tela inicial e reinício. Escolha uma direção visual espacial neon, crie uma capa original e um anúncio curto com chamada para jogar.</textarea>
 <div class="actions"><button id="start" disabled>Iniciar os três agentes →</button><span id="status" class="note" role="status" aria-live="polite">Aguardando modelo local.</span></div><p id="error" class="error" role="alert"></p></section>
 <section id="work-panel" class="panel hidden"><div class="eyebrow">ACOMPANHAMENTO EM TEMPO REAL</div><h2>Trabalho da Apollo</h2><div id="timeline" class="timeline"></div></section>
-<section id="result-panel" class="panel hidden"><div class="eyebrow">SAÍDAS E EVIDÊNCIAS</div><h2 id="result-title">Execução concluída</h2><p id="result-summary" class="note"></p><div id="files" class="files"></div><div id="stages"></div></section>
+<section id="result-panel" class="panel hidden"><div class="eyebrow">SAÍDAS E EVIDÊNCIAS</div><h2 id="result-title">Execução concluída</h2><p id="result-summary" class="note"></p><p id="fixed-content" class="note"></p><div id="files" class="files"></div><div id="stages"></div></section>
 <footer>O Studio escuta apenas em localhost. O código gerado nunca é executado pelo servidor. A página do jogo, quando existir, é servida com CSP sandbox, sem origem, rede, formulários ou armazenamento; ainda assim, a análise sintática não comprova jogabilidade. O rastro ZIP inclui cada texto bruto do modelo, prompts, métricas, ferramentas, validações e hashes.</footer>
 </main>
 <script>
@@ -64,6 +64,8 @@ function showResults(record){
  const result=record.result;$("#result-panel").classList.remove("hidden");
  $("#result-title").textContent=result.status;
  $("#result-summary").textContent="Etapas com artefatos validados: "+result.success_count+" de "+result.total_stages+". O checkpoint foi o mesmo nas três chamadas.";
+ const fixed=result.fixed_content||{};
+ $("#fixed-content").textContent="Conteúdo fixo separado: "+Object.entries(fixed).map(([key,value])=>key+": "+value).join(" · ");
  const files=$("#files");files.replaceChildren();
  link(files,"↓ ZIP com artefatos + trace",result.files.archive_url);
  link(files,"Baixar HTML do jogo (não executado)",result.files.game_url);
