@@ -39,48 +39,53 @@ jobs:
         run: npm test
       - name: Executar testes Apollo incluindo treino PyTorch real
         run: cd training && python -m unittest discover -s tests -v
-      - name: Treino sintético pequeno CPU e teste de retomada
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
-        run: |
-          cd training
-          python synthetic_smoke.py --workspace "$RUNNER_TEMP/apollo-synthetic-smoke" --emit-base64
-      - name: Testar três agentes contra o checkpoint Apollo real da CI
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
-        run: |
-          python -m experimental.ci_model_probe \
-            --checkpoint "$RUNNER_TEMP/apollo-synthetic-smoke/apollo-run/checkpoint.pt" \
-            --out "$RUNNER_TEMP/apollo-studio-ai-probe"
-      - name: Publicar trace do Studio com inferência local real
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
-        uses: actions/upload-artifact@v4
-        with:
-          name: apollo-studio-ai-trace
-          path: |
-            ${{ runner.temp }}/apollo-studio-ai-probe/
-          if-no-files-found: error
-          retention-days: 14
-      - name: Avaliar tarefas inéditas após o treino sintético
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
-        run: |
-          cd training
-          python evaluate_code_tasks.py \
-            --checkpoint "$RUNNER_TEMP/apollo-synthetic-smoke/apollo-run/checkpoint.pt" \
-            --tasks evaluation/code_tasks.jsonl \
-            --output "$RUNNER_TEMP/apollo-synthetic-smoke/code-evaluation/results.json" \
-            --gpu-mode auto
-      - name: Publicar checkpoint e avaliação sintética
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
-        uses: actions/upload-artifact@v4
-        with:
-          name: apollo-synthetic-checkpoint
-          path: |
-            ${{ runner.temp }}/apollo-synthetic-smoke/apollo-synthetic-checkpoint.zip
-            ${{ runner.temp }}/apollo-synthetic-smoke/code-evaluation/results.json
-          if-no-files-found: error
-          retention-days: 7
       - name: Testar Apollo Studio local ponta a ponta
         run: python -m unittest discover -s experimental/tests -v
       - name: Validar sintaxe Python
         run: python -m compileall -q training experimental
       - name: Validar configuração do Wrangler
         run: node -e "JSON.parse(require('node:fs').readFileSync('wrangler.jsonc', 'utf8')); console.log('wrangler.jsonc válido')"
+
+  studio-training:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Baixar currículo e código do commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Configurar Node.js para análise sintática opcional
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar FFmpeg local para renderizar o storyboard
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y ffmpeg
+          ffmpeg -version | head -n 1
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar PyTorch CPU e Pillow
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install pillow
+      - name: Preparar currículo verificado, treinar do zero e testar Flappy via Apollo
+        run: |
+          python -m experimental.studio_training_run \
+            --revision "$GITHUB_SHA" \
+            --workspace "$RUNNER_TEMP/apollo-studio-training" \
+            --first-steps 1200 \
+            --extra-steps 800
+      - name: Publicar checkpoint, datasets, traces e artefatos criados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apollo-studio-flappy-training
+          path: ${{ runner.temp }}/apollo-studio-training/
+          if-no-files-found: warn
+          retention-days: 14
