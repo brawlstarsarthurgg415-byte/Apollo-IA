@@ -126,7 +126,7 @@ def render_video(board,destination):
         if result.returncode or not target.is_file() or target.stat().st_size<1024:
             target.unlink(missing_ok=True); raise RuntimeError("FFmpeg falhou: "+(result.stderr or "sem detalhe")[-900:])
     if destination.read_bytes()[4:8]!=b"ftyp": destination.unlink(missing_ok=True); raise RuntimeError("MP4 inválido.")
-    return {"tool":"Pillow + FFmpeg local","frames":number,"fps":fps,"duration_seconds":round(number/fps,2),"resolution":"960x540","video_model_used":False,"storyboard_authored_by":"Apollo local checkpoint"}
+    return {"tool":"Pillow + FFmpeg local","frames":number,"fps":fps,"duration_seconds":round(number/fps,2),"resolution":"960x540","video_model_used":False,"storyboard_authored_by":"Apollo local checkpoint","renderer_fixed_primitives":["bird","gate","orb","star"],"renderer_fixed_layout":"text panels, static starfield and simple motion interpolation"}
 
 class ApolloStudioPipeline:
     def __init__(self,checkpoint,gpu_mode="auto",gpu_index=0):
@@ -211,7 +211,7 @@ class ApolloStudioPipeline:
                     stage["raw_output"]=str(generation.get("raw_output",""))[:MAX_OUTPUT_CHARS]
                 stage["status"]="model_or_validation_failed"; stage["error"]=f"{type(exc).__name__}: {exc}"; event(role,stage["status"],stage["error"])
             stages.append(stage)
-        trace={"run_id":run_id,"user_prompt":user_prompt,"model":self.model_info(),"stages":stages,"events":events,"fixed_content":{"role_prompts":"instruções de sistema, não conteúdo gerado","game_source_template":"nenhum","cover_template":"nenhum","video":"Apollo escreve storyboard; Pillow/FFmpeg apenas renderizam as cenas declaradas"}}
+        trace={"run_id":run_id,"user_prompt":user_prompt,"model":self.model_info(),"stages":stages,"events":events,"fixed_content":{"role_prompts":"instruções de sistema, não conteúdo gerado","game_source_template":"nenhum","cover_template":"nenhum","video":"Apollo escolhe textos, paleta, primitiva e movimento do storyboard; Pillow/FFmpeg usam primitives e layout 2D predefinidos, incluindo estrelas, painéis de texto e interpolação simples; nenhum modelo neural gera os frames"}}
         trace_path=folder/"trace.json"; trace_path.write_text(json.dumps(trace,ensure_ascii=False,indent=2),encoding="utf-8")
         for stage in stages: (folder/(stage["agent"]+"-model-output.txt")).write_text(stage.get("raw_output",""),encoding="utf-8")
         archive=folder/"apollo-studio-output.zip"
