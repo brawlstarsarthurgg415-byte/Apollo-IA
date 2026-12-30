@@ -162,9 +162,11 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
         checkpoint_path, map_location="cpu", weights_only=True
     )
     config = ApolloConfig(**final_checkpoint_state["config"])
-    actual_parameters = sum(int(value.numel()) for value in final_checkpoint_state["model"].values())
-    # The model ties its input and output embedding; count unique architecture parameters.
-    unique_parameters = config.estimated_parameter_count
+    # Use the inference model count, which counts tied input/output embeddings once.
+    unique_parameters = inference.parameters
+    state_dict_tensor_value_sum_including_tied_aliases = sum(
+        int(value.numel()) for value in final_checkpoint_state["model"].values()
+    )
 
     curriculum_sources = workspace / "curriculum-source"
     _copy_tree(TRAINING / "studio_curriculum", curriculum_sources)
@@ -194,7 +196,7 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
         },
         "architecture": config.to_dict(),
         "estimated_unique_parameters": unique_parameters,
-        "state_tensor_parameter_sum": actual_parameters,
+        "state_dict_tensor_value_sum_including_tied_aliases": state_dict_tensor_value_sum_including_tied_aliases,
         "expected_architecture_parameters": expected_params,
         "checkpoint_step": int(final_checkpoint_state["step"]),
         "device": str(inference.device),
@@ -236,22 +238,8 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
 
     # Bundle the exact model, data provenance, attempt outputs and reproducibility metadata.
     archive = workspace / "apollo-studio-flappy-training.zip"
-    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
-        for path in (checkpoint_path, tokenizer_path, checkpoint_root / "training-summary.json", report_path):
-            if path.is_file():
-                bundle.write(path, f"model/{path.name}")
-        for path in sorted(workspace.rglob("*")):
-            if not path.is_file() or path == archive or path in {checkpoint_path, tokenizer_path, report_path}:
-                continue
-            if path.name in {"checkpoint.pt", "tokenizer.json"}:
-                continue
-            bundle.write(path, path.relative_to(workspace).as_posix())
-        if (checkpoint_root / "training-summary.json").is_file():
-            pass
-
     report["bundle"] = {
-        "path": str(archive),
-        "bytes": archive.stat().st_size,
+        "file_name": archive.name,
         "contains": [
             "checkpoint.pt and tokenizer.json",
             "training summary and independent validation metrics",
@@ -262,12 +250,13 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
         ],
     }
     report["elapsed_seconds"] = round(time.perf_counter() - started, 3)
+    report_path = workspace / "report.json"
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    # Update the bundle with the final report including its own bundle metadata.
-    with zipfile.ZipFile(archive, "a", compression=zipfile.ZIP_DEFLATED) as bundle:
-        bundle.write(report_path, "report.json")
-    report["bundle"]["bytes"] = archive.stat().st_size
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+        for path in sorted(workspace.rglob("*")):
+            if not path.is_file() or path == archive:
+                continue
+            bundle.write(path, path.relative_to(workspace).as_posix())
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return report
 
