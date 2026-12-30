@@ -87,7 +87,7 @@ def make_handler(output_root:Path,pipeline=None,manager=None,load_error=None):
             if not self._same_origin_studio_request():
                 self._send(403,b"Only the local Apollo Studio UI may start generations.","text/plain; charset=utf-8"); return
             if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
-                self._send(415,b"Content-Type application/json é obrigatório.","text/plain; charset=utf-8"); return
+                self._send(415,b"Content-Type application/json required.","text/plain; charset=utf-8"); return
             if not manager:
                 self._send(409,json.dumps({"error":"Checkpoint Apollo não carregado. Inicie com --checkpoint CAMINHO/checkpoint.pt ou defina APOLLO_CHECKPOINT.","load_error":load_error},ensure_ascii=False).encode(),"application/json; charset=utf-8"); return
             try: length=int(self.headers.get("Content-Length","0"))
