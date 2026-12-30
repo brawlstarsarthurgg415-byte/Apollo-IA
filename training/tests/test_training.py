@@ -244,6 +244,12 @@ class TrainingSmokeTests(unittest.TestCase):
             checkpoint = out / "checkpoint.pt"
             self.assertTrue(checkpoint.exists())
             self.assertTrue((out / "tokenizer.json").exists())
+            state = torch.load(checkpoint, map_location="cpu", weights_only=True)
+            self.assertEqual(state["provenance"], {
+                "initialization": "random_from_scratch",
+                "pretrained_weights": False,
+                "external_inference_api": False,
+            })
             result = evaluate(train_dir, val_dir, checkpoint)
             self.assertEqual(result["checkpoint_step"], 2)
             self.assertGreater(result["tokens_evaluated"], 0)
