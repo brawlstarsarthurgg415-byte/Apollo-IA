@@ -84,7 +84,6 @@ function showResults(record){
   if(stage.video_url)link(card,"Abrir vídeo",stage.video_url);
   const details=element("details","");details.append(element("summary","", "Ver texto bruto realmente produzido pelo modelo"));
   details.append(element("pre","",stage.raw_output||"(nenhum texto útil retornado)"));card.append(details);
-  details.append(element("details","")).open=false;
   stageBox.append(card);
  }
 }
