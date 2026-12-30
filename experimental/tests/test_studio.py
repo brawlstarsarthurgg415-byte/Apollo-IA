@@ -30,8 +30,13 @@ BOARD = {
 }
 
 class FakeConfig:
+    context = 512
     def to_dict(self):
         return {"vocab_size": 260, "context": 512, "width": 8, "layers": 1, "heads": 2}
+
+class FakeTokenizer:
+    def encode(self, text, add_special_tokens=False):
+        return list(text.encode("utf-8"))
 
 class FakeModel:
     def __init__(self):
@@ -40,6 +45,7 @@ class FakeModel:
         self.parameters = 9000
         self.device = "cpu"
         self.config = FakeConfig()
+        self.tokenizer = FakeTokenizer()
         self.last_generation = {}
         self.calls = 0
     def generate(self, prompt, max_new_tokens, temperature):
@@ -58,6 +64,33 @@ class AIPipelineValidationTests(unittest.TestCase):
         self.assertTrue(report["canvas_present"])
         self.assertFalse(report["runtime_executed_by_studio"])
         self.assertIn("<html", source)
+
+    def test_agent_prompt_is_shrunk_to_checkpoint_context_and_reported(self):
+        pipeline = ApolloStudioPipeline.__new__(ApolloStudioPipeline)
+        pipeline.model = FakeModel()
+        pipeline.lock = threading.Lock()
+        prompt, fit = pipeline._fit_prompt("Escreva um HTML simples.", "Flappy " + ("tema neon " * 200))
+        self.assertTrue(fit["user_prompt_truncated"])
+        self.assertLessEqual(fit["prompt_tokens"], fit["context_limit"])
+        self.assertLess(len(prompt), 2000)
+
+    def test_failed_model_output_is_preserved_in_stage_trace(self):
+        class FailingModel(FakeModel):
+            def generate(self, prompt, max_new_tokens, temperature):
+                self.calls += 1
+                self.last_generation = {"tokens_generated": 10, "max_new_tokens": max_new_tokens, "useful_text": False, "raw_output": "texto repetitivo do modelo"}
+                raise RuntimeError("NoUsefulResponseError: texto sem utilidade")
+        with tempfile.TemporaryDirectory() as temp:
+            pipeline = ApolloStudioPipeline.__new__(ApolloStudioPipeline)
+            pipeline.model = FailingModel()
+            pipeline.lock = threading.Lock()
+            pipeline.checkpoint = str(pipeline.model.checkpoint_path)
+            result = pipeline.run("Crie o jogo.", Path(temp))
+            self.assertEqual(pipeline.model.calls, 3)
+            self.assertEqual(result["success_count"], 0)
+            for stage in result["stages"]:
+                self.assertIn("texto repetitivo", stage["raw_output"])
+                self.assertEqual(stage["generation"]["useful_text"], False)
 
     def test_programming_agent_blocks_external_or_dangerous_capabilities(self):
         unsafe = GAME.replace("score+=1", "fetch('https://example.invalid');score+=1")
