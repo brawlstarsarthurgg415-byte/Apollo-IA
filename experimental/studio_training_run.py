@@ -168,15 +168,16 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
         int(value.numel()) for value in final_checkpoint_state["model"].values()
     )
 
-    curriculum_sources = workspace / "curriculum-source"
-    _copy_tree(TRAINING / "studio_curriculum", curriculum_sources)
-    dataset_bundle = workspace / "data"
-    dataset_bundle.mkdir(parents=True, exist_ok=True)
+    bundled_training_root = workspace / "training"
+    _copy_tree(TRAINING / "studio_curriculum", bundled_training_root / "studio_curriculum")
+    dataset_bundle = bundled_training_root / "data"
     _copy_tree(data_root / "corpus", dataset_bundle / "corpus")
     _copy_tree(data_root / "validation", dataset_bundle / "validation")
     shutil.copy2(data_root / "studio-curriculum-summary.json", dataset_bundle / "studio-curriculum-summary.json")
-    shutil.copy2(TRAINING / "evaluation" / "studio_tasks.jsonl", dataset_bundle / "studio_tasks.jsonl")
-    shutil.copy2(TRAINING / "evaluation" / "code_tasks.jsonl", dataset_bundle / "code_tasks.jsonl")
+    evaluation_bundle = bundled_training_root / "evaluation"
+    evaluation_bundle.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(TRAINING / "evaluation" / "studio_tasks.jsonl", evaluation_bundle / "studio_tasks.jsonl")
+    shutil.copy2(TRAINING / "evaluation" / "code_tasks.jsonl", evaluation_bundle / "code_tasks.jsonl")
 
     final_result_folder = Path(selected["trace_path"]).parent
     report = {
