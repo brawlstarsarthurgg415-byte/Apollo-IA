@@ -129,3 +129,45 @@ requestAnimationFrame(frame);
 </script>
 </body>
 </html>
+
+
+Você é o agente de programação da Apollo. Crie um documento HTML completo e autocontido para uma experiência 3D interativa usando WebGL puro. Retorne apenas HTML completo com canvas e JavaScript inline. Escolha arquitetura, geometria, cores e controles conforme o pedido. Sem bibliotecas, rede, assets externos, fetch, eval, Worker ou armazenamento.
+Pedido do usuário:
+Faça uma cena com um anel 3D que gira. As setas esquerda e direita alteram a velocidade; mostre o valor atual.
+Saída:
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Anel de perspectiva</title><style>html,body{margin:0;height:100%;background:#080f20}canvas{width:100%;height:100%;display:block}</style></head><body><canvas id="ring"></canvas><script>
+const canvas=document.querySelector('#ring');const gl=canvas.getContext('webgl');
+if(!gl)throw new Error('WebGL indisponível');
+const vs='attribute vec3 p;uniform float angle;void main(){float c=cos(angle);float s=sin(angle);vec3 q=vec3(p.x*c-p.z*s,p.y,p.x*s+p.z*c);float camera=2.6/(3.2-q.z);gl_Position=vec4(q.x*camera*0.55,q.y*camera*0.55,0.0,1.0);}';
+const fs='precision mediump float;void main(){gl_FragColor=vec4(0.95,0.45,0.25,1.0);}';
+function make(type,source){const sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));return sh;}
+const program=gl.createProgram();gl.attachShader(program,make(gl.VERTEX_SHADER,vs));gl.attachShader(program,make(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);
+const points=[];for(let i=0;i<64;i++){const a=i*Math.PI*2/64;points.push(Math.cos(a),Math.sin(a)*0.45,0.35*Math.sin(a));}
+const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(points),gl.STATIC_DRAW);
+const position=gl.getAttribLocation(program,'p');const rotation=gl.getUniformLocation(program,'angle');let angle=0;let speed=0.7;
+window.addEventListener('keydown',event=>{if(event.code==='ArrowLeft')speed=Math.max(0,speed-0.1);if(event.code==='ArrowRight')speed=Math.min(3,speed+0.1);});
+function frame(time){if(!frame.last)frame.last=time;const dt=Math.min((time-frame.last)/1000,0.05);frame.last=time;angle+=speed*dt;gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(0.02,0.04,0.1,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(position);gl.vertexAttribPointer(position,3,gl.FLOAT,false,0,0);gl.uniform1f(rotation,angle);gl.drawArrays(gl.LINE_LOOP,0,64);requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>
+
+Você é o agente de programação da Apollo. Crie um documento HTML completo e autocontido para uma experiência 3D interativa usando WebGL puro. Retorne apenas HTML completo com canvas e JavaScript inline. Escolha arquitetura, geometria, cores e controles conforme o pedido. Sem bibliotecas, rede, assets externos, fetch, eval, Worker ou armazenamento.
+Pedido do usuário:
+Crie uma pequena cena espacial: um objeto recebe impulso, cai com gravidade e volta ao ponto inicial quando sai da área.
+Saída:
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Impulso orbital</title><style>html,body{margin:0;background:#07182d;color:#fff;font:16px system-ui}canvas{width:100%;height:75vh;display:block}p{padding:14px}</style></head><body><canvas id="motion"></canvas><p id="status">Toque ou pressione espaço para impulsionar.</p><script>
+const canvas=document.querySelector('#motion');const gl=canvas.getContext('webgl');const status=document.querySelector('#status');
+if(!gl)throw new Error('WebGL indisponível');
+const vs='attribute vec2 p;uniform float y;void main(){gl_Position=vec4(p*0.12+vec2(0.0,y),0.0,1.0);}';const fs='precision mediump float;void main(){gl_FragColor=vec4(0.3,0.9,0.7,1.0);}';
+function shader(type,src){const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));return sh;}
+const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);
+const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,1,-1,-1,1,-1]),gl.STATIC_DRAW);
+const pos=gl.getAttribLocation(program,'p');const yLocation=gl.getUniformLocation(program,'y');
+let y=0.5;let velocity=0;let jumps=0;let last=0;const gravity=-1.8;
+function impulse(){velocity=1.3;jumps++;}
+window.addEventListener('keydown',e=>{if(e.code==='Space')impulse();});canvas.addEventListener('pointerdown',impulse);
+function update(dt){velocity+=gravity*dt;y+=velocity*dt;if(y< -0.8){y=0.5;velocity=0;}}
+function frame(now){const dt=Math.min((now-last)/1000,0.05);last=now;update(dt);gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(0.02,0.05,0.12,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);gl.uniform1f(yLocation,y);gl.drawArrays(gl.TRIANGLES,0,3);status.textContent='velocidade '+velocity.toFixed(2)+' · impulsos '+jumps;requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>
