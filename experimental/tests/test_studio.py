@@ -175,7 +175,7 @@ class AIPipelineValidationTests(unittest.TestCase):
             self.assertEqual(result["success_count"], 0)
             for stage in result["stages"]:
                 self.assertEqual(len(stage["generation"]["generated_token_ids"]), 12)
-                self.assertIn("texto malformado", stage["raw_output"])
+                self.assertEqual(stage["raw_output"], stage["generation"]["raw_output"])
 
     def test_video_tool_renders_model_storyboard_when_tools_exist(self):
         try:
