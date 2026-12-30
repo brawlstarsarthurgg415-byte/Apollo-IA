@@ -1,55 +1,75 @@
-# Apollo Studio experimental (desktop)
+# Apollo Studio AI experimental (desktop)
 
-Protótipo local e prático, separado do modelo Apollo ainda não treinado e da interface web Worker.
+Esta versão substitui o Studio paramétrico. O caminho antigo em `project_generator.py` não é chamado pela interface e será removido; nenhum arquivo de jogo/capa/storyboard é fabricado por palavras-chave.
+
+## O que acontece no clique
+
+1. O agente de programação chama `ApolloInference.generate()` e precisa escrever o HTML e JavaScript do jogo.
+2. O agente visual faz outra chamada ao mesmo checkpoint e precisa escrever um SVG completo.
+3. O agente de vídeo faz uma terceira chamada e precisa escrever um storyboard JSON. Pillow e FFmpeg apenas desenham/codificam as cenas que a Apollo descreveu.
+
+É **um único ApolloLM local compartilhado**, com prompts de papel separados. Não há modelo separado de imagem ou vídeo nem serviço remoto. Os prompts de sistema são conteúdo fixo; os textos brutos retornados pelo modelo são guardados em `trace.json`, nos arquivos `*-model-output.txt` e no ZIP. Ferramentas, validações e saídas fixas são identificadas separadamente.
 
 ## Requisitos
 
-- Python 3.10 ou mais recente.
-- FFmpeg instalado e no PATH para renderizar o anúncio MP4. Sem FFmpeg, o jogo e a capa ainda são produzidos, mas o vídeo informa explicitamente que a ferramenta está ausente.
-- Navegador desktop atual com WebGL habilitado (Chrome, Edge ou Firefox).
+- Python 3.10+.
+- Um checkpoint Apollo compatível, treinado do zero. Sem checkpoint, o servidor inicia em modo informativo, mas bloqueia novas execuções.
+- PyTorch compatível com esse checkpoint.
+- Pillow e FFmpeg para renderizar o vídeo. Sem eles, o storyboard permanece e o MP4 é marcado como indisponível.
+- Node.js é opcional. Quando presente, `node --check` analisa sintaxe sem executar o código.
 
-O Studio usa apenas a biblioteca padrão do Python e ferramentas locais. Não exige PyTorch, npm install, chave de API, pesos pré-treinados, modelo remoto, conta ou serviço pago.
+Não usa pesos pré-treinados nem APIs externas de inferência. O servidor escuta somente em `127.0.0.1`.
 
 ## Iniciar
 
-Na raiz do repositório, execute:
+Na raiz do repositório:
 
-    python -m experimental.studio_server
+```bash
+python -m experimental.studio_server --checkpoint caminho/para/checkpoint.pt
+```
 
-O servidor escuta apenas em 127.0.0.1:8765 e abre o navegador. Se ele não abrir sozinho, acesse http://127.0.0.1:8765/.
+Também é possível definir `APOLLO_CHECKPOINT` e iniciar com:
 
-Para não abrir o navegador automaticamente:
+```bash
+python -m experimental.studio_server
+```
 
-    python -m experimental.studio_server --no-browser
+Para escolher dispositivo:
 
-Pressione Ctrl+C no terminal para encerrar. Os resultados ficam em experimental/outputs/. O ZIP inclui jogo, capa SVG, vídeo MP4 quando FFmpeg está disponível e README de proveniência.
+```bash
+python -m experimental.studio_server --checkpoint caminho/checkpoint.pt --gpu-mode one --gpu-index 0
+```
 
-## Fazer o teste Flappy
+Abra `http://127.0.0.1:8765/`. Para encerrar, Ctrl+C. Saídas em `experimental/outputs-ai/<run_id>/`.
 
-O formulário inicia com o pedido Flappy. Edite o texto e clique em Gerar. Para personalizar:
+## Primeiro teste do pipeline
 
-- Escreva Título: Nome do jogo para mudar o nome.
-- Use espaço/neon, floresta ou oceano para escolher uma paleta.
-- Use difícil/rápido para aumentar a velocidade dos obstáculos.
+O smoke test abaixo cria um checkpoint do zero com exemplos sintéticos pequenos:
 
-O jogo abre no navegador. Controles: Espaço, seta para cima, W, clique ou toque.
+```bash
+cd training
+python synthetic_smoke.py --workspace runs/studio-smoke
+cd ..
+python -m experimental.studio_server --checkpoint training/runs/studio-smoke/apollo-run/checkpoint.pt
+```
 
-## O que realmente produz cada artefato
+O checkpoint de smoke tem 12 passos e **não é considerado capaz de criar jogos, imagens ou vídeos**. Ele serve para provar que o Studio carrega o formato de checkpoint correto e chama o modelo; é normal que as etapas falhem por texto vazio, repetitivo ou malformado. Para produção criativa, será necessário um treino substancial e avaliação independente com dados revisados. Não há conjunto de treino multimodal aprovado neste PR.
 
-| Saída | Mecanismo | Modelo Apollo usado? |
-|---|---|---|
-| Jogo | Template paramétrico WebGL com física, obstáculos, pontuação e controles | Não |
-| Capa | SVG vetorial gerado por formas e regras locais | Não |
-| Vídeo | Quadros PPM renderizados localmente e codificados com FFmpeg | Não |
-| Chat/modelo Apollo | Ainda não conectado; nenhum checkpoint treinado é presumido | Não |
+## Segurança e verificação
 
-Isto ainda não são três agentes de IA funcionais. É um pipeline de ferramentas locais que cria arquivos reais. O pequeno checkpoint sintético da CI não é tratado como modelo criativo treinado e não é utilizado.
+- O Studio não executa o HTML/JavaScript gerado. O agente de programação tem varredura estática restrita; com Node, `--check` verifica apenas sintaxe. O HTML é entregue como download para revisão, não aberto automaticamente.
+- O SVG passa por XML parser e allowlist de elementos/atributos; referências externas e executáveis são bloqueadas.
+- O código não deve ser rodado sem isolamento descartável adequado. O Studio não fornece sandbox de execução de código ou quota de recursos.
+- O vídeo é a renderização local do storyboard criado pela Apollo. Isso comprova o caminho modelo → storyboard → renderizador, não uma capacidade de geração de vídeo por rede neural.
+- A validação de formato não prova correção, qualidade artística ou jogabilidade.
 
-## Limitações
+## Estados que a interface mostra
 
-- O jogo é um protótipo arcade 3D simples, não um jogo comercial completo. A geometria é básica e usa WebGL direto.
-- Tema e dificuldade são escolhidos por palavras-chave; a lógica do jogo é um template paramétrico, não geração de código livre por um modelo.
-- A capa é arte vetorial por regras, não um modelo de imagem.
-- O vídeo é uma animação promocional renderizada localmente, não captura real da jogabilidade nem geração por IA.
-- O Studio não chama o checkpoint Apollo. Conectar um modelo de programação, imagem ou vídeo só será correto depois de treinar e avaliar esses modelos de forma independente.
-- O Studio não executa código arbitrário enviado por usuário/modelo; só gera e serve arquivos de seu próprio template local.
+- `model_output_received`: a chamada local retornou texto bruto.
+- `generated_syntax_valid`: HTML/JS passou as verificações estáticas e sintáticas.
+- `generated_validated_svg`: SVG foi aceito pela allowlist.
+- `storyboard_generated`: o modelo escreveu JSON válido.
+- `video_rendered_from_model_storyboard`: FFmpeg codificou as cenas do storyboard.
+- `model_or_validation_failed`: o texto do modelo não passou ou o modelo não produziu resposta útil.
+
+Uma etapa sem saída válida fica sem artefato. Não há template, preenchimento por regras ou fallback silencioso.
