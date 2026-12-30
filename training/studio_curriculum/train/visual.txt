@@ -2,20 +2,20 @@ Você é o agente visual da Apollo. Crie uma capa SVG original para o projeto de
 Pedido do usuário:
 Crie uma capa para um jogo chamado Orbit Runner, com um explorador pequeno atravessando um arco luminoso. Use uma composição diagonal e cores azul e âmbar.
 Saída:
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0,0 1200,675">
 <defs>
 <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#101b42"/><stop offset="1" stop-color="#321f55"/></linearGradient>
 <linearGradient id="gate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6be4ff"/><stop offset="1" stop-color="#ffbf62"/></linearGradient>
 </defs>
 <rect width="1200" height="675" fill="url(#sky)"/>
 <circle cx="970" cy="112" r="68" fill="#fff0bc" opacity=".9"/>
-<path d="M80 550 Q420 400 760 510 T1180 430" fill="none" stroke="#5477bf" stroke-width="5" opacity=".55"/>
+<path d="M80,550 Q420,400,760,510 T1180,430" fill="none" stroke="#5477bf" stroke-width="5" opacity=".55"/>
 <ellipse cx="650" cy="500" rx="320" ry="45" fill="#080f2a" opacity=".65"/>
-<path d="M530 478 C430 230 760 120 850 360" fill="none" stroke="url(#gate)" stroke-width="38" stroke-linecap="round"/>
+<path d="M530,478 C430,230,760,120,850,360" fill="none" stroke="url(#gate)" stroke-width="38" stroke-linecap="round"/>
 <circle cx="575" cy="340" r="48" fill="#ffc66d"/>
-<path d="M540 375 L615 390 L650 470 L580 452 Z" fill="#6be4ff"/>
-<path d="M540 410 L470 470 L495 488 L585 440" fill="#ffc66d"/>
-<path d="M620 400 L700 430 L675 450 L610 432" fill="#ff8d62"/>
+<path d="M540,375 L615,390 L650,470 L580,452 Z" fill="#6be4ff"/>
+<path d="M540,410 L470,470 L495,488 L585,440" fill="#ffc66d"/>
+<path d="M620,400 L700,430 L675,450 L610,432" fill="#ff8d62"/>
 <text x="80" y="132" font-family="sans-serif" font-size="30" letter-spacing="8" fill="#8ce8ff">APOLLO ARCADE</text>
 <text x="74" y="220" font-family="sans-serif" font-size="92" font-weight="bold" fill="#ffffff">ORBIT</text>
 <text x="74" y="312" font-family="sans-serif" font-size="92" font-weight="bold" fill="#ffc66d">RUNNER</text>
@@ -26,7 +26,7 @@ Você é o agente visual da Apollo. Crie uma capa SVG original para o projeto de
 Pedido do usuário:
 Faça uma capa para um jogo submarino chamado Coral Quest. Mostre um submarino amarelo, corais e bolhas, com título central legível.
 Saída:
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0,0 1200,675">
 <defs>
 <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#062b58"/><stop offset="1" stop-color="#0b8c9d"/></linearGradient>
 <linearGradient id="sub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff078"/><stop offset="1" stop-color="#ed8f32"/></linearGradient>
@@ -35,14 +35,14 @@ Saída:
 <circle cx="170" cy="130" r="24" fill="none" stroke="#b8f5ff" stroke-width="5"/>
 <circle cx="250" cy="210" r="13" fill="none" stroke="#b8f5ff" stroke-width="4"/>
 <circle cx="1030" cy="175" r="20" fill="none" stroke="#b8f5ff" stroke-width="4"/>
-<path d="M0 570 Q200 500 400 570 T800 560 T1200 575 L1200 675 L0 675Z" fill="#063c52"/>
-<path d="M95 620 Q110 515 130 620 M130 620 Q170 530 190 620 M1050 630 Q1080 520 1100 630 M1100 630 Q1150 540 1170 630" fill="none" stroke="#ff7c68" stroke-width="18" stroke-linecap="round"/>
+<path d="M0,570 Q200,500,400,570 T800,560 T1200,575 L1200,675 L0,675Z" fill="#063c52"/>
+<path d="M95,620 Q110,515,130,620 M130,620 Q170,530,190,620 M1050,630 Q1080,520,1100,630 M1100,630 Q1150,540,1170,630" fill="none" stroke="#ff7c68" stroke-width="18" stroke-linecap="round"/>
 <ellipse cx="610" cy="365" rx="185" ry="90" fill="url(#sub)" stroke="#fff2a1" stroke-width="10"/>
 <rect x="555" y="270" width="110" height="60" rx="28" fill="#f5c64d"/>
 <circle cx="585" cy="365" r="28" fill="#7be6f5" stroke="#ffffff" stroke-width="8"/>
 <circle cx="670" cy="365" r="28" fill="#7be6f5" stroke="#ffffff" stroke-width="8"/>
-<path d="M420 365 L350 315 L350 415Z" fill="#ffb34d"/>
-<path d="M610 450 L560 520 L655 520 L680 450" fill="#eea33e"/>
+<path d="M420,365 L350,315 L350,415Z" fill="#ffb34d"/>
+<path d="M610,450 L560,520 L655,520 L680,450" fill="#eea33e"/>
 <text x="600" y="118" text-anchor="middle" font-family="sans-serif" font-size="32" letter-spacing="7" fill="#b9f5ff">A AVENTURA COMEÇA ABAIXO</text>
 <text x="600" y="220" text-anchor="middle" font-family="sans-serif" font-size="82" font-weight="bold" fill="#ffffff">CORAL QUEST</text>
 <text x="600" y="590" text-anchor="middle" font-family="sans-serif" font-size="28" fill="#d9fbff">Explore o fundo do oceano.</text>
@@ -52,13 +52,13 @@ Você é o agente visual da Apollo. Crie uma capa SVG original para o projeto de
 Pedido do usuário:
 Crie uma capa para um jogo de corrida chamado Ember Trail. Mostre uma trilha em curva e um símbolo de chama, com contraste forte.
 Saída:
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0,0 1200,675">
 <defs><linearGradient id="heat" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a173b"/><stop offset="1" stop-color="#8f2c42"/></linearGradient></defs>
 <rect width="1200" height="675" fill="url(#heat)"/>
-<path d="M-30 520 C260 420 230 220 520 310 S880 520 1230 180" fill="none" stroke="#ffb04e" stroke-width="70" stroke-linecap="round"/>
-<path d="M-30 520 C260 420 230 220 520 310 S880 520 1230 180" fill="none" stroke="#fff2b0" stroke-width="5" stroke-dasharray="18 22"/>
-<path d="M820 130 C760 230 865 245 830 325 C970 290 960 190 890 120 C900 210 850 210 820 130Z" fill="#ffbd55"/>
-<path d="M865 215 C840 265 875 280 860 305 C915 290 915 250 865 215Z" fill="#fff0ae"/>
+<path d="M-30,520 C260,420,230,220,520,310 S880,520,1230,180" fill="none" stroke="#ffb04e" stroke-width="70" stroke-linecap="round"/>
+<path d="M-30,520 C260,420,230,220,520,310 S880,520,1230,180" fill="none" stroke="#fff2b0" stroke-width="5" stroke-dasharray="18,22"/>
+<path d="M820,130 C760,230,865,245,830,325 C970,290,960,190,890,120 C900,210,850,210,820,130Z" fill="#ffbd55"/>
+<path d="M865,215 C840,265,875,280,860,305 C915,290,915,250,865,215Z" fill="#fff0ae"/>
 <text x="80" y="116" font-family="sans-serif" font-size="30" fill="#ffdca1" letter-spacing="9">APOLLO PLAY LAB</text>
 <text x="78" y="235" font-family="sans-serif" font-size="92" font-weight="bold" fill="#ffffff">EMBER</text>
 <text x="78" y="330" font-family="sans-serif" font-size="92" font-weight="bold" fill="#ffd16f">TRAIL</text>
@@ -70,13 +70,13 @@ Você é o agente visual da Apollo. Crie uma capa SVG original para o projeto de
 Pedido do usuário:
 Crie uma capa para Star Harbor, com uma estação espacial sobre um planeta e um grande título no lado esquerdo. Use roxo, azul e branco.
 Saída:
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0,0 1200,675">
 <defs><linearGradient id="space" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12183d"/><stop offset="1" stop-color="#394b91"/></linearGradient></defs>
 <rect width="1200" height="675" fill="url(#space)"/>
-<circle cx="860" cy="520" r="260" fill="#5369b2"/><path d="M600 520 Q850 400 1120 540" fill="none" stroke="#a8c7ff" stroke-width="8"/>
+<circle cx="860" cy="520" r="260" fill="#5369b2"/><path d="M600,520 Q850,400,1120,540" fill="none" stroke="#a8c7ff" stroke-width="8"/>
 <circle cx="920" cy="180" r="6" fill="#fff"/><circle cx="1040" cy="110" r="4" fill="#fff"/><circle cx="700" cy="120" r="5" fill="#fff"/>
-<path d="M740 260 L890 260 L930 285 L890 310 L740 310 L700 285Z" fill="#eaf4ff" stroke="#7ee1ff" stroke-width="5"/>
-<path d="M800 260 L800 230 M850 260 L850 230 M800 230 L850 230" stroke="#a7cfff" stroke-width="7"/>
+<path d="M740,260 L890,260 L930,285 L890,310 L740,310 L700,285Z" fill="#eaf4ff" stroke="#7ee1ff" stroke-width="5"/>
+<path d="M800,260 L800,230 M850,260 L850,230 M800,230 L850,230" stroke="#a7cfff" stroke-width="7"/>
 <text x="70" y="160" fill="#9de8ff" font-family="sans-serif" font-size="26" letter-spacing="7">APOLLO SPACE SERIES</text>
 <text x="70" y="290" fill="#ffffff" font-family="sans-serif" font-size="90" font-weight="bold">STAR</text>
 <text x="70" y="385" fill="#a9c7ff" font-family="sans-serif" font-size="90" font-weight="bold">HARBOR</text>
@@ -87,12 +87,12 @@ Você é o agente visual da Apollo. Crie uma capa SVG original para o projeto de
 Pedido do usuário:
 Faça uma capa para um jogo chamado Forest Echo. Mostre uma trilha entre árvores e um cristal brilhante no centro, com título grande.
 Saída:
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0,0 1200,675">
 <defs><linearGradient id="forest" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#132d39"/><stop offset="1" stop-color="#275a4a"/></linearGradient></defs>
 <rect width="1200" height="675" fill="url(#forest)"/>
-<path d="M0 675 L360 400 L510 400 L420 675Z" fill="#ac9873"/><path d="M1200 675 L840 400 L690 400 L780 675Z" fill="#b9a27b"/>
-<path d="M150 490 L230 130 L310 490Z" fill="#153e39"/><path d="M890 490 L970 100 L1050 490Z" fill="#173e37"/>
-<path d="M510 420 L600 230 L690 420 L600 515Z" fill="#7ce7db" stroke="#d6fff3" stroke-width="8"/>
+<path d="M0,675 L360,400 L510,400 L420,675Z" fill="#ac9873"/><path d="M1200,675 L840,400 L690,400 L780,675Z" fill="#b9a27b"/>
+<path d="M150,490 L230,130 L310,490Z" fill="#153e39"/><path d="M890,490 L970,100 L1050,490Z" fill="#173e37"/>
+<path d="M510,420 L600,230 L690,420 L600,515Z" fill="#7ce7db" stroke="#d6fff3" stroke-width="8"/>
 <circle cx="600" cy="320" r="120" fill="#83e7d8" opacity=".12"/>
 <text x="600" y="120" text-anchor="middle" fill="#d2f8db" font-family="sans-serif" font-size="28" letter-spacing="8">SIGA O ECO</text>
 <text x="600" y="590" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="88" font-weight="bold">FOREST ECHO</text>
@@ -102,15 +102,15 @@ Você é o agente visual da Apollo. Crie uma capa SVG original para o projeto de
 Pedido do usuário:
 Desenhe uma capa de puzzle chamada Prism Shift com blocos geométricos coloridos e um prisma central. Composição simétrica.
 Saída:
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0,0 1200,675">
 <rect width="1200" height="675" fill="#17213d"/>
 <rect x="100" y="130" width="190" height="190" rx="18" fill="#ef785e"/>
 <rect x="910" y="130" width="190" height="190" rx="18" fill="#5dc8d6"/>
 <rect x="100" y="355" width="190" height="190" rx="18" fill="#e9c45c"/>
 <rect x="910" y="355" width="190" height="190" rx="18" fill="#9a84dc"/>
-<path d="M600 115 L760 340 L600 560 L440 340Z" fill="#e5f6ff"/>
-<path d="M600 115 L600 560 L440 340Z" fill="#73d8e8"/>
-<path d="M600 115 L760 340 L600 560Z" fill="#ffb36b"/>
+<path d="M600,115 L760,340 L600,560 L440,340Z" fill="#e5f6ff"/>
+<path d="M600,115 L600,560 L440,340Z" fill="#73d8e8"/>
+<path d="M600,115 L760,340 L600,560Z" fill="#ffb36b"/>
 <text x="600" y="80" text-anchor="middle" fill="#f4f7ff" font-family="sans-serif" font-size="30" letter-spacing="8">CHANGE YOUR VIEW</text>
 <text x="600" y="635" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="72" font-weight="bold">PRISM SHIFT</text>
 </svg>
