@@ -154,10 +154,13 @@ class AIPipelineValidationTests(unittest.TestCase):
                     "generated_token_ids": [90] * 12,
                 }
                 if "agente de programação" in prompt:
-                    return "texto sem HTML"
-                if "agente visual" in prompt:
-                    return "texto sem SVG"
-                return "{storyboard inválido"
+                    output = "texto sem HTML"
+                elif "agente visual" in prompt:
+                    output = "texto sem SVG"
+                else:
+                    output = "{storyboard inválido"
+                self.last_generation["raw_output"] = output
+                return output
 
         with tempfile.TemporaryDirectory() as temp:
             pipeline = ApolloStudioPipeline.__new__(ApolloStudioPipeline)
