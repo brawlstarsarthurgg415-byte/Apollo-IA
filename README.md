@@ -45,15 +45,19 @@ Leia `training/BROWSER_RESEARCH.md`. Não foi integrado por falta de build/runti
 
 Nenhum servidor será criado e nenhum recurso será pago ou publicado sem autorização.
 
-## Apollo Studio experimental (computador)
+## Apollo Studio AI experimental (computador)
 
-Para testar um fluxo prático que gera um pequeno jogo arcade WebGL, capa vetorial e anúncio MP4 local, sem depender do checkpoint Apollo:
+O Studio agora chama o checkpoint Apollo local em três etapas reais: programação, arte vetorial SVG e direção/storyboard de vídeo. Os três papéis compartilham o mesmo ApolloLM treinado do zero; ainda não existem pesos especializados de imagem ou vídeo. Cada etapa grava prompt, texto bruto do modelo, métricas, ferramentas, validação e hash. Não há fallback para o antigo gerador de templates.
 
-    python -m experimental.studio_server
+Inicie com um checkpoint que já exista no computador:
 
-Abra http://127.0.0.1:8765/ se o navegador não iniciar sozinho. Requer Python 3.10+ e FFmpeg para o MP4; não exige PyTorch, npm, chaves ou APIs externas. O Studio fica em localhost e grava em experimental/outputs/. Veja [experimental/README.md](experimental/README.md).
+```bash
+python -m experimental.studio_server --checkpoint caminho/para/checkpoint.pt
+```
 
-**Proveniência:** o jogo vem de um template paramétrico local, a capa é SVG por regras e o vídeo é renderizado em quadros PPM e codificado pelo FFmpeg. Nenhum dos três é gerado pelo modelo Apollo; não há ainda agentes de programação, imagem ou vídeo baseados em modelos treinados.
+Ou defina `APOLLO_CHECKPOINT`. O servidor usa localhost:8765. Requer PyTorch compatível com seu checkpoint, Python 3.10+, Pillow e FFmpeg para renderizar o storyboard em MP4. Node.js é opcional e, quando presente, `node --check` apenas analisa sintaxe; não executa código. Veja [experimental/README.md](experimental/README.md).
+
+**Limite atual:** o checkpoint sintético de CI tem somente 12 passos e foi treinado para validar o pipeline, não para aprender geração de jogos, SVG ou anúncios. O Studio se recusa a inventar os artefatos quando o modelo não produz texto válido. O MP4 é desenhado por Pillow/FFmpeg a partir de um storyboard que precisa vir do modelo; isso não é um modelo de vídeo. A jogabilidade não é executada nem validada pelo Studio.
 
 ## Treinar no Kaggle (gratuito)
 O notebook autocontido training/kaggle/Apollo_Kaggle_Zero_Cost.ipynb treina e avalia um modelo pequeno iniciado do zero, usa GPU gratuita quando disponível (ou CPU), salva checkpoints retomáveis e não baixa pesos/pacotes nem usa APIs de inferência. Guia: training/KAGGLE.md. A GPU gratuita depende de disponibilidade e quota; nenhum recurso pago é utilizado ou provisionado.
