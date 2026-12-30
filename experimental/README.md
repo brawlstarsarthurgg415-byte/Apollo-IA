@@ -89,15 +89,15 @@ Em 30/12/2026 a CI chamou os três papéis usando o checkpoint Apollo da própri
 
 ## Treino real do Studio e tentativa Flappy
 
-O treino de CI e o script \`experimental/studio_training_run.py\` usam seis arquivos originais de currículo (três roles no treino e três projetos diferentes na validação). O currículo está em \`training/studio_curriculum/\`, MIT; manifesto marca \`human_reviewed=false\` e registra revisão Git fixada, hash da licença, hashes dos arquivos e varredura heurística de privacidade. Isso não finge uma revisão humana independente. O heldout Flappy fica em \`training/evaluation/studio_tasks.jsonl\` e é excluído do treino e validação.
+O treino de CI e o script `experimental/studio_training_run.py` usam seis arquivos de currículo original AI-assisted (três papéis no treino e três projetos diferentes na validação), sem cópia de fontes externas. O currículo está em `training/studio_curriculum/`, com licença MIT selecionada para estes exemplos; o manifesto marca `human_reviewed=false` e registra commit Git fixado, hashes da licença e dos arquivos e varredura heurística de privacidade. Isso não finge uma revisão humana independente nem uma revisão jurídica. O heldout Flappy fica em `training/evaluation/studio_tasks.jsonl` e é excluído do treino e validação.
 
 Execute do computador com checkout limpo:
 
-\`\`\`bash
+```bash
 REVISION="$(git rev-parse HEAD)"
 python -m experimental.studio_training_run --revision "$REVISION" --workspace training/runs/studio-flappy --first-steps 1200 --extra-steps 800
-\`\`\`
+```
 
-O runner usa configuração pequena (context 256, width 64, 2 layers, 4 heads, batch 4, LR 3e-4) e inicialização aleatória. Se a primeira tentativa do pedido heldout não validar os três resultados, retoma o mesmo checkpoint por mais passos e tenta novamente. Não há inferência externa. O pacote \`apollo-studio-flappy-training.zip\` preserva checkpoint, tokenizer, datasets, manifests, métricas de validação, outputs brutos, IDs dos tokens, traces e artefatos criados.
+O runner usa configuração pequena (context 256, width 64, 2 layers, 4 heads, batch 4, LR 3e-4) e inicialização aleatória. Se a primeira tentativa do pedido heldout não validar os três resultados, retoma o mesmo checkpoint por mais passos e tenta novamente. Não há inferência externa. O pacote `apollo-studio-flappy-training.zip` preserva checkpoint, tokenizer, datasets, manifests, métricas de validação, outputs brutos, IDs dos tokens, traces e artefatos criados.
 
 O HTML/JS gerado não é executado. O verificador estático não é sandbox; para execução futura seria necessário isolamento descartável separado. O renderer local do anúncio ainda desenha primitivas 2D predefinidas a partir das escolhas de texto/paleta/formas/movimento escritas pelo modelo; não existe modelo neural de vídeo.
