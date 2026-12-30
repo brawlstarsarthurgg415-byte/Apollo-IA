@@ -1,69 +1,156 @@
 import json
-import shutil
 import tempfile
 import threading
 import unittest
 import urllib.request
-import xml.etree.ElementTree as ET
+import urllib.error
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from experimental.project_generator import generate_project, parse_brief
+
+from experimental.ai_pipeline import (
+    ApolloStudioPipeline, RunManager, parse_storyboard, render_video,
+    safe_output_file, validate_game_html, validate_svg,
+)
 from experimental.studio_server import make_handler
 
-class StudioGeneratorTests(unittest.TestCase):
-    def test_prompt_changes_title_theme_and_difficulty(self):
-        cfg=parse_brief("Título: Voo Cósmico\nTema espaço neon e dificuldade difícil.")
-        self.assertEqual(cfg["title"],"Voo Cósmico")
-        self.assertEqual(cfg["theme"]["name"],"Espaço neon")
-        self.assertEqual(cfg["difficulty"],"desafiador")
-        self.assertEqual(cfg["speed"],5.8)
+GAME = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Teste Apollo</title></head><body><canvas id="game"></canvas><script>
+const canvas=document.querySelector("#game");
+let score=0;
+function loop(){score+=1;requestAnimationFrame(loop);}
+window.addEventListener("keydown",()=>{score=0;});
+requestAnimationFrame(loop);
+</script></body></html>"""
+SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675"><rect width="1200" height="675" fill="#101a33"/><circle cx="600" cy="300" r="100" fill="#e7c45a"/><text x="80" y="120" fill="#ffffff" font-size="52">VOE MAIS ALTO</text></svg>"""
+BOARD = {
+    "title": "Voo espacial",
+    "scenes": [
+        {"background": "#101a33", "accent": "#e7c45a", "headline": "Voe mais alto", "caption": "Desvie dos portais", "shape": "bird", "motion": "rise"},
+        {"background": "#17284d", "accent": "#50e0bf", "headline": "Atravesse o céu", "caption": "Supere seu recorde", "shape": "gate", "motion": "slide"},
+    ],
+}
 
-    def test_pipeline_creates_playable_game_cover_archive_and_video(self):
-        with tempfile.TemporaryDirectory() as temp:
-            result=generate_project("Flappy Bird 3D jogável, tema oceano.",temp)
-            project=Path(result["project_dir"])
-            self.assertTrue((project/"index.html").is_file())
-            source=(project/"game.js").read_text()
-            self.assertIn("webgl",source.lower())
-            self.assertIn("pointerdown",source)
-            self.assertIn("keydown",source)
-            ET.parse(project/"cover.svg")
-            self.assertTrue((Path(temp)/result["files"]["archive"]).is_file())
-            self.assertEqual(result["provenance"]["apollo_model"],"not_used_no_trained_checkpoint_required")
-            if shutil.which("ffmpeg"):
-                self.assertEqual(result["video_status"],"generated_with_local_ffmpeg")
-                video=project/"ad.mp4"
-                self.assertEqual(video.read_bytes()[4:8],b"ftyp")
-                self.assertGreater(video.stat().st_size,1024)
-            else:
-                self.assertEqual(result["video_status"],"unavailable_missing_ffmpeg")
+class FakeConfig:
+    def to_dict(self):
+        return {"vocab_size": 260, "context": 512, "width": 8, "layers": 1, "heads": 2}
 
-    def test_title_is_html_escaped_and_cannot_escape_output_directory(self):
+class FakeModel:
+    def __init__(self):
+        self.checkpoint_path = Path("/tmp/fake-apollo/checkpoint.pt")
+        self.checkpoint_step = 12
+        self.parameters = 9000
+        self.device = "cpu"
+        self.config = FakeConfig()
+        self.last_generation = {}
+        self.calls = 0
+    def generate(self, prompt, max_new_tokens, temperature):
+        self.calls += 1
+        self.last_generation = {"tokens_generated": 88, "max_new_tokens": max_new_tokens, "temperature": temperature, "checkpoint_step": 12, "useful_text": True}
+        if "agente de programação" in prompt:
+            return GAME
+        if "agente visual" in prompt:
+            return SVG
+        return json.dumps(BOARD, ensure_ascii=False)
+
+class AIPipelineValidationTests(unittest.TestCase):
+    def test_programming_output_is_model_authored_and_only_parsed(self):
+        source, script, report = validate_game_html(GAME)
+        self.assertIn("requestAnimationFrame", script)
+        self.assertTrue(report["canvas_present"])
+        self.assertFalse(report["runtime_executed_by_studio"])
+        self.assertIn("<html", source)
+
+    def test_programming_agent_blocks_external_or_dangerous_capabilities(self):
+        unsafe = GAME.replace("score+=1", "fetch('https://example.invalid');score+=1")
+        with self.assertRaisesRegex(ValueError, "capacidade externa"):
+            validate_game_html(unsafe)
+
+    def test_svg_is_validated_and_scripts_are_rejected(self):
+        self.assertIn("<svg", validate_svg(SVG))
+        with self.assertRaisesRegex(ValueError, "Elemento SVG não permitido"):
+            validate_svg(SVG.replace("</svg>", "<script>alert(1)</script></svg>"))
+
+    def test_storyboard_contract(self):
+        normalized = parse_storyboard(json.dumps(BOARD))
+        self.assertEqual(len(normalized["scenes"]), 2)
+        with self.assertRaises(ValueError):
+            parse_storyboard('{"scenes":[]}')
+
+    def test_ai_pipeline_calls_same_model_for_all_roles_and_saves_evidence(self):
         with tempfile.TemporaryDirectory() as temp:
-            result=generate_project("Título: <script>alert(1)</script>",temp)
-            project=Path(result["project_dir"])
-            source=(project/"index.html").read_text()
-            self.assertNotIn("<script>alert(1)</script>",source)
-            self.assertEqual(project.parent,Path(temp).resolve())
+            pipeline = ApolloStudioPipeline.__new__(ApolloStudioPipeline)
+            pipeline.model = FakeModel()
+            pipeline.lock = threading.Lock()
+            pipeline.checkpoint = str(pipeline.model.checkpoint_path)
+            events = []
+            result = pipeline.run("Flappy Bird 3D, tema espacial.", Path(temp), report=events.append)
+            self.assertEqual(pipeline.model.calls, 3)
+            self.assertEqual(result["total_stages"], 3)
+            self.assertEqual(result["success_count"], 3)
+            self.assertEqual(result["stages"][0]["agent"], "programming")
+            self.assertEqual(result["stages"][1]["agent"], "image")
+            self.assertEqual(result["stages"][2]["agent"], "video")
+            self.assertEqual(result["model"]["checkpoint_step"], 12)
+            self.assertTrue(Path(result["files"]["game"]).is_file())
+            self.assertTrue(Path(result["files"]["cover"]).is_file())
+            self.assertTrue(Path(result["files"]["storyboard"]).is_file())
+            self.assertTrue(Path(result["files"]["archive"]).is_file())
+            trace = json.loads(Path(result["files"]["trace"]).read_text(encoding="utf-8"))
+            self.assertEqual(len(trace["stages"]), 3)
+            self.assertIn("raw_output", trace["stages"][0])
+            self.assertEqual(len(events), len(result["events"]))
+            self.assertEqual(result["fixed_content"]["game_source_template"], "nenhum")
+
+    def test_video_tool_renders_model_storyboard_when_tools_exist(self):
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            self.skipTest("Pillow indisponível")
+        import shutil
+        if not shutil.which("ffmpeg"):
+            self.skipTest("FFmpeg indisponível")
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "ad.mp4"
+            info = render_video(BOARD, target)
+            self.assertEqual(info["storyboard_authored_by"], "Apollo local checkpoint")
+            self.assertEqual(target.read_bytes()[4:8], b"ftyp")
+            self.assertGreater(target.stat().st_size, 1024)
+
+    def test_output_path_rejects_traversal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            outside = root.parent / (root.name + "-outside.txt")
+            outside.write_text("x", encoding="utf-8")
+            try:
+                with self.assertRaises((FileNotFoundError, ValueError)):
+                    safe_output_file(root, "../" + outside.name)
+            finally:
+                outside.unlink(missing_ok=True)
 
 class StudioServerTests(unittest.TestCase):
-    def test_local_http_flow_generates_and_serves_cover(self):
+    def test_server_refuses_generation_without_checkpoint(self):
         with tempfile.TemporaryDirectory() as temp:
-            server=ThreadingHTTPServer(("127.0.0.1",0),make_handler(Path(temp)))
-            thread=threading.Thread(target=server.serve_forever,daemon=True)
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(Path(temp)))
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
-            base=f"http://127.0.0.1:{server.server_port}"
+            base = f"http://127.0.0.1:{server.server_port}"
             try:
-                with urllib.request.urlopen(base+"/api/health") as response:health=json.loads(response.read())
+                with urllib.request.urlopen(base + "/api/health") as response:
+                    health = json.loads(response.read())
                 self.assertTrue(health["local_only"])
-                self.assertFalse(health["external_inference_api"])
-                request=urllib.request.Request(base+"/api/generate",data=json.dumps({"prompt":"Flappy 3D tema floresta"}).encode(),headers={"Content-Type":"application/json"},method="POST")
-                with urllib.request.urlopen(request,timeout=60) as response:payload=json.loads(response.read())
-                self.assertIn("game",payload["files"])
-                self.assertIn("cover",payload["files"])
-                self.assertEqual(payload["provenance"]["apollo_model"],"not_used_no_trained_checkpoint_required")
-                with urllib.request.urlopen(base+payload["files"]["cover"]) as response:self.assertIn(b"<svg",response.read()[:200])
+                self.assertTrue(health["checkpoint_required"])
+                request = urllib.request.Request(
+                    base + "/api/runs",
+                    data=json.dumps({"prompt": "Crie um jogo"}).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(request)
+                self.assertEqual(error.exception.code, 409)
             finally:
-                server.shutdown();server.server_close();thread.join(timeout=3)
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=3)
 
-if __name__=="__main__":unittest.main()
+if __name__ == "__main__":
+    unittest.main()
