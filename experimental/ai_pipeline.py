@@ -1,0 +1,224 @@
+"""AI-first Apollo Studio pipeline. No template fallback exists."""
+from __future__ import annotations
+import hashlib, json, re, shutil, subprocess, tempfile, threading, time, uuid, zipfile
+import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
+from pathlib import Path
+
+MAX_PROMPT_CHARS=4000
+MAX_OUTPUT_CHARS=100_000
+SAFE_TAGS={"svg","g","defs","linearGradient","radialGradient","stop","rect","circle","ellipse","path","text","tspan","polygon","polyline","line"}
+SAFE_ATTRS={"xmlns","width","height","viewBox","x","y","x1","y1","x2","y2","cx","cy","r","rx","ry","d","points","fill","fill-opacity","stroke","stroke-width","stroke-opacity","stroke-linecap","stroke-linejoin","opacity","transform","font-family","font-size","font-weight","text-anchor","offset","stop-color","stop-opacity","id","role","aria-label","gradientUnits","gradientTransform"}
+HEX=re.compile(r"^#[0-9a-fA-F]{6}$")
+JS_BLOCKED=re.compile(r"\b(?:eval|Function|fetch|XMLHttpRequest|WebSocket|Worker|SharedWorker|importScripts|require|process|localStorage|sessionStorage|indexedDB|serviceWorker|cookie|window\.open|document\.write|location\.)\b",re.I)
+
+def _strip_fence(value):
+    text=value.strip()
+    marker=chr(96)*3
+    match=re.match(r"^"+re.escape(marker)+r"[a-zA-Z0-9_-]*\s*\n(.*?)\n"+re.escape(marker)+r"$",text,re.S)
+    return match.group(1).strip() if match else text
+
+def validate_svg(value):
+    text=_strip_fence(value); start,end=text.find("<svg"),text.rfind("</svg>")
+    if start<0 or end<start: raise ValueError("O agente não entregou SVG completo.")
+    svg=text[start:end+6]
+    if len(svg)>80_000: raise ValueError("SVG excede 80 KB.")
+    try: root=ET.fromstring(svg)
+    except ET.ParseError as exc: raise ValueError(f"SVG inválido: {exc}") from exc
+    if root.tag.split("}")[-1]!="svg" or not root.attrib.get("viewBox"): raise ValueError("SVG precisa de raiz svg e viewBox.")
+    count=0
+    for el in root.iter():
+        count+=1
+        if count>1200: raise ValueError("SVG excede 1.200 elementos.")
+        tag=el.tag.split("}")[-1]
+        if tag not in SAFE_TAGS: raise ValueError(f"Elemento SVG não permitido: {tag}.")
+        for key,val in el.attrib.items():
+            attr=key.split("}")[-1]
+            if attr not in SAFE_ATTRS or attr.lower().startswith("on"): raise ValueError(f"Atributo SVG não permitido: {attr}.")
+            low=val.casefold()
+            if any(x in low for x in ("javascript:","data:","http:","https:")): raise ValueError("SVG contém referência externa/executável.")
+            if "url(" in low and not re.fullmatch(r"url\(#[A-Za-z0-9_-]+\)",val): raise ValueError("SVG só aceita referência local.")
+        if el.text and len(el.text)>3000: raise ValueError("Texto SVG excede limite.")
+    return svg
+
+class _Scripts(HTMLParser):
+    def __init__(self): super().__init__(convert_charrefs=False); self.active=False; self.data=[]
+    def handle_starttag(self,tag,attrs):
+        if tag.lower()=="script":
+            self.active=True
+            if any(k.lower()=="src" for k,v in attrs): raise ValueError("Scripts externos não são aceitos.")
+    def handle_endtag(self,tag):
+        if tag.lower()=="script": self.active=False
+    def handle_data(self,data):
+        if self.active: self.data.append(data)
+
+def validate_game_html(value):
+    source=_strip_fence(value)
+    if len(source)>MAX_OUTPUT_CHARS: raise ValueError("HTML gerado excede 100 KB.")
+    low=source.casefold()
+    if "<!doctype html" not in low or "<html" not in low or "</html>" not in low: raise ValueError("Não é documento HTML completo.")
+    if "<canvas" not in low or "<script" not in low: raise ValueError("Jogo precisa conter canvas e JavaScript.")
+    if re.search(r"<(?:iframe|object|embed|form|base|link)\b",low): raise ValueError("Elemento HTML não permitido.")
+    if re.search(r"\son[a-z]+\s*=",low) or "javascript:" in low: raise ValueError("Handler HTML ou URL executável não permitido.")
+    parser=_Scripts(); parser.feed(source); parser.close(); script="\n".join(parser.data)
+    if not script.strip(): raise ValueError("Nenhum JavaScript inline foi produzido.")
+    if JS_BLOCKED.search(script): raise ValueError("JavaScript solicita API/capacidade externa não permitida.")
+    node=shutil.which("node"); syntax={"tool":"node --check","status":"not_available"}
+    if node:
+        with tempfile.TemporaryDirectory(prefix="apollo-js-check-") as tmp:
+            path=Path(tmp)/"game.js"; path.write_text(script,encoding="utf-8")
+            checked=subprocess.run([node,"--check",str(path)],capture_output=True,text=True,timeout=15,check=False)
+            syntax={"tool":"node --check (parser apenas; código não executado)","status":"passed" if checked.returncode==0 else "failed","stderr":checked.stderr[-2000:]}
+            if checked.returncode: raise ValueError("JS inválido: "+checked.stderr[-900:])
+    return source,script,{"html_document":True,"canvas_present":True,"inline_script_present":True,"external_capabilities_scan":"passed","javascript_syntax":syntax,"runtime_executed_by_studio":False,"gameplay_verified":False}
+
+def parse_storyboard(value):
+    try: board=json.loads(_strip_fence(value))
+    except json.JSONDecodeError as exc: raise ValueError("Storyboard do agente não é JSON válido.") from exc
+    if not isinstance(board,dict) or not isinstance(board.get("scenes"),list) or not 2<=len(board["scenes"])<=4: raise ValueError("Storyboard precisa de 2 a 4 cenas.")
+    clean={"title":str(board.get("title","Anúncio Apollo"))[:64],"scenes":[]}
+    for i,scene in enumerate(board["scenes"]):
+        if not isinstance(scene,dict): raise ValueError(f"Cena {i+1} inválida.")
+        bg,accent=scene.get("background"),scene.get("accent")
+        if not isinstance(bg,str) or not HEX.fullmatch(bg) or not isinstance(accent,str) or not HEX.fullmatch(accent): raise ValueError(f"Paleta inválida na cena {i+1}.")
+        headline,caption=scene.get("headline"),scene.get("caption"); shape,motion=scene.get("shape","orb"),scene.get("motion","pulse")
+        if not isinstance(headline,str) or not headline.strip() or len(headline)>48: raise ValueError(f"Headline inválida na cena {i+1}.")
+        if not isinstance(caption,str) or len(caption)>90: raise ValueError(f"Legenda inválida na cena {i+1}.")
+        if shape not in {"orb","bird","gate","star"} or motion not in {"pulse","rise","slide"}: raise ValueError(f"Forma/movimento inválido na cena {i+1}.")
+        clean["scenes"].append({"background":bg,"accent":accent,"headline":headline.strip(),"caption":caption.strip(),"shape":shape,"motion":motion})
+    return clean
+
+def render_video(board,destination):
+    ffmpeg=shutil.which("ffmpeg")
+    if not ffmpeg: raise RuntimeError("FFmpeg ausente; storyboard salvo, MP4 não renderizado.")
+    try: from PIL import Image,ImageDraw,ImageFont
+    except ImportError as exc: raise RuntimeError("Pillow ausente; storyboard salvo, MP4 não renderizado.") from exc
+    width,height,fps,seconds=960,540,24,1.25
+    with tempfile.TemporaryDirectory(prefix="apollo-video-") as tmp:
+        folder=Path(tmp); number=0; font=ImageFont.load_default()
+        for scene in board["scenes"]:
+            bg=tuple(int(scene["background"][i:i+2],16) for i in (1,3,5)); ac=tuple(int(scene["accent"][i:i+2],16) for i in (1,3,5))
+            for frame in range(int(fps*seconds)):
+                p=frame/max(1,int(fps*seconds)-1); image=Image.new("RGB",(width,height),bg); d=ImageDraw.Draw(image)
+                for k in range(24):
+                    x=(k*173+29)%width; y=(k*97+41)%height; d.ellipse((x-2,y-2,x+2,y+2),fill=(190,210,240))
+                cy=int(282-p*100) if scene["motion"]=="rise" else (int(282+(p-.5)*110) if scene["motion"]=="slide" else 282)
+                cx=int(480+(p-.5)*150) if scene["motion"]=="slide" else 480
+                if scene["shape"]=="gate":
+                    d.rounded_rectangle((cx-42,cy-145,cx+42,cy+145),radius=16,fill=ac); d.rounded_rectangle((cx-58,cy-155,cx+58,cy-120),radius=8,fill=(240,248,255)); d.rounded_rectangle((cx-58,cy+120,cx+58,cy+155),radius=8,fill=(240,248,255))
+                elif scene["shape"]=="bird":
+                    d.ellipse((cx-62,cy-62,cx+62,cy+62),fill=ac,outline=(255,255,255),width=5); d.ellipse((cx+12,cy-24,cx+31,cy-5),fill=(16,24,40)); d.polygon([(cx+60,cy+3),(cx+104,cy+18),(cx+60,cy+32)],fill=(245,145,65))
+                elif scene["shape"]=="star":
+                    import math
+                    pts=[]
+                    for j in range(10):
+                        r=70 if j%2==0 else 29; a=-math.pi/2+j*math.pi/5; pts.append((cx+int(r*math.cos(a)),cy+int(r*math.sin(a))))
+                    d.polygon(pts,fill=ac)
+                else:
+                    d.ellipse((cx-70,cy-70,cx+70,cy+70),fill=ac,outline=(255,255,255),width=5); d.ellipse((cx-34,cy-34,cx+34,cy+34),fill=bg)
+                d.rounded_rectangle((44,34,width-44,145),radius=18,fill=(5,10,22)); d.text((70,68),scene["headline"],font=font,fill=(255,255,255))
+                d.rounded_rectangle((44,435,width-44,505),radius=16,fill=(5,10,22)); d.text((70,460),scene["caption"],font=font,fill=(220,232,248))
+                image.save(folder/f"frame-{number:04d}.png"); number+=1
+        target=destination.resolve()
+        cmd=[ffmpeg,"-hide_banner","-loglevel","error","-y","-framerate",str(fps),"-i",str(folder/"frame-%04d.png"),"-frames:v",str(number),"-an","-c:v","libx264","-preset","ultrafast","-crf","25","-pix_fmt","yuv420p","-movflags","+faststart",str(target)]
+        result=subprocess.run(cmd,capture_output=True,text=True,timeout=90,check=False)
+        if result.returncode or not target.is_file() or target.stat().st_size<1024:
+            target.unlink(missing_ok=True); raise RuntimeError("FFmpeg falhou: "+(result.stderr or "sem detalhe")[-900:])
+    if destination.read_bytes()[4:8]!=b"ftyp": destination.unlink(missing_ok=True); raise RuntimeError("MP4 inválido.")
+    return {"tool":"Pillow + FFmpeg local","frames":number,"fps":fps,"duration_seconds":round(number/fps,2),"resolution":"960x540","video_model_used":False,"storyboard_authored_by":"Apollo local checkpoint"}
+
+class ApolloStudioPipeline:
+    def __init__(self,checkpoint,gpu_mode="auto",gpu_index=0):
+        import sys
+        training=Path(__file__).resolve().parents[1]/"training"
+        if str(training) not in sys.path: sys.path.insert(0,str(training))
+        from apollo.inference import ApolloInference
+        self.model=ApolloInference(checkpoint,gpu_mode=gpu_mode,gpu_index=gpu_index); self.lock=threading.Lock(); self.checkpoint=str(self.model.checkpoint_path)
+    def model_info(self):
+        return {"loaded":True,"backend":"ApolloInference local","checkpoint":self.checkpoint,"checkpoint_step":self.model.checkpoint_step,"parameters":self.model.parameters,"device":str(self.model.device),"architecture":self.model.config.to_dict(),"pretrained_weights":False,"external_inference_api":False,"agents":"um ApolloLM compartilhado com três prompts de papel; não há pesos separados de imagem/vídeo"}
+    def _generate(self,prompt,tokens):
+        with self.lock:
+            result=self.model.generate(prompt,max_new_tokens=tokens,temperature=0.0); metrics=dict(self.model.last_generation)
+        if not result.strip(): raise ValueError("Apollo retornou texto vazio.")
+        return result,metrics
+    def run(self,user_prompt,output_root,report=None):
+        if not isinstance(user_prompt,str) or not user_prompt.strip() or len(user_prompt)>MAX_PROMPT_CHARS: raise ValueError("Pedido vazio ou acima de 4.000 caracteres.")
+        run_id=uuid.uuid4().hex[:12]; folder=output_root/run_id; folder.mkdir(parents=True,mode=0o700,exist_ok=False); events=[]; stages=[]
+        def event(stage,status,message,**extra):
+            row={"at":round(time.time(),3),"stage":stage,"status":status,"message":message,**extra}; events.append(row)
+            if report: report(row)
+        event("request","accepted","Pedido aceito pelo Studio."); event("model","loaded","Checkpoint local atende os três papéis.",**self.model_info())
+        roles=[
+            ("programming","Você é o agente de programação da Apollo. Crie um jogo simples estilo Flappy Bird 3D usando WebGL puro. Responda SOMENTE com HTML completo: doctype, html, canvas e JavaScript inline. O código deve incluir gravidade, impulso, obstáculos, colisão, pontuação, início e reinício. Escreva a solução; não descreva um template. Sem rede, bibliotecas ou arquivos externos.",512),
+            ("image","Você é o agente visual da Apollo. Crie uma capa SVG original para um jogo Flappy Bird 3D: composição, tipografia, pássaro, obstáculos e cenário. Retorne SOMENTE SVG completo com viewBox e elementos vetoriais básicos. Sem script e sem referências externas.",384),
+            ("video","Você é o agente de roteiro/anúncio da Apollo. Crie um storyboard original de anúncio para jogo Flappy Bird 3D. Retorne SOMENTE JSON válido: {\"title\":\"...\",\"scenes\":[{\"background\":\"#112233\",\"accent\":\"#aabbcc\",\"headline\":\"...\",\"caption\":\"...\",\"shape\":\"bird|gate|orb|star\",\"motion\":\"pulse|rise|slide\"}]}. Use 2 ou 3 cenas. Você escolhe texto, paleta, formas e movimentos.",256)]
+        for role,instructions,limit in roles:
+            event(role,"working",f"Agente {role} chamando o checkpoint Apollo.")
+            prompt=instructions+"\n\nPedido do usuário:\n"+user_prompt[:1500]+"\n\nProduza a saída original desta etapa agora."
+            stage={"agent":role,"model":"ApolloLM shared checkpoint","checkpoint":self.checkpoint,"checkpoint_step":self.model.checkpoint_step,"prompt":prompt,"status":"failed","raw_output":"","generation":{},"tools":[],"artifact":None,"error":None}
+            try:
+                raw,metrics=self._generate(prompt,limit); stage["raw_output"]=raw[:MAX_OUTPUT_CHARS]; stage["generation"]=metrics
+                event(role,"model_output_received",f"Apollo produziu {len(raw)} caracteres.",characters=len(raw))
+                if role=="programming":
+                    source,script,validation=validate_game_html(raw); path=folder/"game.html"; path.write_text(source,encoding="utf-8")
+                    stage.update({"status":"generated_syntax_valid" if validation["javascript_syntax"]["status"]=="passed" else "generated_not_syntax_checked","artifact":str(path),"validation":validation,"sha256":hashlib.sha256(source.encode()).hexdigest()})
+                    stage["tools"]=[validation["javascript_syntax"]["tool"],"validação restrita de HTML/JS; execução bloqueada"]
+                    event(role,stage["status"],"HTML do próprio agente salvo. O Studio não executou o código.")
+                elif role=="image":
+                    svg=validate_svg(raw); path=folder/"cover.svg"; path.write_text(svg,encoding="utf-8")
+                    stage.update({"status":"generated_validated_svg","artifact":str(path),"sha256":hashlib.sha256(svg.encode()).hexdigest(),"tools":["XML parser + allowlist SVG"]})
+                    event(role,stage["status"],"SVG original do agente salvo; sem fallback visual.")
+                else:
+                    board=parse_storyboard(raw); path=folder/"storyboard.json"; path.write_text(json.dumps(board,ensure_ascii=False,indent=2),encoding="utf-8")
+                    stage.update({"status":"storyboard_generated","artifact":str(path),"storyboard":board,"tools":["JSON validator"]})
+                    try:
+                        video=folder/"ad.mp4"; details=render_video(board,video)
+                        stage.update({"status":"video_rendered_from_model_storyboard","video_artifact":str(video),"video":details}); stage["tools"].append(details["tool"])
+                        event(role,stage["status"],"Storyboard da Apollo renderizado por ferramenta local.")
+                    except Exception as exc:
+                        stage["render_error"]=f"{type(exc).__name__}: {exc}"; event(role,"storyboard_only","Storyboard da Apollo; vídeo não renderizado: "+stage["render_error"])
+            except Exception as exc:
+                stage["status"]="model_or_validation_failed"; stage["error"]=f"{type(exc).__name__}: {exc}"; event(role,stage["status"],stage["error"])
+            stages.append(stage)
+        trace={"run_id":run_id,"user_prompt":user_prompt,"model":self.model_info(),"stages":stages,"events":events,"fixed_content":{"role_prompts":"instruções de sistema, não conteúdo gerado","game_source_template":"nenhum","cover_template":"nenhum","video":"Apollo escreve storyboard; Pillow/FFmpeg apenas renderizam as cenas declaradas"}}
+        trace_path=folder/"trace.json"; trace_path.write_text(json.dumps(trace,ensure_ascii=False,indent=2),encoding="utf-8")
+        for stage in stages: (folder/(stage["agent"]+"-model-output.txt")).write_text(stage.get("raw_output",""),encoding="utf-8")
+        archive=folder/"apollo-studio-output.zip"
+        with zipfile.ZipFile(archive,"w",zipfile.ZIP_DEFLATED) as z:
+            z.write(trace_path,"trace.json")
+            for stage in stages:
+                for key,name in (("artifact",None),("video_artifact","ad.mp4")):
+                    value=stage.get(key)
+                    if value and Path(value).is_file(): z.write(value,name or Path(value).name)
+                raw_path=folder/(stage["agent"]+"-model-output.txt"); z.write(raw_path,raw_path.name)
+        count=sum(s["status"] in {"generated_syntax_valid","generated_validated_svg","video_rendered_from_model_storyboard"} for s in stages)
+        result={"run_id":run_id,"project_dir":str(folder),"model":self.model_info(),"stages":stages,"events":events,"success_count":count,"total_stages":3,"status":"completed_with_outputs" if count else "no_valid_artifacts","fixed_content":trace["fixed_content"],"files":{"archive":str(archive),"trace":str(trace_path),"game":str(folder/"game.html") if (folder/"game.html").is_file() else None,"cover":str(folder/"cover.svg") if (folder/"cover.svg").is_file() else None,"storyboard":str(folder/"storyboard.json") if (folder/"storyboard.json").is_file() else None,"video":str(folder/"ad.mp4") if (folder/"ad.mp4").is_file() else None}}
+        (folder/"result.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8"); return result
+
+class RunManager:
+    def __init__(self,pipeline,output_root):
+        self.pipeline=pipeline; self.output_root=output_root.resolve(); self.output_root.mkdir(parents=True,exist_ok=True); self.lock=threading.Lock(); self.runs={}
+    def start(self,prompt):
+        if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>MAX_PROMPT_CHARS: raise ValueError("Pedido vazio ou acima de 4.000 caracteres.")
+        run_id=uuid.uuid4().hex[:12]
+        with self.lock: self.runs[run_id]={"run_id":run_id,"status":"queued","events":[],"result":None,"error":None}
+        threading.Thread(target=self._work,args=(run_id,prompt),daemon=True).start(); return run_id
+    def _report(self,run_id,item):
+        with self.lock:
+            record=self.runs.get(run_id)
+            if record: record["events"].append(item); record["status"]=item["status"]
+    def _work(self,run_id,prompt):
+        self._report(run_id,{"stage":"request","status":"running","message":"Iniciando agentes Apollo.","at":round(time.time(),3)})
+        try:
+            result=self.pipeline.run(prompt,self.output_root,report=lambda item:self._report(run_id,item))
+            with self.lock: self.runs[run_id]["result"]=result; self.runs[run_id]["status"]=result["status"]
+        except Exception as exc:
+            with self.lock: self.runs[run_id]["error"]=f"{type(exc).__name__}: {exc}"; self.runs[run_id]["status"]="failed"
+    def get(self,run_id):
+        with self.lock:
+            record=self.runs.get(run_id); return json.loads(json.dumps(record,ensure_ascii=False)) if record else None
+
+def safe_output_file(root,relative):
+    base=root.resolve(); target=(base/relative).resolve(strict=True)
+    if not target.is_relative_to(base) or not target.is_file(): raise FileNotFoundError
+    return target
