@@ -109,7 +109,7 @@ start.addEventListener("click",async()=>{
  if(start.disabled)return;start.disabled=true;error.textContent="";$("#work-panel").classList.remove("hidden");$("#result-panel").classList.add("hidden");
  $("#timeline").replaceChildren();$("#stages").replaceChildren();$("#files").replaceChildren();lastEventCount=0;status.textContent="Enviando pedido aos agentes…";
  try{
-  const r=await fetch("/api/runs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:prompt.value})});
+  const r=await fetch("/api/runs",{method:"POST",headers:{"Content-Type":"application/json","X-Apollo-Studio-Request":"same-origin"},body:JSON.stringify({prompt:prompt.value})});
   const data=await r.json();if(!r.ok)throw new Error(data.error||"Não foi possível iniciar os agentes.");
   activeRun=data.run_id;status.textContent="Run "+activeRun+" iniciado.";poll(activeRun);
  }catch(e){error.textContent=e.message;status.textContent="Nenhuma geração iniciada.";start.disabled=false;}
