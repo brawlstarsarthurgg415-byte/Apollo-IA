@@ -1,6 +1,6 @@
 # Apollo Studio AI experimental (desktop)
 
-Esta versão substitui o Studio paramétrico. O caminho antigo em `project_generator.py` não é chamado pela interface e será removido; nenhum arquivo de jogo/capa/storyboard é fabricado por palavras-chave.
+Esta versão substitui o Studio paramétrico. O antigo `project_generator.py` foi removido; a interface não fabrica jogos, capas ou storyboards por palavras-chave.
 
 ## O que acontece no clique
 
@@ -17,6 +17,14 @@ Esta versão substitui o Studio paramétrico. O caminho antigo em `project_gener
 - PyTorch compatível com esse checkpoint.
 - Pillow e FFmpeg para renderizar o vídeo. Sem eles, o storyboard permanece e o MP4 é marcado como indisponível.
 - Node.js é opcional. Quando presente, `node --check` analisa sintaxe sem executar o código.
+
+Instalação das dependências Python:
+
+```bash
+python -m pip install -r training/requirements.txt pillow
+```
+
+FFmpeg precisa ser instalado pelo gerenciador de pacotes do computador (por exemplo, `sudo apt install ffmpeg` em Debian/Ubuntu).
 
 Não usa pesos pré-treinados nem APIs externas de inferência. O servidor escuta somente em `127.0.0.1`.
 
@@ -44,7 +52,7 @@ Abra `http://127.0.0.1:8765/`. Para encerrar, Ctrl+C. Saídas em `experimental/o
 
 ## Primeiro teste do pipeline
 
-O smoke test abaixo cria um checkpoint do zero com exemplos sintéticos pequenos:
+O smoke test abaixo cria um checkpoint do zero com exemplos sintéticos pequenos. Ele é apenas para testar a ligação com o modelo — o checkpoint de 12 passos falhou em gerar saídas úteis na avaliação real. Portanto, não espere um jogo, uma capa ou um anúncio válidos com esse checkpoint:
 
 ```bash
 cd training
