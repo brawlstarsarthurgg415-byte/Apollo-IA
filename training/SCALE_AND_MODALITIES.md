@@ -1,5 +1,16 @@
 
 
+## Resultado da primeira rodada de aprendizado real — 30/12/2026
+
+O runner CPU público treinou um modelo iniciado do zero por 1.200 + 800 passos, totalizando 2.000, com 165.632 parâmetros únicos, width 64, 2 camadas, 4 cabeças e contexto 512. Não foram usados pesos pré-treinados, inferência externa ou GPU paga.
+
+Os seis documentos AI-assisted first-party foram separados em treino (3 documentos, 3 projetos, 29.972 bytes) e validação (3 documentos, 3 projetos diferentes, 10.334 bytes); o heldout Flappy ficou fora de ambos. Os manifestos e hashes da licença MIT conferiram; `human_reviewed`=false.
+
+A perplexidade independente caiu de 13,71 para 7,58, mas isso não equivale a habilidade criativa. Em cinco tarefas inéditas de programação houve 5 respostas textuais, 0 blocos Python sintaticamente válidos e nenhum teste funcional. Nos dois pedidos Flappy (passos 1.200 e 2.000), os prompts couberam no contexto, mas HTML, SVG e JSON continuaram malformados: 0/3 artefatos válidos e nenhum anúncio renderizado. Nenhum código foi executado.
+
+O pacote inclui o checkpoint, tokenizer, fontes/manifests, métricas, tarefas inéditas, traces e respostas brutas. A próxima necessidade é um corpus muito mais amplo e variado e avaliação repetida; não há evidência de que aumentar parâmetros sozinho resolva essa falha.
+
+
 ## Treino aplicado ao Apollo Studio
 
 A primeira rodada de 2.000 passos com contexto 256 reduziu loss, mas todas as saídas Flappy falharam: dois prompts excederam o contexto, a capa ficou corrompida e nenhuma das cinco tarefas de programação passou na sintaxe. A rodada adaptativa usa contexto 512; esse ajuste corrige o overflow do prompt, não garante competência. Existe um currículo first-party AI-assisted MIT em `training/studio_curriculum/`, sem conteúdo copiado de terceiros, com treino, validação independente e um heldout Flappy separado. O preparador verifica hashes, licença MIT, commit de origem e varredura heurística de segredos/PII; os manifestos identificam a autoria AI-assisted, fixam o commit e os hashes e deixam claro `human_reviewed=false`. O treino usa pesos aleatórios e pode ser repetido com `python -m experimental.studio_training_run`. Os resultados de geração são auditados em traces; perda baixa nunca é tratada como prova de programação ou criação visual.
