@@ -49,3 +49,7 @@ O Apollo Studio experimental agora conecta três papéis ao mesmo checkpoint de 
 Esses três papéis compartilham os mesmos pesos textuais; não são três modelos especializados. Nenhum modelo neural dedicado de imagem, vídeo ou 3D está implementado. Não há gerador de malha 3D ou editor temporal treinado. O estado atual é uma integração experimental de saídas textuais com validadores/renderizadores locais, não uma capacidade multimodal comprovada.
 
 Inferência Android futura pode ser investigada com ExecuTorch AAR e XNNPACK em arm64-v8a, mas isso é runtime, não pesos: o modelo Apollo terá de ser exportado e validado por operadores, memória e qualidade antes de integrar.
+
+
+## Evidência do primeiro Studio ligado ao modelo
+O teste CI de 30/12/2026 chamou os três papéis com um checkpoint do próprio projeto (7.064 parâmetros, 12 passos). Ele gerou tokens, mas as saídas continham texto inválido ou repetitivo; programação, SVG e storyboard falharam na validação. Isso confirma integração de inferência, não competência. Nenhum jogo, imagem, storyboard ou vídeo utilizável foi criado por esse checkpoint.
