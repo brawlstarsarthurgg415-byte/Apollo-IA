@@ -73,3 +73,7 @@ O checkpoint de smoke tem 12 passos e **não é considerado capaz de criar jogos
 - `model_or_validation_failed`: o texto do modelo não passou ou o modelo não produziu resposta útil.
 
 Uma etapa sem saída válida fica sem artefato. Não há template, preenchimento por regras ou fallback silencioso.
+
+
+## Evidência real obtida
+Em 30/12/2026 a CI chamou os três papéis usando o checkpoint Apollo da própria execução (7.064 parâmetros, 12 passos, CPU). Programação: 512 tokens, saída inválida; imagem: 384 tokens, saída repetitiva; vídeo: 256 tokens, saída repetitiva. As três respostas foram marcadas como não úteis e **nenhum artefato criativo foi criado**. Isso é falha explícita, não fallback. O artifact `apollo-studio-ai-trace` preserva prompt, texto bruto, métricas e estado de cada agente.
