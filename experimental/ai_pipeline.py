@@ -138,12 +138,11 @@ class ApolloStudioPipeline:
     def model_info(self):
         return {"loaded":True,"backend":"ApolloInference local","checkpoint":self.checkpoint,"checkpoint_step":self.model.checkpoint_step,"parameters":self.model.parameters,"device":str(self.model.device),"architecture":self.model.config.to_dict(),"checkpoint_declared_provenance":self.model.checkpoint_provenance,"external_inference_api":self.model.checkpoint_provenance.get("external_inference_api"),"agents":"um ApolloLM compartilhado com três prompts de papel; não há pesos separados de imagem/vídeo"}
     def _fit_prompt(self,instructions,user_prompt):
-        suffix="\n\nProduza a saída original desta etapa agora."
-        prefix=instructions+"\n\nPedido do usuário:\n"
+        suffix="\nSaída:\n"
+        prefix=instructions+"\nPedido do usuário:\n"
         user=user_prompt[:1500]
         def count(value):
-            text="Tarefa atual do usuário:\n"+value
-            return len(self.model.tokenizer.encode(text,add_special_tokens=False))
+            return len(self.model.tokenizer.encode(value,add_special_tokens=False))
         while user and count(prefix+user+suffix)>self.model.config.context:
             user=user[:max(0,len(user)*3//4)]
         prompt=prefix+user+suffix
@@ -151,10 +150,10 @@ class ApolloStudioPipeline:
         if token_count>self.model.config.context:
             raise ValueError(f"Prompt do agente exige {token_count} tokens, acima do contexto {self.model.config.context}; checkpoint pequeno demais para esta função.")
         return prompt,{"prompt_tokens":token_count,"context_limit":self.model.config.context,"user_prompt_chars_used":len(user),"user_prompt_truncated":len(user)<len(user_prompt)}
-    def _generate(self,prompt,tokens):
+    def _generate(self,prompt,tokens,temperature):
         with self.lock:
             try:
-                result=self.model.generate(prompt,max_new_tokens=tokens,temperature=0.0)
+                result=self.model.generate(prompt,max_new_tokens=tokens,temperature=temperature)
             except Exception as exc:
                 try:
                     exc.apollo_generation_metrics=dict(self.model.last_generation)
@@ -175,16 +174,16 @@ class ApolloStudioPipeline:
             if report: report(row)
         event("request","accepted","Pedido aceito pelo Studio."); event("model","loaded","Checkpoint local atende os três papéis.",**self.model_info())
         roles=[
-            ("programming","Você é o agente de programação da Apollo. Crie um jogo simples estilo Flappy Bird 3D usando WebGL puro. Responda SOMENTE com HTML completo: doctype, html, canvas e JavaScript inline. O código deve incluir gravidade, impulso, obstáculos, colisão, pontuação, início e reinício. Escreva a solução; não descreva um template. Sem rede, bibliotecas ou arquivos externos.",512),
-            ("image","Você é o agente visual da Apollo. Crie uma capa SVG original para um jogo Flappy Bird 3D: composição, tipografia, pássaro, obstáculos e cenário. Retorne SOMENTE SVG completo com viewBox e elementos vetoriais básicos. Sem script e sem referências externas.",384),
-            ("video","Você é o agente de roteiro/anúncio da Apollo. Crie um storyboard original de anúncio para jogo Flappy Bird 3D. Retorne SOMENTE JSON válido: {\"title\":\"...\",\"scenes\":[{\"background\":\"#112233\",\"accent\":\"#aabbcc\",\"headline\":\"...\",\"caption\":\"...\",\"shape\":\"bird|gate|orb|star\",\"motion\":\"pulse|rise|slide\"}]}. Use 2 ou 3 cenas. Você escolhe texto, paleta, formas e movimentos.",256)]
-        for role,instructions,limit in roles:
+            ("programming","Você é o agente de programação da Apollo. Crie um documento HTML completo e autocontido para uma experiência 3D interativa usando WebGL puro. Retorne apenas HTML completo com canvas e JavaScript inline. Escolha arquitetura, geometria, cores e controles conforme o pedido. Sem bibliotecas, rede, assets externos, fetch, eval, Worker ou armazenamento.",1024,0.25),
+            ("image","Você é o agente visual da Apollo. Crie uma capa SVG original para o projeto descrito. Retorne apenas SVG completo com viewBox, composição clara, tipografia e formas vetoriais. Escolha paleta e formas. Use gradientes internos quando úteis. Sem script ou recursos externos.",512,0.4),
+            ("video","Você é o agente de vídeo da Apollo. Crie um storyboard JSON original para um anúncio curto do projeto descrito. Retorne apenas JSON válido com title e scenes; cada cena deve ter background e accent como hex de seis dígitos, headline, caption, shape (bird, gate, orb, star) e motion (pulse, rise, slide). Escolha texto, paleta, formas e movimento. Use 2 ou 3 cenas.",512,0.3)]
+        for role,instructions,limit,temperature in roles:
             event(role,"working",f"Agente {role} chamando o checkpoint Apollo.")
-            stage={"agent":role,"model":"ApolloLM shared checkpoint","checkpoint":self.checkpoint,"checkpoint_step":self.model.checkpoint_step,"prompt":"","prompt_fit":{},"status":"failed","raw_output":"","generation":{},"tools":[],"artifact":None,"error":None}
+            stage={"agent":role,"model":"ApolloLM shared checkpoint","checkpoint":self.checkpoint,"checkpoint_step":self.model.checkpoint_step,"temperature":temperature,"prompt":"","prompt_fit":{},"status":"failed","raw_output":"","generation":{},"tools":[],"artifact":None,"error":None}
             try:
                 prompt,prompt_fit=self._fit_prompt(instructions,user_prompt)
                 stage["prompt"]=prompt; stage["prompt_fit"]=prompt_fit
-                raw,metrics=self._generate(prompt,limit); stage["raw_output"]=raw[:MAX_OUTPUT_CHARS]; stage["generation"]=metrics
+                raw,metrics=self._generate(prompt,limit,temperature); stage["raw_output"]=raw[:MAX_OUTPUT_CHARS]; stage["generation"]=metrics
                 event(role,"model_output_received",f"Apollo produziu {len(raw)} caracteres.",characters=len(raw))
                 if role=="programming":
                     source,script,validation=validate_game_html(raw); path=folder/"game.html"; path.write_text(source,encoding="utf-8")
