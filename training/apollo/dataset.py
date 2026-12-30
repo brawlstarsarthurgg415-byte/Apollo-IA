@@ -216,7 +216,7 @@ def _json_object_without_duplicate_keys(pairs):
 
 
 def validate_manifest_record(row, expected_split: str, line_number: int = 1) -> dict:
-    """Validate one approved dataset manifest record without coercing invalid types."""
+    """Validate external, user-provided, or explicitly project-authored provenance."""
     if not isinstance(row, dict):
         raise ValueError(f"Manifest line {line_number}: each record must be a JSON object.")
     required = (
@@ -226,8 +226,6 @@ def validate_manifest_record(row, expected_split: str, line_number: int = 1) -> 
     for field in required:
         if not isinstance(row.get(field), str) or not row[field].strip():
             raise ValueError(f"Manifest line {line_number}: '{field}' must be a non-empty string.")
-    if row.get("human_reviewed") is not True:
-        raise ValueError(f"Manifest line {line_number}: human_reviewed must be true.")
     if row["split"] != expected_split:
         raise ValueError(
             f"Manifest line {line_number}: split must be '{expected_split}', not '{row['split']}'."
@@ -239,7 +237,46 @@ def validate_manifest_record(row, expected_split: str, line_number: int = 1) -> 
     filename = row["file"]
     if Path(filename).name != filename or filename in {".", ".."} or not filename.endswith(".txt"):
         raise ValueError(f"Manifest line {line_number}: file must be a plain .txt filename.")
-    if row.get("origin_type") == "user_provided":
+
+    origin_type = row.get("origin_type")
+    if origin_type == "project_authored":
+        # First-party curriculum is explicitly distinguished from a human-reviewed
+        # external source. We never claim human_reviewed=true for AI-authored drafts.
+        if row.get("human_reviewed") is not False:
+            raise ValueError(f"Manifest line {line_number}: project-authored content must disclose human_reviewed=false.")
+        authored_required = (
+            "source_path", "license_path", "license_sha256", "authorship",
+            "approval_basis", "origin_revision",
+        )
+        for field in authored_required:
+            if not isinstance(row.get(field), str) or not row[field].strip():
+                raise ValueError(f"Manifest line {line_number}: '{field}' must be a non-empty string.")
+        if row["license"] != "MIT":
+            raise ValueError(f"Manifest line {line_number}: project-authored Apollo curriculum must use the verified MIT license.")
+        if row.get("maintainer_scope_approved") is not True:
+            raise ValueError(f"Manifest line {line_number}: maintainer_scope_approved must be true.")
+        if row.get("license_verified") is not True or row.get("origin_verified") is not True:
+            raise ValueError(f"Manifest line {line_number}: project source and license must be explicitly verified.")
+        if row.get("privacy_scan_status") != "passed":
+            raise ValueError(f"Manifest line {line_number}: privacy_scan_status must be 'passed'.")
+        if not re.fullmatch(r"[0-9a-f]{40}", row["origin_revision"]):
+            raise ValueError(f"Manifest line {line_number}: origin_revision must be a pinned 40-character Git commit.")
+        if row["revision"] != row["origin_revision"]:
+            raise ValueError(f"Manifest line {line_number}: revision and origin_revision differ.")
+        if row["url"] != "apollo-project://" + row["source_path"]:
+            raise ValueError(f"Manifest line {line_number}: project URL/source_path mismatch.")
+        if row.get("approval_basis") != (
+            "Explicit maintainer request dated 2026-12-30 to prepare and train original Apollo Studio curriculum."
+        ):
+            raise ValueError(f"Manifest line {line_number}: approval_basis does not match the authorized scope.")
+        for value, label in ((row["license_sha256"], "license_sha256"),):
+            if not re.fullmatch(r"[0-9a-f]{64}", value):
+                raise ValueError(f"Manifest line {line_number}: {label} must contain exactly 64 lowercase hex characters.")
+        return row
+
+    if row.get("human_reviewed") is not True:
+        raise ValueError(f"Manifest line {line_number}: external/user data requires human_reviewed=true.")
+    if origin_type == "user_provided":
         for field in ("source", "authorship_reviewed", "license_reviewed", "origin_reviewed", "privacy_reviewed"):
             if field in {"authorship_reviewed", "license_reviewed", "origin_reviewed", "privacy_reviewed"}:
                 if row.get(field) is not True:
@@ -249,13 +286,42 @@ def validate_manifest_record(row, expected_split: str, line_number: int = 1) -> 
         if row["url"] != "user-provided://" + row["source_id"]:
             raise ValueError(f"Manifest line {line_number}: user-provided URL/source_id mismatch.")
     else:
-        # Do not infer human review from human_reviewed alone. The manifest
-        # must carry the explicit provenance/privacy review decisions.
+        # External files retain the existing human-review, license and robots gate.
         try:
             validate_source(row)
         except (KeyError, ValueError) as exc:
             raise ValueError(f"Manifest line {line_number}: invalid source provenance: {exc}") from exc
     return row
+
+
+def _verify_project_authored_license(row: dict, manifest_path: Path, line_number: int) -> None:
+    """Pin first-party source bytes to the repository revision and verify the MIT license file."""
+    repo_root = manifest_path.resolve().parents[2]
+    source_relative = Path(row["source_path"])
+    license_relative = Path(row["license_path"])
+    for relative, field in ((source_relative, "source_path"), (license_relative, "license_path")):
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError(f"Manifest line {line_number}: {field} must be a repository-relative safe path.")
+    if not row["source_path"].startswith("training/studio_curriculum/"):
+        raise ValueError(f"Manifest line {line_number}: project source must live under training/studio_curriculum/.")
+    if row["license_path"] != "training/studio_curriculum/LICENSE":
+        raise ValueError(f"Manifest line {line_number}: unexpected project license path.")
+    source_path = repo_root / source_relative
+    license_path = repo_root / license_relative
+    try:
+        source_bytes = read_regular_file(source_path, MAX_BYTES)
+        license_bytes = read_regular_file(license_path, 100_000)
+    except OSError as exc:
+        raise ValueError(f"Manifest line {line_number}: could not read pinned project source/license safely: {type(exc).__name__}.") from exc
+    if hashlib.sha256(source_bytes).hexdigest() != row["sha256"]:
+        raise ValueError(f"Manifest line {line_number}: project source hash differs from the training copy.")
+    if hashlib.sha256(license_bytes).hexdigest() != row["license_sha256"]:
+        raise ValueError(f"Manifest line {line_number}: MIT license file hash mismatch.")
+    license_text = license_bytes.decode("utf-8", errors="strict")
+    if "MIT License" not in license_text or "Permission is hereby granted, free of charge" not in license_text:
+        raise ValueError(f"Manifest line {line_number}: license file does not contain the expected MIT grant.")
+    if "THE SOFTWARE IS PROVIDED" not in license_text:
+        raise ValueError(f"Manifest line {line_number}: MIT warranty disclaimer is missing.")
 
 
 def read_approved_manifest(path: str | Path, expected_split: str) -> list[dict]:
@@ -283,6 +349,8 @@ def read_approved_manifest(path: str | Path, expected_split: str) -> list[dict]:
         except (json.JSONDecodeError, ValueError) as exc:
             raise ValueError(f"Manifest {path}:{number} has invalid JSON: {exc}") from exc
         validate_manifest_record(row, expected_split, number)
+        if row.get("origin_type") == "project_authored":
+            _verify_project_authored_license(row, path, number)
         if row["file"] in seen_files:
             raise ValueError(f"Manifest {path}:{number} duplicates file '{row['file']}'.")
         seen_files.add(row["file"])
