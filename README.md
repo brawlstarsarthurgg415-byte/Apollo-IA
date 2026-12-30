@@ -73,22 +73,22 @@ A versão experimental tem um treino adicional, separado do smoke test de 12 pas
 
 Para reproduzir em computador com Python 3.11, PyTorch e Pillow instalados, FFmpeg disponível e checkout da branch experimental:
 
-\`\`\`bash
+```bash
 REVISION="$(git rev-parse HEAD)"
 python -m experimental.studio_training_run \\
   --revision "$REVISION" \\
   --workspace training/runs/studio-flappy \\
   --first-steps 1200 \\
   --extra-steps 800
-\`\`\`
+```
 
-O arquivo resultante será \`training/runs/studio-flappy/apollo-studio-flappy-training.zip\`; ele contém checkpoint, tokenizer, dados/manifests, validação, traces e arquivos gerados. Não use a loss de validação como prova de capacidade criativa.
+O arquivo resultante será `training/runs/studio-flappy/apollo-studio-flappy-training.zip`; ele contém checkpoint, tokenizer, dados/manifests, validação, traces e arquivos gerados. Não use a loss de validação como prova de capacidade criativa.
 
 Para abrir o Studio com o checkpoint final:
 
-\`\`\`bash
+```bash
 python -m experimental.studio_server \\
   --checkpoint training/runs/studio-flappy/training/apollo-studio-model/checkpoint.pt
-\`\`\`
+```
 
-O servidor só aceita POSTs da própria origem em loopback e não emite CORS. O HTML gerado é entregue como download; análise estática e \`node --check\` não são sandbox e o código não é executado.
+O servidor só aceita POSTs da própria origem em loopback e não emite CORS. O HTML gerado é entregue como download; análise estática e `node --check` não são sandbox e o código não é executado.
