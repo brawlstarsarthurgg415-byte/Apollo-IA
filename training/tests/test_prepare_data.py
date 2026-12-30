@@ -180,7 +180,8 @@ class PrepareDataEndToEndTests(unittest.TestCase):
                     checkpoint_reserve_mb=1,
                 ))
                 self.assertEqual(summary["steps"], 1)
-                self.assertEqual(summary["initialization"], "random")
+                self.assertEqual(summary["initialization"], "random_from_scratch")
+                self.assertEqual(summary["checkpoint_provenance"]["pretrained_weights"], False)
                 self.assertFalse(summary["pretrained_weights"])
                 self.assertIsNotNone(summary["metrics"])
                 self.assertTrue(Path(summary.get("checkpoint_path", root / "runs" / "apollo-crlf-e2e" / "checkpoint.pt")).is_file()
