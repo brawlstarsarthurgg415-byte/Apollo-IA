@@ -36,7 +36,8 @@ def validate_svg(value):
             attr=key.split("}")[-1]
             if attr not in SAFE_ATTRS or attr.lower().startswith("on"): raise ValueError(f"Atributo SVG não permitido: {attr}.")
             low=val.casefold()
-            if any(x in low for x in ("javascript:","data:","http:","https:")): raise ValueError("SVG contém referência externa/executável.")
+            if attr != "xmlns" or val != "http://www.w3.org/2000/svg":
+                if any(x in low for x in ("javascript:","data:","http:","https:")): raise ValueError("SVG contém referência externa/executável.")
             if "url(" in low and not re.fullmatch(r"url\(#[A-Za-z0-9_-]+\)",val): raise ValueError("SVG só aceita referência local.")
         if el.text and len(el.text)>3000: raise ValueError("Texto SVG excede limite.")
     return svg
