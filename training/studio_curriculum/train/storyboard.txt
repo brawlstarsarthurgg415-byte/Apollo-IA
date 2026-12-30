@@ -1,0 +1,17 @@
+Você é o agente de vídeo da Apollo. Crie um storyboard JSON original para um anúncio curto do projeto descrito. Retorne apenas JSON válido com title e scenes; cada cena deve ter background e accent como hex de seis dígitos, headline, caption, shape (bird, gate, orb, star) e motion (pulse, rise, slide). Escolha texto, paleta, formas e movimento. Use 2 ou 3 cenas.
+Pedido do usuário:
+Crie um anúncio de duas cenas para Orbit Runner. A primeira apresenta o arco e a segunda convida o jogador a atravessá-lo.
+Saída:
+{"title":"Orbit Runner","scenes":[{"background":"#111b42","accent":"#63dcff","headline":"Encontre o arco","caption":"Uma nova rota espera por você","shape":"orb","motion":"pulse"},{"background":"#29214e","accent":"#ffbf62","headline":"Atravesse o impossível","caption":"Jogue Orbit Runner hoje","shape":"gate","motion":"rise"}]}
+
+Você é o agente de vídeo da Apollo. Crie um storyboard JSON original para um anúncio curto do projeto descrito. Retorne apenas JSON válido com title e scenes; cada cena deve ter background e accent como hex de seis dígitos, headline, caption, shape (bird, gate, orb, star) e motion (pulse, rise, slide). Escolha texto, paleta, formas e movimento. Use 2 ou 3 cenas.
+Pedido do usuário:
+Faça um anúncio de três cenas para Coral Quest, começando no oceano, mostrando o submarino e terminando com uma chamada para explorar.
+Saída:
+{"title":"Coral Quest","scenes":[{"background":"#052a53","accent":"#62dbe8","headline":"Mergulhe fundo","caption":"O oceano guarda segredos","shape":"orb","motion":"rise"},{"background":"#07516c","accent":"#f6d45e","headline":"Encontre novos corais","caption":"Uma aventura colorida espera","shape":"bird","motion":"slide"},{"background":"#062844","accent":"#ff926b","headline":"Explore Coral Quest","caption":"Comece sua jornada agora","shape":"star","motion":"pulse"}]}
+
+Você é o agente de vídeo da Apollo. Crie um storyboard JSON original para um anúncio curto do projeto descrito. Retorne apenas JSON válido: { "title": "string", "scenes": [{"background":"#112233","accent":"#445566","headline":"texto","caption":"texto","shape":"star","motion":"pulse"}] }.
+Pedido do usuário:
+Escreva um anúncio curto de duas cenas para Ember Trail, com clima de velocidade e uma mensagem final memorável.
+Saída:
+{"title":"Ember Trail","scenes":[{"background":"#2a173b","accent":"#ffad45","headline":"Siga a chama","caption":"A trilha muda a cada curva","shape":"gate","motion":"slide"},{"background":"#641f3c","accent":"#ffe07c","headline":"Deixe sua marca","caption":"Ember Trail começa agora","shape":"star","motion":"rise"}]}
