@@ -6,7 +6,7 @@ Esta versão substitui o Studio paramétrico. O antigo `project_generator.py` fo
 
 1. O agente de programação chama `ApolloInference.generate()` e precisa escrever o HTML e JavaScript do jogo.
 2. O agente visual faz outra chamada ao mesmo checkpoint e precisa escrever um SVG completo.
-3. O agente de vídeo faz uma terceira chamada e precisa escrever um storyboard JSON. Pillow e FFmpeg apenas desenham/codificam as cenas que a Apollo descreveu.
+3. O agente de vídeo faz uma terceira chamada e precisa escrever um storyboard JSON. Pillow e FFmpeg desenham/codificam as cenas com primitivas 2D predefinidas (pássaro, portal, esfera, estrela), painéis de texto e movimento simples. A Apollo escolhe texto, paleta, forma e movimento; o renderizador não é um modelo de vídeo.
 
 É **um único ApolloLM local compartilhado**, com prompts de papel separados. Não há modelo separado de imagem ou vídeo nem serviço remoto. Os prompts de sistema são conteúdo fixo; os textos brutos retornados pelo modelo são guardados em `trace.json`, nos arquivos `*-model-output.txt` e no ZIP. Ferramentas, validações e saídas fixas são identificadas separadamente.
 
