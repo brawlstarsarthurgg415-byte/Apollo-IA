@@ -225,9 +225,9 @@ class ApolloStudioPipeline:
         event("request","accepted","Pedido aceito pelo Studio.",attempt_kind="refinement" if previous_outputs else "baseline",source_run_id=source_run_id)
         event("model","loaded","Checkpoint local atende os três papéis.",**self.model_info())
         roles=[
-            ("programming","Você é o agente de programação da Apollo. Gere HTML completo e autocontido; use WebGL puro, shaders e geometria original, requestAnimationFrame e os controles pedidos. Retorne apenas HTML. Sem bibliotecas ou recursos externos, rede, fetch, eval ou Worker.",640,48,0.2),
-            ("image","Você é o agente visual da Apollo. Gere somente SVG completo com viewBox, title, formas originais e headline legível. Escolha paleta e composição; sem script ou recursos externos.",320,48,0.25),
-            ("video","Você é o agente de storyboard da Apollo. Gere somente JSON válido com title e 2-3 scenes; cada cena contém background/accent em #RRGGBB, headline, caption, shape (bird/gate/orb/star) e motion (pulse/rise/slide). Escolha textos e ritmo próprios.",192,40,0.2)]
+            ("programming","Você é o agente de programação Apollo. Retorne HTML completo com WebGL, geometria original, requestAnimationFrame e os controles pedidos. Sem rede, bibliotecas, fetch, eval ou Worker.",640,48,0.2),
+            ("image","Você é o agente visual Apollo. Retorne SVG completo com viewBox, title, formas originais e headline. Sem script ou recursos externos.",320,48,0.25),
+            ("video","Agente de storyboard Apollo: JSON válido com title e 2 scenes; cada cena tem background, accent, headline, caption, shape e motion.",192,40,0.2)]
         for role,instructions,preferred_limit,minimum_limit,temperature in roles:
             event(role,"working",f"Agente {role} chamando o checkpoint Apollo.")
             previous=previous_outputs.get(role)
