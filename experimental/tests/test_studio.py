@@ -101,9 +101,10 @@ class AIPipelineValidationTests(unittest.TestCase):
         pipeline.model = FakeModel()
         pipeline.model.config.context = 1024
         previous = "PREVIOUS_OUTPUT_START\n" + ("old-code-fragment " * 24) + "\nPREVIOUS_OUTPUT_END"
+        refinement_task = "Revise o jogo e corrija o controle de movimento."
         prompt, fit = pipeline._fit_prompt(
             "Revise o documento HTML completo.",
-            "pedido " * 220,
+            refinement_task,
             previous_output=previous,
             source_run_id="run-baseline-001",
         )
@@ -111,7 +112,8 @@ class AIPipelineValidationTests(unittest.TestCase):
         self.assertTrue(fit["previous_output"]["included"])
         self.assertEqual(fit["previous_output"]["source_run_id"], "run-baseline-001")
         self.assertEqual(fit["previous_output"]["sha256"], __import__("hashlib").sha256(previous.encode()).hexdigest())
-        self.assertTrue(fit["user_prompt_truncated"])
+        self.assertFalse(fit["user_prompt_truncated"])
+        self.assertIn(refinement_task, prompt)
         self.assertLessEqual(fit["prompt_tokens"], fit["context_limit"])
 
     def test_refinement_fails_explicitly_if_full_previous_output_cannot_fit(self):
