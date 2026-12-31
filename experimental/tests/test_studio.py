@@ -72,14 +72,22 @@ class AIPipelineValidationTests(unittest.TestCase):
         self.assertFalse(report["runtime_executed_by_studio"])
         self.assertIn("<html", source)
 
-    def test_agent_prompt_is_shrunk_to_checkpoint_context_and_reported(self):
+    def test_agent_prompt_is_never_silently_truncated_to_fit_context(self):
         pipeline = ApolloStudioPipeline.__new__(ApolloStudioPipeline)
         pipeline.model = FakeModel()
         pipeline.lock = threading.Lock()
-        prompt, fit = pipeline._fit_prompt("Escreva um HTML simples.", "Flappy " + ("tema neon " * 200))
-        self.assertTrue(fit["user_prompt_truncated"])
-        self.assertLessEqual(fit["prompt_tokens"], fit["context_limit"])
-        self.assertLess(len(prompt), 2000)
+        oversized_task = "Flappy " + ("tema neon " * 200)
+        with self.assertRaisesRegex(ValueError, "pedido não foi truncado"):
+            pipeline._fit_prompt("Escreva um HTML simples.", oversized_task)
+        prompt, fit = pipeline._fit_prompt(
+            "Escreva um HTML simples.",
+            "Crie uma cena curta com cores e movimento.",
+            reserve_tokens=64,
+        )
+        self.assertIn("Crie uma cena curta com cores e movimento.", prompt)
+        self.assertFalse(fit["user_prompt_truncated"])
+        self.assertLessEqual(fit["prompt_tokens"] + 64, fit["context_limit"])
+        self.assertEqual(fit["available_generation_tokens"], fit["context_limit"] - fit["prompt_tokens"])
 
     def test_refinement_prompt_includes_previous_output_verbatim_and_never_truncates_it(self):
         pipeline = ApolloStudioPipeline.__new__(ApolloStudioPipeline)
@@ -206,6 +214,11 @@ class AIPipelineValidationTests(unittest.TestCase):
             events = []
             result = pipeline.run("Flappy Bird 3D, tema espacial.", Path(temp), report=events.append)
             self.assertEqual(pipeline.model.calls, 3)
+            for stage in result["stages"]:
+                fit = stage["prompt_fit"]
+                self.assertLessEqual(fit["prompt_tokens"] + stage["max_new_tokens"], 512)
+                self.assertFalse(fit["user_prompt_truncated"])
+                self.assertLessEqual(stage["max_new_tokens"], stage["requested_max_new_tokens"])
             self.assertEqual(result["total_stages"], 3)
             self.assertEqual(result["success_count"], 3)
             self.assertEqual(result["stages"][0]["agent"], "programming")
