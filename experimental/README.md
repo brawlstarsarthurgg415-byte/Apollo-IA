@@ -113,3 +113,13 @@ O HTML/JS gerado não é executado. O verificador estático não é sandbox; par
 - Nenhum código gerado foi executado. O HTML scanner não é sandbox. Não houve renderização de vídeo, porque nenhum storyboard passou no parser.
 
 O checkpoint está em training/apollo-studio-model/checkpoint.pt dentro do pacote e o tokenizer em training/apollo-studio-model/tokenizer.json. O relatório e os traces incluem texto bruto e IDs exatos dos tokens. As falhas anteriores à correção de observabilidade têm uma lista `tools` vazia; os erros indicam os gates chamados. O código atual registra explicitamente as ferramentas/gates tentados e tem um teste novo para a saída malformada.
+
+## Recuperar uma avaliação sem repetir o treinamento
+
+A execução de 1.600 passos publicou `best_checkpoint.pt` e `checkpoint.pt`, mas o runner parou depois do treino ao tentar ler tarefas criativas pelo esquema de tarefas de programação. O treinamento não precisa ser repetido.
+
+O workflow `.github/workflows/testes.yml` agora possui um caminho `studio-evaluation` separado. Ele baixa o artefato do Actions de origem, faz checkout do commit exato que criou o corpus, reconstrói os manifests e validações, compara best/latest e então executa baseline + refinamento das tarefas criativas. O refinamento recebe a saída real anterior do mesmo agente.
+
+Disparo automático na branch experimental: mensagem de commit contendo `[evaluate-studio]`. Esse caminho não satisfaz o gatilho `[train-studio]`. Também pode ser chamado por `workflow_dispatch` com `operation=evaluate_existing`, `source_run_id` e `source_revision`.
+
+Nenhum código HTML/JS gerado é executado. Os relatórios mantêm validade de formato, pistas estáticas, funcionalidade e qualidade em campos separados.
