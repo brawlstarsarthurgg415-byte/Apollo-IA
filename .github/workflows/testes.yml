@@ -96,7 +96,7 @@ jobs:
           python -m pip install pillow
       - name: Preparar currículo SFT v5, treinar do zero e testar Jardim Aurora
         run: |
-          echo "Apollo SFT v5: pilot capped at 120 steps; only the simple held-out task runs. Flappy is deferred."
+          echo "Apollo SFT v5: 9 train and 9 disjoint validation projects; answer-only loss; max 120 steps. Run only the simple held-out task; defer Flappy."
           python -m experimental.studio_training_run \
             --revision "$GITHUB_SHA" \
             --workspace "$RUNNER_TEMP/apollo-studio-training" \
