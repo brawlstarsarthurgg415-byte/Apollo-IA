@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from apollo.dataset import risk_findings
+from apollo.tokenizer import ByteBPETokenizer
 from prepare_studio_curriculum import REFERENCE_SOURCES, SPLITS
 from train import _evaluation_overlap_candidates
 
@@ -28,6 +29,21 @@ class StudioCurriculumV3Tests(unittest.TestCase):
                 path = curriculum / split / filename
                 self.assertTrue(path.is_file(), str(path))
                 self.assertEqual(risk_findings(path.read_text(encoding="utf-8")), [], msg=str(path))
+
+    def test_every_validation_document_has_full_768_token_context(self):
+        curriculum = ROOT / "studio_curriculum"
+        train_texts = [
+            (curriculum / "train" / filename).read_text(encoding="utf-8")
+            for filename, _source_id, _project in SPLITS["corpus"]
+        ]
+        tokenizer = ByteBPETokenizer.train(train_texts, vocab_size=1024)
+        short = []
+        for filename, _source_id, _project in SPLITS["validation"]:
+            text = (curriculum / "validation" / filename).read_text(encoding="utf-8")
+            count = len(tokenizer.encode(text, add_special_tokens=False))
+            if count < 769:
+                short.append(f"{filename}={count}")
+        self.assertEqual(short, [], msg="Validation documents must all contribute full context windows: " + ", ".join(short))
 
     def test_reference_mit_licenses_match_pinned_hashes(self):
         for source in REFERENCE_SOURCES:

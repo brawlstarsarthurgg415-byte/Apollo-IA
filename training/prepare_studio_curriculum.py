@@ -80,7 +80,7 @@ REFERENCE_SOURCES = (
         "revision": "f23171b8caf432b53c2600fe4bfdb40a608ea08e",
         "license": "MIT",
         "license_path": "training/studio_curriculum/THIRD_PARTY_LICENSES/PHASER-MIT.txt",
-        "license_sha256": "6a1f3ef386ec4f48d3ad25f61469afc004ddfb2b6598e5af1e0f79933f9d4c8d",
+        "license_sha256": "c3a9ba7e38d4ef33dccf5fdd1046655c63df06714f84776118fe406f43db5cf2",
         "copyright_marker": "Copyright (c) 2026 Richard Davey, Phaser Studio Inc.",
         "repository": "https://github.com/phaserjs/phaser",
         "commit_url": "https://github.com/phaserjs/phaser/commit/f23171b8caf432b53c2600fe4bfdb40a608ea08e",

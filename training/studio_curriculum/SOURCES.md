@@ -18,7 +18,7 @@ Data da auditoria: 2026-12-30. Os commits e licenças foram consultados nos repo
 - Commit: https://github.com/phaserjs/phaser/commit/f23171b8caf432b53c2600fe4bfdb40a608ea08e
 - Revisão: `f23171b8caf432b53c2600fe4bfdb40a608ea08e`
 - Licença MIT: `LICENSE.md`, cópia em `THIRD_PARTY_LICENSES/PHASER-MIT.txt`.
-- SHA-256 licença: `6a1f3ef386ec4f48d3ad25f61469afc004ddfb2b6598e5af1e0f79933f9d4c8d`.
+- SHA-256 licença: `c3a9ba7e38d4ef33dccf5fdd1046655c63df06714f84776118fe406f43db5cf2`.
 - Arquivos consultados: `Velocity.js` SHA `211d97a3c583083eafda291a0c8d32755bf61bc3`; `Acceleration.js` SHA `12b06e1be959b7fbe18d504b59c4dd35404301ff`; `Gravity.js` SHA `c37fed61bc0c07f3ce7bad82417c22e8b6d4efb4`; `Bounce.js` SHA `7b2f771fc388b2ffa89269e8dbd8b4802aa5a40c`.
 - Conceitos: velocidade, aceleração, gravidade e restituição. Phaser é uma referência 2D; as lições Apollo reescrevem os princípios para outra simulação.
 
