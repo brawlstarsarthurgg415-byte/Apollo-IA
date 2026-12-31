@@ -151,7 +151,7 @@ class AIPipelineValidationTests(unittest.TestCase):
                 "acceptance_criteria": ["HTML", "SVG", "storyboard"],
                 "rubric_checks": {"programming": ["webgl"], "image": ["<svg"], "video": ["scenes"]}
             }
-            path.write_text(json.dumps(item) + "\\n", encoding="utf-8")
+            path.write_text(json.dumps(item) + "\n", encoding="utf-8")
             self.assertEqual(load_studio_tasks(path), [item])
 
     def test_studio_task_loader_rejects_missing_creative_fields(self):
@@ -159,7 +159,7 @@ class AIPipelineValidationTests(unittest.TestCase):
         from experimental.studio_training_run import load_studio_tasks
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "studio.jsonl"
-            path.write_text(json.dumps({"task_id": "incomplete", "project": "p", "split": "evaluation", "prompt": "x"}) + "\\n", encoding="utf-8")
+            path.write_text(json.dumps({"task_id": "incomplete", "project": "p", "split": "evaluation", "prompt": "x"}) + "\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Tarefa Studio incompleta"):
                 load_studio_tasks(path)
 
