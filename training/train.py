@@ -930,6 +930,8 @@ def train(args) -> dict:
     early_stopped = False
     stop_reason = "maximum_steps_reached"
     last_train_loss = None
+    last_full_train_loss = None
+    last_train_tokens = 0
     last_validation_loss = None
     last_validation_tokens = 0
     actual_step = start_step
@@ -956,6 +958,13 @@ def train(args) -> dict:
         validation_due = step == start_step + 1 or step % args.log_every == 0 or step == max_step
         improved = False
         if validation_due:
+            train_loss, train_tokens = (
+                evaluate_sft_token_loss(base_model, train_ids, args.context, device, config.vocab_size)
+                if sft_format else
+                evaluate_token_loss(base_model, train_ids, args.context, device, config.vocab_size)
+            )
+            last_full_train_loss = train_loss
+            last_train_tokens = train_tokens
             validation_loss, validation_tokens = (
                 evaluate_sft_token_loss(base_model, val_ids, args.context, device, config.vocab_size)
                 if sft_format else
@@ -972,7 +981,9 @@ def train(args) -> dict:
                 best_step = step
             record = {
                 "step": step,
-                "train_loss": last_train_loss,
+                "train_loss": train_loss,
+                "train_tokens": train_tokens,
+                "last_batch_train_loss": last_train_loss,
                 "validation_loss": validation_loss,
                 "validation_tokens": validation_tokens,
                 "best_validation_loss": best_validation_loss,
@@ -1064,9 +1075,13 @@ def train(args) -> dict:
         "elapsed_seconds": round(time.time() - started, 3),
         "metrics": history[-1] if history else None,
         "history": history,
-        "final_train_loss": last_train_loss,
+        "final_train_loss": last_full_train_loss,
+        "last_batch_train_loss": last_train_loss,
+        "train_tokens_per_eval": last_train_tokens,
         "final_validation_loss": last_validation_loss,
         "validation_tokens_per_eval": last_validation_tokens,
+        "training_loss_scope": "answer_tokens_and_eos_only" if sft_format else "all_next_tokens",
+        "validation_loss_scope": "answer_tokens_and_eos_only" if sft_format else "all_next_tokens",
         "validation_source": (
             "full_deterministic_answer_only_validation"
             if sft_format else "full_deterministic_token_weighted_validation"
@@ -1096,7 +1111,7 @@ def train(args) -> dict:
         "resume_data_policy": resume_data_policy,
         "dataset_changed_on_resume": dataset_changed_on_resume,
         "data_revision_history": data_revision_history,
-        "validation_source": "independent_directory_full_deterministic",
+        "validation_split": "independent_directory",
         "train_documents": len(train_docs), "validation_documents": len(val_docs),
         "checkpoint_bytes": checkpoint_path.stat().st_size,
         "checkpoint_reserve_mb": args.checkpoint_reserve_mb,
