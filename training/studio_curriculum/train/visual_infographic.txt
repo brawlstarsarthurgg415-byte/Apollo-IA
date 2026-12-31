@@ -15,3 +15,11 @@ DECISÕES: defina foco principal, reduza a quantidade de texto e teste a área s
 
 EXERCÍCIO
 Crie um conceito para um infográfico de coleta seletiva. Descreva a mensagem central, a ordem de leitura, três formas e uma regra de acessibilidade. Não desenhe um layout pronto antes de explicar a ideia.
+
+EXEMPLO — hierarquia de dados
+Uma linha de processo pode ter começo, meio e fim. A largura da linha pode representar categoria, mas não deve ser confundida com magnitude se não existe escala explicada. Um ícone pode identificar a etapa; texto e posição reforçam a leitura.
+Se o usuário fornece números, preserve unidade e precisão. Se solicita porcentagens sem fornecer denominador, não invente a taxa. A arte deve separar dados fornecidos, dados calculados e metáforas visuais.
+EXEMPLO — títulos e legendas
+O título descreve a ideia central, não a imagem inteira. A legenda nomeia a unidade visual. Uma nota pode indicar a origem dos dados quando existe uma fonte real. Não crie uma citação ou referência fictícia.
+EXERCÍCIO — revisão de contraste
+Faça uma revisão da arte em escala de cinza. Se duas categorias desaparecem uma dentro da outra, use padrão, forma ou rótulo além da cor. Explique quais dados devem ser lidos primeiro e quais são apenas apoio.

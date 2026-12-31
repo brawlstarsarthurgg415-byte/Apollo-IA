@@ -6,3 +6,8 @@ Uma série temporal precisa preservar a ordem cronológica. Para desenhar uma ja
 O sistema deve distinguir dados recebidos, dados validados e dados exibidos. Um ponto colorido na tela não prova que a leitura é atual.
 Se duas fontes enviarem a mesma leitura, defina se a política é deduplicar, manter ambas ou sinalizar conflito. Não some unidades diferentes sem conversão. Uma leitura atrasada não deve sobrescrever silenciosamente a mais recente.
 Requisitos de revisão: explicar a unidade, o tratamento de leituras ausentes, a ordenação temporal e a associação entre posição do sensor e elemento visual.
+
+TESTES DE BORDA
+Inclua uma fonte sem timestamp, uma leitura fora da faixa e duas mensagens com horários em ordem invertida. Defina uma resposta diferente para cada cenário. A aplicação deve manter a última leitura válida, mas indicar quando o sensor ficou desatualizado.
+Um gráfico 3D pode exibir pontos e uma linha temporal. A altura representa o valor, mas escala e unidade precisam estar visíveis. A câmera pode mudar sem alterar a leitura numérica.
+Teste um dataset vazio: a cena deve informar que não há observações, em vez de gerar pontos artificiais. Teste também uma única observação e uma sequência com valores iguais.

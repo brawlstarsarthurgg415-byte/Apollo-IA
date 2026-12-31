@@ -5,3 +5,8 @@ O título é o nome da exposição. Uma linha secundária informa o tema. Use a 
 O contraste deve funcionar no projetor e em miniatura. Evite linhas arquitetônicas tão finas que desapareçam. Uma paleta curta ajuda a manter consistência entre cartaz e mídia social.
 SVG precisa de viewBox e elementos vetoriais internos. Texto deve continuar editável. Não use fontes remotas nem referências de imagem externa. XML válido não substitui avaliação de legibilidade ou adequação cultural.
 Use camadas para separar fachada e espaço interno. Uma perspectiva simples pode sugerir profundidade, mas não precisa de uma construção arquitetônica detalhada. Verifique área segura e hierarquia entre nome, símbolo e informação secundária.
+
+TESTES DE COMPOSIÇÃO
+Experimente uma composição frontal e uma oblíqua. A primeira pode comunicar estabilidade; a segunda pode sugerir percurso. Escolha uma apenas se ela reforçar a ideia de espaço público.
+O pavilhão precisa ser reconhecível em miniatura. A estrutura do teto pode formar a silhueta principal; portas e janelas entram como detalhes secundários. Evite representar arquitetura com linhas excessivas que se perdem na redução.
+Mantenha o título separado das linhas estruturais. Não invente o nome de um arquiteto nem afirme que o desenho representa uma construção real.

@@ -322,10 +322,22 @@ def validate_split(train_dir: str | Path, validation_dir: str | Path):
 
 
 def encode_documents(tok: ByteBPETokenizer, documents, context: int, label: str) -> list[list[int]]:
-    encoded = [tok.encode(text, add_special_tokens=False) for _, text, _ in documents]
-    encoded = [ids for ids in encoded if len(ids) >= context + 1]
+    encoded = []
+    too_short = []
+    for name, text, _raw_sha in documents:
+        ids = tok.encode(text, add_special_tokens=False)
+        if len(ids) < context + 1:
+            too_short.append((name, len(ids)))
+        else:
+            encoded.append(ids)
+    if too_short:
+        detail = ", ".join(f"{name}={count}" for name, count in too_short[:8])
+        raise ValueError(
+            f"{label} contains documents shorter than context={context}; "
+            f"every project must contribute tokens. Short documents: {detail}"
+        )
     if not encoded:
-        raise ValueError(f"{label} split is too small: at least one independent .txt file needs {context + 1} tokens.")
+        raise ValueError(f"{label} split is empty after tokenization.")
     return encoded
 
 

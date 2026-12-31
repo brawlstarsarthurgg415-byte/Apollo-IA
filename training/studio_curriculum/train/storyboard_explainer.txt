@@ -18,3 +18,11 @@ EXERCÍCIOS
 1. Crie duas cenas para explicar a coleta de baterias.
 2. Descreva uma metáfora visual que possa ser representada por um círculo.
 3. Explique a diferença entre roteiro válido e vídeo convincente.
+
+EXEMPLO — escolha de cenas
+Uma cena estabelece o tema, outra mostra a mudança e outra faz o fechamento. Se a informação principal exige duas ideias, divida-a em duas cenas. Não coloque cinco ações simultâneas num quadro curto.
+Uma forma pode mudar de escala ao entrar, depois deslocar-se, e por último parar junto ao texto final. O movimento tem que manter a forma dentro da área de leitura. Se a headline aparece em cima do objeto, escolha outra posição para não cobrir a metáfora.
+EXERCÍCIO — roteiro sem áudio
+Escreva duas headlines e duas captions para uma experiência de ciências. Leia apenas o texto e veja se a sequência explica começo e resultado. Depois veja apenas a forma e determine se a direção visual corresponde às palavras.
+EXERCÍCIO — limites técnicos
+O renderer não desenha um objeto 3D real. Se o storyboard diz "a câmera entra numa cidade", o renderer atual só poderá representar essa ideia com uma primitiva simples e movimento 2D. Registre a diferença entre intenção e renderização executada.

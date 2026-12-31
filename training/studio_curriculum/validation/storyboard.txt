@@ -15,3 +15,8 @@ Exercícios:
 3. Escolha cores que permaneçam legíveis em uma tela pequena.
 4. Explique como um movimento transmite a ideia de foco.
 5. Separe as decisões criativas da Apollo das limitações do renderer.
+
+CASOS DE AVALIAÇÃO ADICIONAIS
+O anúncio do temporizador deve evitar promessas de desempenho garantido. Cada cena escolhe uma ideia diferente: situação, ação e convite. Uma frase longa pode ser dividida em headline e caption.
+Se o roteiro fala em pausa, o movimento pode reduzir ou parar. Se a cena sugere começo, o movimento pode crescer. A direção deve ter relação com o conteúdo.
+O renderer usa formas fixas e não produz trilha sonora ou voz. Registre se o arquivo MP4 foi renderizado e descreva com precisão o que foi desenhado pela ferramenta.

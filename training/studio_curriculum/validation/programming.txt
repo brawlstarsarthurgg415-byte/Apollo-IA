@@ -15,3 +15,8 @@ Exercícios:
 3. Proponha um limite seguro para o zoom.
 4. Explique por que a iluminação altera a aparência do mesmo material.
 5. Descreva como separar coordenadas científicas de apresentação.
+
+CASOS DE AVALIAÇÃO ADICIONAIS
+Considere uma ligação quase nula, uma câmera próxima demais, uma rotação pausada e uma tentativa de zoom fora do limite. Descreva o comportamento esperado em cada caso.
+Uma aplicação científica precisa separar o conjunto de coordenadas do material usado para desenhar. Alterar a cor de um átomo não deve alterar o raio físico; mover a câmera não deve alterar as distâncias entre os átomos.
+A validação estrutural pode checar se arrays têm o mesmo número de posições, raios e identificadores. A funcionalidade precisa de testes no programa real. Sem executar em sandbox, marque essa etapa como não testada.

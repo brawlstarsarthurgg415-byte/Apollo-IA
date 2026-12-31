@@ -4,3 +4,8 @@ O anúncio apresenta uma sessão educativa de planetário. Não prometa observa�
 A sequência pode estabelecer o domo, revelar uma constelação e terminar com data ou convite. A forma central e a tipografia precisam manter contraste. Uma pausa antes do encerramento pode reforçar o convite.
 Defina duração total e ordem das cenas. O texto deve caber no tempo de leitura. Evite repetir a mesma headline. Os dados do evento devem ser fornecidos pelo solicitante; se estiverem ausentes, use um espaço reservado em vez de inventar local ou horário.
 O storyboard é válido apenas se obedecer ao esquema JSON aceito. A saída precisa ser atribuída ao modelo, enquanto a renderização deve declarar as formas fixas usadas pela ferramenta. MP4 válido não prova que o roteiro é persuasivo.
+
+TESTES DE RITMO
+A constelação deve ser uma metáfora visual e não uma representação observacional exata se não existir dado astronômico de origem. Evite afirmar que uma sessão mostra um evento real em uma data que o solicitante não informou.
+Use uma pausa antes da chamada. Se o texto final contém data e local, mantenha tempo suficiente para leitura. Se não recebeu esses dados, use campos editáveis explícitos.
+A revisão precisa considerar sequência, clareza, contraste e precisão da promessa. O MP4 produzido pelo renderer deve ser identificado como animação de primitivas simples.

@@ -31,3 +31,14 @@ EXERCÍCIOS
 2. Diferencie estado atual, evento e histórico.
 3. Crie uma transição válida de PAUSED para RUNNING.
 4. Explique como tratar duas leituras fora de ordem.
+
+EXERCÍCIO — EVENTOS TEMPORAIS
+Um evento pode chegar enquanto a simulação está pausada. Decida se ele altera o estado interno ou entra numa fila para aplicação posterior. Explique como a interface informa que a ação foi recebida mas ainda não foi aplicada.
+Se a fonte publicar leituras repetidas, compare identificador e timestamp. Uma repetição idêntica pode ser ignorada; uma leitura antiga não deve substituir uma leitura recente. Uma leitura inválida não pode virar zero sem aviso.
+
+EXERCÍCIO — TESTES DE TRANSIÇÃO
+Liste entradas válidas para READY, ACTIVE, PAUSED e DONE. Teste uma tentativa de reiniciar em DONE, uma tentativa de pausar em READY e um retorno de PAUSED para ACTIVE. Explique por que os eventos inválidos não devem mudar o estado.
+Um teste útil verifica o estado antes e depois da transição. Não testa apenas o texto do botão. O texto pode estar correto enquanto o modelo interno está errado.
+
+EXERCÍCIO — RECUPERAÇÃO
+Se o navegador ficar em segundo plano, o tempo decorrido pode aumentar muito. O aplicativo precisa limitar o delta, pausar automaticamente ou retomar com uma nova referência temporal. A decisão precisa ser visível na interface.

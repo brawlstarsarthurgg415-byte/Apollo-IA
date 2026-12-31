@@ -19,3 +19,11 @@ EXERCÍCIOS
 2. Explique por que margem interna melhora leitura.
 3. Proponha variantes para fundos claros e escuros.
 4. Separe validação XML e avaliação visual.
+
+EXEMPLO — linguagem visual consistente
+Uma família de ícones precisa compartilhar espessura de traço, proporção e estilo de canto. Não misture pictogramas fotográficos com formas geométricas sem uma razão. A distância entre símbolo e rótulo deve permanecer semelhante.
+Uma seta precisa apontar no sentido esperado. Um contorno precisa ter contraste suficiente no fundo. Se o símbolo é ambíguo, acrescente uma palavra. A forma deve funcionar mesmo para quem não distingue uma determinada cor.
+EXERCÍCIO — estados de interface
+Projete estados de normal, selecionado, desabilitado e erro. Use forma, texto e posição, não só mudança de cor. A legenda de erro precisa explicar a ação seguinte. O estado selecionado deve ser perceptível sem animação.
+EXERCÍCIO — teste de tamanho
+Reduza o desenho sem mudar o viewBox. Identifique quais traços desaparecem e quais textos deixam de ser lidos. Ajuste a forma, não apenas aumente o brilho.

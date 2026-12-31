@@ -5,3 +5,8 @@ Não use nomes de bairros ou dados reais inventados. A composição deve permane
 O SVG deve usar grupos semânticos para título, linhas e nós. Mantenha a área segura e teste mentalmente um corte quadrado. Cor não deve ser o único sinal de distinção das linhas: formas ou rótulos ajudam.
 Uma rota pode ser desenhada com path e curvas. Junções precisam de espaço para não parecerem colisões. A legenda explica o significado das linhas, mas não deve replicar todas as informações do mapa.
 Requisitos: a composição deve sugerir mobilidade, o nome precisa ser legível, os nós devem parecer conectados e o desenho deve manter clareza em miniatura.
+
+TESTES DE LEITURA
+Use duas rotas que se cruzam e três nós de conexão. O cruzamento não significa ligação se o desenho não tiver um nó. O observador precisa distinguir passagem e conexão.
+Uma cor não deve ser o único sinal de linha principal. Espessura, padrão de traço, rótulo ou símbolo podem complementar a informação. Não introduza nomes de ruas que não foram fornecidos.
+A capa não substitui o mapa de dados. O símbolo central precisa sugerir orientação e a headline nomear o produto; a legenda só explica a metáfora.

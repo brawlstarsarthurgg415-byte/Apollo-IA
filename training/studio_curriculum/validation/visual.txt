@@ -15,3 +15,8 @@ Exercícios:
 3. Explique como a composição continua legível em miniatura.
 4. Limite a paleta a três cores e justifique o contraste.
 5. Identifique os detalhes que não contribuem e podem ser removidos.
+
+CASOS DE AVALIAÇÃO ADICIONAIS
+Crie uma versão vertical e uma quadrada a partir da mesma ideia visual. Mantenha o nome e o objeto principal dentro da área segura. A legenda pode mudar de posição, mas não deve cobrir a forma.
+Um desenho de mineral precisa deixar claro que é ilustrativo. Não invente o nome científico de uma amostra nem uma localização real para a exposição.
+Avalie o contraste do título sobre fundo claro e escuro. Se a arte só funciona num deles, documente a variante correta. Um XML válido não prova que a composição comunica o tema.

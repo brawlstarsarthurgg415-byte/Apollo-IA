@@ -5,3 +5,8 @@ Uma primeira cena pode mostrar uma forma aproximando-se. A segunda pode sugerir 
 A forma principal deve manter continuidade. O contraste do título deve permitir leitura. O movimento precisa corresponder à ação descrita.
 A ferramenta local renderiza apenas algumas primitivas e texto. O roteiro não pode afirmar que há pessoas, laboratórios ou experimentos detalhados que não existem no renderer.
 Requisitos: headline diferente em cada cena, chamada clara, duração legível e correspondência entre forma e mensagem. A avaliação de persuasão continua sendo humana.
+
+TESTES DE ROTEIRO
+A primeira cena deve levantar uma pergunta. A segunda pode mostrar uma experiência como metáfora. A última indica que a pessoa pode visitar a mostra. Não invente localização, ingresso ou horário.
+Se a chamada depende de áudio, transforme-a em texto na tela. A legenda deve complementar a headline. A cor de destaque não deve desaparecer ao mudar o fundo.
+O relatório deve separar validade JSON, renderização do MP4 e qualidade da mensagem. A existência de um arquivo de vídeo não prova que a propaganda seja eficaz.
