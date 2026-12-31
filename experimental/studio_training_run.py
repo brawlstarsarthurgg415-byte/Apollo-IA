@@ -1,10 +1,12 @@
-"""Train Apollo from scratch on first-party skill examples, then run held-out Studio tasks.
+"""Train Apollo from random initialization, select on independent validation, then run unseen Studio tasks.
 
-This experiment never executes model-authored code and never uses external inference.
+Final task results never affect training duration, optimizer settings, or checkpoint selection.
+No generated HTML/JavaScript is executed and no external inference API or pretrained weights are used.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -27,46 +29,54 @@ from train import train
 from experimental.ai_pipeline import ApolloStudioPipeline
 
 
-SIMPLE_PROMPT = (
-    "Crie uma experiência 3D autocontida chamada Núcleo Orbital. Faça uma cena WebGL original "
-    "com um núcleo luminoso e dois anéis em profundidades diferentes, câmera em perspectiva, "
-    "depth test, animação e redimensionamento. Não precisa de mecânica de jogo. Escolha geometria, "
-    "enquadramento, paleta e movimento. Crie também uma capa SVG coerente e um storyboard JSON "
-    "curto para anunciar a experiência. Escreva as três saídas com decisões próprias; não use "
-    "templates completos nem assets externos."
-)
+TRAINING_PLAN = {
+    "max_steps": 1600,
+    "batch_size": 4,
+    "context": 768,
+    "width": 96,
+    "layers": 4,
+    "heads": 4,
+    "vocab_size": 1024,
+    "learning_rate": 0.00015,
+    "dropout": 0.22,
+    "weight_decay": 0.05,
+    "patience_steps": 400,
+    "min_delta": 0.0015,
+    "validation_interval": 100,
+    "checkpoint_interval": 100,
+    "seed": 20261230,
+    "device": "auto",
+    "selection": "full_deterministic_token_weighted_validation_loss",
+    "final_evaluation_used_for_training_decisions": False,
+}
 
-HELD_OUT_PROMPT = (
-    "Crie um Flappy Bird 3D simples e jogável, com gravidade, impulso, obstáculos, "
-    "colisão, pontuação, tela inicial e reinício. Escolha uma direção visual espacial "
-    "neon. O agente visual deve criar uma capa original coerente com o jogo. "
-    "O agente de vídeo deve criar um anúncio curto com chamada para jogar. "
-    "Cada agente deve decidir e escrever sua própria saída; não use templates completos."
-)
 
-
-def training_args(data_root: Path, output: Path, steps: int, *, resume: bool):
+def training_args(data_root: Path, output: Path, max_steps: int):
     return SimpleNamespace(
         data=str(data_root / "corpus"),
         validation_data=str(data_root / "validation"),
         out=str(output),
-        steps=steps,
-        batch_size=4,
-        context=512,
-        width=96,
-        layers=4,
-        heads=4,
-        vocab_size=512,
-        lr=3e-4,
+        steps=max_steps,
+        batch_size=TRAINING_PLAN["batch_size"],
+        context=TRAINING_PLAN["context"],
+        width=TRAINING_PLAN["width"],
+        layers=TRAINING_PLAN["layers"],
+        heads=TRAINING_PLAN["heads"],
+        vocab_size=TRAINING_PLAN["vocab_size"],
+        lr=TRAINING_PLAN["learning_rate"],
+        dropout=TRAINING_PLAN["dropout"],
+        weight_decay=TRAINING_PLAN["weight_decay"],
+        patience_steps=TRAINING_PLAN["patience_steps"],
+        min_delta=TRAINING_PLAN["min_delta"],
         resume_lr_policy="checkpoint",
-        checkpoint_every=100,
+        checkpoint_every=TRAINING_PLAN["checkpoint_interval"],
         checkpoint_reserve_mb=64,
-        log_every=100,
-        seed=20261230,
+        log_every=TRAINING_PLAN["validation_interval"],
+        seed=TRAINING_PLAN["seed"],
         gpu_mode="auto",
         gpu_index=0,
         resume_data_policy="strict",
-        resume=resume,
+        resume=False,
     )
 
 
@@ -76,13 +86,14 @@ def _copy_tree(source: Path, destination: Path):
     shutil.copytree(source, destination)
 
 
-def _summarize_attempt(result: dict, attempt: int, phase: str) -> dict:
+def _summarize_attempt(result: dict, index: int, phase: str, source_run_id: str | None = None) -> dict:
     stages = []
     for stage in result.get("stages", []):
         metrics = stage.get("generation", {})
         stages.append({
             "agent": stage.get("agent"),
             "status": stage.get("status"),
+            "attempt_kind": stage.get("attempt_kind"),
             "checkpoint_step": stage.get("checkpoint_step"),
             "temperature": stage.get("temperature"),
             "tokens_generated": metrics.get("tokens_generated"),
@@ -96,20 +107,103 @@ def _summarize_attempt(result: dict, attempt: int, phase: str) -> dict:
             "validation": stage.get("validation"),
             "video": stage.get("video"),
             "error": stage.get("error") or stage.get("render_error"),
+            "prompt": stage.get("prompt"),
+            "prompt_fit": stage.get("prompt_fit"),
+            "previous_output_source_run_id": stage.get("previous_output_source_run_id"),
+            "previous_output_text": stage.get("previous_output_text"),
+            "previous_output_sha256": stage.get("previous_output_sha256"),
+            "previous_output_included": stage.get("prompt_fit", {}).get("previous_output", {}).get("included", False),
         })
     return {
-        "attempt": attempt,
+        "attempt": index,
         "phase": phase,
+        "source_run_id": source_run_id,
         "checkpoint_step": result.get("model", {}).get("checkpoint_step"),
         "valid_artifact_count": result.get("success_count"),
         "stages": stages,
         "files": result.get("files"),
         "fixed_content": result.get("fixed_content"),
         "trace_path": result.get("files", {}).get("trace"),
+        "refinement_has_prior_outputs": any(stage["previous_output_included"] for stage in stages),
     }
 
 
-def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> dict:
+def _previous_outputs(result: dict) -> dict:
+    previous = {}
+    for stage in result.get("stages", []):
+        raw = stage.get("raw_output")
+        if isinstance(raw, str) and raw:
+            previous[stage["agent"]] = raw
+    return previous
+
+
+def _project_assessment(task: dict, result: dict) -> dict:
+    """Separate format validity, static requirement hints, execution and quality."""
+    criteria = task.get("rubric_checks", {})
+    stages = {stage.get("agent"): stage for stage in result.get("stages", [])}
+    assessments = {}
+    for role in ("programming", "image", "video"):
+        stage = stages.get(role, {})
+        raw = stage.get("raw_output", "")
+        artifact_path = stage.get("artifact") or stage.get("video_artifact")
+        artifact_text = ""
+        if artifact_path and Path(artifact_path).is_file() and Path(artifact_path).suffix.lower() != ".mp4":
+            artifact_text = Path(artifact_path).read_text(encoding="utf-8", errors="replace")
+        haystack = (raw + "\n" + artifact_text).casefold()
+        checks = {marker: marker.casefold() in haystack for marker in criteria.get(role, [])}
+        status = stage.get("status", "missing")
+        if role == "programming":
+            valid = status in {"generated_syntax_valid", "generated_not_syntax_checked"}
+            functionality = "not_tested_no_verified_sandbox"
+        elif role == "image":
+            valid = status == "generated_validated_svg"
+            functionality = "not_behavioral_content_human_visual_review_required"
+        else:
+            valid = status in {"storyboard_generated", "video_rendered_from_model_storyboard"}
+            functionality = (
+                "renderer_executed_from_model_json_fixed_2d_primitives"
+                if stage.get("video_artifact") else "renderer_not_completed"
+            )
+        assessments[role] = {
+            "validity": {
+                "status": "valid" if valid else "invalid_or_missing",
+                "stage_status": status,
+                "validation": stage.get("validation"),
+            },
+            "static_requirement_hints": {
+                "kind": "literal_substring_heuristic_not_semantic_or_functional",
+                "checks": checks,
+                "matches": sum(checks.values()),
+                "total": len(checks),
+            },
+            "functionality": {
+                "status": functionality,
+                "generated_code_executed": False,
+                "functional_tests_run": 0,
+            },
+            "quality": {
+                "status": "not_independently_rated",
+                "reason": "No independent human rubric review was performed; structural validity and literal keyword presence are not quality scores.",
+            },
+            "tools": stage.get("tools", []),
+            "error": stage.get("error") or stage.get("render_error"),
+            "raw_output_characters": len(raw),
+        }
+    return {
+        "task_id": task.get("task_id"),
+        "project": task.get("project"),
+        "split": task.get("split"),
+        "agents": assessments,
+        "valid_artifact_count": sum(
+            value["validity"]["status"] == "valid"
+            for value in assessments.values()
+        ),
+        "functional_project_status": "not_verified_without_sandbox_and_runtime_tests",
+        "quality_status": "not_independently_rated",
+    }
+
+
+def run(revision: str, workspace: Path, max_steps: int) -> dict:
     workspace = workspace.expanduser().resolve()
     workspace.mkdir(parents=True, exist_ok=True)
     if any(workspace.iterdir()):
@@ -122,85 +216,112 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
     training_root.mkdir(parents=True, exist_ok=True)
     checkpoint_root = training_root / "apollo-studio-model"
     expected_params = estimate_unique_parameter_count(
-        vocab_size=512, context=512, width=96, layers=4
+        vocab_size=TRAINING_PLAN["vocab_size"],
+        context=TRAINING_PLAN["context"],
+        width=TRAINING_PLAN["width"],
+        layers=TRAINING_PLAN["layers"],
     )
 
-    first_summary = train(training_args(data_root, checkpoint_root, first_steps, resume=False))
-    checkpoint_path = checkpoint_root / "checkpoint.pt"
+    # Training duration and checkpoint selection depend only on the predeclared
+    # maximum step count and the independent deterministic validation split.
+    training_summary = train(training_args(data_root, checkpoint_root, max_steps))
+    latest_checkpoint = checkpoint_root / "checkpoint.pt"
+    best_checkpoint = checkpoint_root / "best_checkpoint.pt"
     tokenizer_path = checkpoint_root / "tokenizer.json"
-    if not checkpoint_path.is_file() or not tokenizer_path.is_file():
-        raise RuntimeError("Apollo training did not produce both checkpoint.pt and tokenizer.json.")
+    for required_path in (latest_checkpoint, best_checkpoint, tokenizer_path):
+        if not required_path.is_file():
+            raise RuntimeError(f"Training did not produce required file: {required_path}")
 
-    first_evaluation = evaluate(
-        data_root / "corpus", data_root / "validation", checkpoint_path,
+    latest_validation = evaluate(
+        data_root / "corpus", data_root / "validation", latest_checkpoint,
         gpu_mode="auto", gpu_index=0,
     )
-
-    inference = ApolloInference(checkpoint_path, gpu_mode="auto", gpu_index=0)
-    code_tasks_path = TRAINING / "evaluation" / "code_tasks.jsonl"
-    code_tasks = load_tasks(code_tasks_path)
-    code_task_evaluation_first_path = workspace / "heldout-code-task-evaluation-first-phase.json"
-    code_task_results_first = evaluate_tasks(
-        inference,
-        code_tasks,
-        code_task_evaluation_first_path,
+    best_validation = evaluate(
+        data_root / "corpus", data_root / "validation", best_checkpoint,
+        gpu_mode="auto", gpu_index=0,
     )
-    code_task_evaluation_final_path = code_task_evaluation_first_path
-    code_task_results_final = code_task_results_first
-    pipeline = ApolloStudioPipeline(checkpoint_path, gpu_mode="auto", gpu_index=0)
+    selected_checkpoint = best_checkpoint
+    selected_state = __import__("torch").load(
+        selected_checkpoint, map_location="cpu", weights_only=True
+    )
+    latest_state = __import__("torch").load(
+        latest_checkpoint, map_location="cpu", weights_only=True
+    )
+    config = ApolloConfig(**selected_state["config"])
+    inference = ApolloInference(selected_checkpoint, gpu_mode="auto", gpu_index=0)
+    pipeline = ApolloStudioPipeline(selected_checkpoint, gpu_mode="auto", gpu_index=0)
+
+    # Final-only tasks are loaded only after training and checkpoint selection.
+    simple_task = load_tasks(TRAINING / "evaluation" / "fundamentals_tasks.jsonl")[0]
+    flappy_task = load_tasks(TRAINING / "evaluation" / "studio_tasks.jsonl")[0]
+    code_tasks = load_tasks(TRAINING / "evaluation" / "code_tasks.jsonl")
+
     attempt_root = workspace / "studio-attempts"
     attempt_root.mkdir(parents=True, exist_ok=True)
     attempts = []
+    project_assessments = {}
 
-    # Avalia uma tarefa menor de cena 3D e as modalidades criativas antes do Flappy.
-    # Essa tarefa está em evaluation e é excluída dos conjuntos de treino e validação.
-    simple_result = pipeline.run(SIMPLE_PROMPT, attempt_root)
-    simple_attempt = _summarize_attempt(simple_result, 0, "fundamentals")
-    attempts.append(simple_attempt)
-
-    first_result = pipeline.run(
-        HELD_OUT_PROMPT, attempt_root,
+    simple_baseline = pipeline.run(simple_task["prompt"], attempt_root)
+    simple_baseline_summary = _summarize_attempt(simple_baseline, 1, "simple_baseline")
+    attempts.append(simple_baseline_summary)
+    simple_previous = _previous_outputs(simple_baseline)
+    simple_refinement = pipeline.run(
+        simple_task["prompt"], attempt_root,
+        previous_outputs=simple_previous,
+        source_run_id=simple_baseline["run_id"],
     )
-    attempts.append(_summarize_attempt(first_result, 1, "flappy"))
+    attempts.append(_summarize_attempt(
+        simple_refinement, 2, "simple_refinement_with_actual_prior_outputs",
+        source_run_id=simple_baseline["run_id"],
+    ))
+    project_assessments[simple_task["task_id"]] = {
+        "baseline": _project_assessment(simple_task, simple_baseline),
+        "refinement": _project_assessment(simple_task, simple_refinement),
+        "refinement_input": {
+            "source_run_id": simple_baseline["run_id"],
+            "agents_with_nonempty_previous_output": sorted(simple_previous),
+            "sha256_by_agent": {
+                role: hashlib.sha256(value.encode("utf-8")).hexdigest()
+                for role, value in simple_previous.items()
+            },
+            "passed_verbatim_to_same_agent": True,
+            "used_for_training_or_checkpoint_selection": False,
+        },
+    }
 
-    # Adapt only after observing the actual held-out outputs. A second training
-    # phase resumes the same random-initialized checkpoint and does not change data.
-    if first_result.get("success_count", 0) < 3 and extra_steps > 0:
-        resumed_summary = train(
-            training_args(data_root, checkpoint_root, extra_steps, resume=True)
-        )
-        final_evaluation = evaluate(
-            data_root / "corpus", data_root / "validation", checkpoint_path,
-            gpu_mode="auto", gpu_index=0,
-        )
-        inference = ApolloInference(checkpoint_path, gpu_mode="auto", gpu_index=0)
-        pipeline = ApolloStudioPipeline(checkpoint_path, gpu_mode="auto", gpu_index=0)
-        code_task_evaluation_final_path = workspace / "heldout-code-task-evaluation-final.json"
-        code_task_results_final = evaluate_tasks(
-            inference,
-            code_tasks,
-            code_task_evaluation_final_path,
-        )
-        second_result = pipeline.run(
-            HELD_OUT_PROMPT + " Refine your own previous decisions and produce the complete deliverables.",
-            attempt_root,
-        )
-        attempts.append(_summarize_attempt(second_result, 2, "flappy_refinement"))
-    else:
-        resumed_summary = None
-        final_evaluation = first_evaluation
-
-    selected = attempts[-1]
-    final_checkpoint_state = __import__("torch").load(
-        checkpoint_path, map_location="cpu", weights_only=True
+    flappy_baseline = pipeline.run(flappy_task["prompt"], attempt_root)
+    attempts.append(_summarize_attempt(flappy_baseline, 3, "flappy_baseline"))
+    flappy_previous = _previous_outputs(flappy_baseline)
+    flappy_refinement = pipeline.run(
+        flappy_task["prompt"], attempt_root,
+        previous_outputs=flappy_previous,
+        source_run_id=flappy_baseline["run_id"],
     )
-    config = ApolloConfig(**final_checkpoint_state["config"])
-    # Use the inference model count, which counts tied input/output embeddings once.
+    attempts.append(_summarize_attempt(
+        flappy_refinement, 4, "flappy_refinement_with_actual_prior_outputs",
+        source_run_id=flappy_baseline["run_id"],
+    ))
+    project_assessments[flappy_task["task_id"]] = {
+        "baseline": _project_assessment(flappy_task, flappy_baseline),
+        "refinement": _project_assessment(flappy_task, flappy_refinement),
+        "refinement_input": {
+            "source_run_id": flappy_baseline["run_id"],
+            "agents_with_nonempty_previous_output": sorted(flappy_previous),
+            "sha256_by_agent": {
+                role: hashlib.sha256(value.encode("utf-8")).hexdigest()
+                for role, value in flappy_previous.items()
+            },
+            "passed_verbatim_to_same_agent": True,
+            "used_for_training_or_checkpoint_selection": False,
+        },
+    }
+
+    # Separate code tasks are report-only and happen after checkpoint selection.
+    code_evaluation_path = workspace / "heldout-code-evaluation.json"
+    code_results = evaluate_tasks(inference, code_tasks, code_evaluation_path)
+
     unique_parameters = inference.parameters
-    state_dict_tensor_value_sum_including_tied_aliases = sum(
-        int(value.numel()) for value in final_checkpoint_state["model"].values()
-    )
-
+    tensor_value_sum = sum(int(value.numel()) for value in selected_state["model"].values())
     bundled_training_root = workspace / "training"
     _copy_tree(TRAINING / "studio_curriculum", bundled_training_root / "studio_curriculum")
     dataset_bundle = bundled_training_root / "data"
@@ -209,116 +330,115 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
     shutil.copy2(data_root / "studio-curriculum-summary.json", dataset_bundle / "studio-curriculum-summary.json")
     evaluation_bundle = bundled_training_root / "evaluation"
     evaluation_bundle.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(TRAINING / "evaluation" / "studio_tasks.jsonl", evaluation_bundle / "studio_tasks.jsonl")
-    shutil.copy2(TRAINING / "evaluation" / "fundamentals_tasks.jsonl", evaluation_bundle / "fundamentals_tasks.jsonl")
-    shutil.copy2(TRAINING / "evaluation" / "code_tasks.jsonl", evaluation_bundle / "code_tasks.jsonl")
+    for filename in ("studio_tasks.jsonl", "fundamentals_tasks.jsonl", "code_tasks.jsonl"):
+        shutil.copy2(TRAINING / "evaluation" / filename, evaluation_bundle / filename)
 
-    final_result_folder = Path(selected["trace_path"]).parent
     report = {
-        "status": "completed_from_scratch_training_and_heldout_studio_attempt",
+        "status": "completed_from_scratch_training_and_unseen_creative_evaluation",
         "revision": revision,
         "data": data_summary,
         "data_policy": {
             "third_party_sources": 0,
             "pretrained_weights": False,
             "external_inference_api": False,
-            "training_origin": "AI-assisted original Apollo curriculum, MIT-licensed; pinned Three.js docs used as conceptual reference only",
+            "training_origin": "AI-assisted original Apollo curriculum, MIT-licensed; pinned MIT references used conceptually only",
             "conceptual_reference_sources": data_summary.get("conceptual_reference_sources", []),
             "human_reviewed": False,
-            "maintainer_scope_approved": True,
             "validation_projects_separate": True,
-            "heldout_flappy_task_separate": True,
+            "final_tasks_separate": True,
+            "strict_document_coverage": True,
             "secret_scan": "passed (heuristic)",
         },
         "architecture": config.to_dict(),
         "estimated_unique_parameters": unique_parameters,
-        "state_dict_tensor_value_sum_including_tied_aliases": state_dict_tensor_value_sum_including_tied_aliases,
+        "state_dict_tensor_value_sum_including_tied_aliases": tensor_value_sum,
         "expected_architecture_parameters": expected_params,
-        "checkpoint_step": int(final_checkpoint_state["step"]),
+        "checkpoint_selection": {
+            "metric": "full deterministic token-weighted loss over every validation document",
+            "selected": "best_checkpoint.pt",
+            "best_step": int(selected_state["step"]),
+            "latest_step": int(latest_state["step"]),
+            "best_validation": best_validation,
+            "latest_validation": latest_validation,
+            "best_loss_from_training": training_summary.get("best_validation_loss"),
+            "best_step_from_training": training_summary.get("best_checkpoint_step"),
+            "validation_used_for_training_stopping": True,
+            "final_task_results_used_for_selection_or_duration": False,
+        },
+        "training_plan": TRAINING_PLAN,
+        "training_summary": training_summary,
         "device": str(inference.device),
-        "checkpoint_path": str(checkpoint_path),
-        "checkpoint_bytes": checkpoint_path.stat().st_size,
+        "selected_checkpoint_path": str(selected_checkpoint),
+        "selected_checkpoint_bytes": selected_checkpoint.stat().st_size,
+        "latest_checkpoint_path": str(latest_checkpoint),
+        "latest_checkpoint_bytes": latest_checkpoint.stat().st_size,
         "tokenizer_bytes": tokenizer_path.stat().st_size,
-        "training_first_phase": first_summary,
-        "training_resume_phase": resumed_summary,
-        "validation_before_or_after": {
-            "first": first_evaluation,
-            "final": final_evaluation,
-            "warning": "Validation loss measures next-token fit only; it is not evidence of coding, image or video ability.",
-        },
-        "context_limit": config.context,
-        "checkpoint_relative_path": "training/apollo-studio-model/checkpoint.pt",
+        "selected_checkpoint_relative_path": "training/apollo-studio-model/best_checkpoint.pt",
+        "latest_checkpoint_relative_path": "training/apollo-studio-model/checkpoint.pt",
         "tokenizer_relative_path": "training/apollo-studio-model/tokenizer.json",
-        "heldout_code_task_evaluation_first_phase": {
-            "path": str(code_task_evaluation_first_path),
-            "checkpoint_step": first_summary.get("steps"),
-            "tasks": len(code_task_results_first),
-            "non_empty_responses": sum(bool(item.get("response", "").strip()) for item in code_task_results_first),
-            "python_syntax_passed": sum(item.get("syntax", {}).get("syntax_ok") is True for item in code_task_results_first),
-            "functional_tests_run": 0,
+        "final_task_protocol": {
+            "tasks_loaded_after_training": True,
+            "tasks_used_for_training": False,
+            "tasks_used_for_validation_or_early_stop": False,
+            "tasks_used_to_tune_parameters": False,
+            "baseline_and_refinement": True,
+            "refinement_requires_actual_previous_raw_output": True,
+            "refinement_rounds": 1,
+            "projects": project_assessments,
+            "code_task_evaluation": {
+                "tasks": len(code_results),
+                "non_empty_responses": sum(bool(item.get("response", "").strip()) for item in code_results),
+                "python_syntax_passed": sum(item.get("syntax", {}).get("syntax_ok") is True for item in code_results),
+                "functional_tests_run": 0,
+                "warning": "Syntax checks are not functional correctness.",
+            },
         },
-        "heldout_code_task_evaluation_final": {
-            "path": str(code_task_evaluation_final_path),
-            "checkpoint_step": int(final_checkpoint_state["step"]),
-            "tasks": len(code_task_results_final),
-            "non_empty_responses": sum(bool(item.get("response", "").strip()) for item in code_task_results_final),
-            "python_syntax_passed": sum(item.get("syntax", {}).get("syntax_ok") is True for item in code_task_results_final),
-            "functional_tests_run": 0,
-            "warning": "These independent tasks measure response availability and optional syntax only; they do not prove functional correctness.",
-        },
-        "fundamentals_task": {
-            "task_id": "studio-fundamentals-orbital-beacon-001",
-            "prompt": SIMPLE_PROMPT,
-            "attempt": simple_attempt,
-            "warning": "A simple valid document is a format milestone only; gameplay is not executed."
-        },
-        "heldout_prompt": HELD_OUT_PROMPT,
         "attempts": attempts,
-        "final_attempt": selected,
-        "success_count": selected["valid_artifact_count"],
-        "total_artifact_stages": 3,
-        "gameplay_verified": False,
         "generated_code_executed": False,
+        "gameplay_verified": False,
         "functional_tests_run": 0,
+        "quality": {
+            "status": "not_independently_rated",
+            "reason": "No independent human rubric review was performed; format validity and keyword coverage are not quality measurements.",
+        },
         "security": {
             "cross_site_generation_guard": "loopback + exact Host + exact Origin + Sec-Fetch-Site same-origin + X-Apollo-Studio-Request; no CORS",
             "html_scan_is_sandbox": False,
             "generated_html_executed": False,
-            "note": "HTML/JS static checks and optional node --check are not a sandbox. Generated code is a download only and must not be run without a separate disposable isolation boundary.",
+            "note": "No generated HTML/JS was executed. Static checks and node --check do not provide isolation.",
         },
         "elapsed_seconds": round(time.perf_counter() - started, 3),
         "limitations": [
-            "The three Studio roles share one text-only ApolloLM checkpoint; there are no neural image or video models.",
-            "The image agent must author SVG as text; the video agent authors storyboard JSON, while Pillow/FFmpeg render fixed 2D primitives and text panels.",
-            "A valid SVG or storyboard format does not establish artistic or video quality.",
-            "The HTML generator's static scan is not a sandbox and gameplay is not executed.",
-            "This first-party micro-corpus is an experimental curriculum, not broad general-purpose pretraining.",
+            "All Studio roles share one small text-only ApolloLM checkpoint.",
+            "Image output is Apollo-authored SVG text; no neural image model exists in this pipeline.",
+            "Video storyboard choices come from Apollo; Pillow/FFmpeg render fixed 2D primitives and text panels, not neural video.",
+            "Project functionality cannot be proven without a verified disposable sandbox.",
+            "Visual, gameplay and advertising quality remain unscored without independent human review.",
+            "This is an experimental micro-corpus training run, not broad general-purpose pretraining.",
         ],
     }
     report_path = workspace / "report.json"
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # Bundle the exact model, data provenance, attempt outputs and reproducibility metadata.
-    archive = workspace / "apollo-studio-flappy-training.zip"
+    archive = workspace / "apollo-studio-experiment-v4.zip"
     report["bundle"] = {
         "file_name": archive.name,
         "contains": [
-            "checkpoint.pt and tokenizer.json",
-            "training summary and independent validation metrics",
-            "source curriculum and MIT License",
-            "training/validation copies with manifests and hashes",
-            "Flappy held-out attempt traces, raw model text, token IDs, metrics, tool provenance and all valid artifacts",
-            "final report.json",
+            "latest and best checkpoints plus tokenizer",
+            "full train/validation reports and checkpoint comparison",
+            "source curriculum, pinned MIT licenses, manifests and source hashes",
+            "new unseen final-task definitions",
+            "baseline and refinement raw outputs, prompts, token IDs, hashes and traces",
+            "generated artifacts only when actually produced",
+            "separate validity, static hints, functionality and quality assessments",
         ],
     }
     report["elapsed_seconds"] = round(time.perf_counter() - started, 3)
-    report_path = workspace / "report.json"
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
         for path in sorted(workspace.rglob("*")):
-            if not path.is_file() or path == archive:
-                continue
-            bundle.write(path, path.relative_to(workspace).as_posix())
+            if path.is_file() and path != archive:
+                bundle.write(path, path.relative_to(workspace).as_posix())
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return report
 
@@ -327,15 +447,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--workspace", required=True)
-    parser.add_argument("--first-steps", type=int, default=1200)
-    parser.add_argument("--extra-steps", type=int, default=800)
+    parser.add_argument("--max-steps", type=int, default=1600)
     args = parser.parse_args()
-    if not 100 <= args.first_steps <= 5000:
-        raise SystemExit("--first-steps must be between 100 and 5000.")
-    if not 0 <= args.extra_steps <= 5000:
-        raise SystemExit("--extra-steps must be between 0 and 5000.")
-    result = run(args.revision, Path(args.workspace), args.first_steps, args.extra_steps)
-    return 0 if result["status"] == "completed_from_scratch_training_and_heldout_studio_attempt" else 1
+    if not 800 <= args.max_steps <= 3000:
+        raise SystemExit("--max-steps must be between 800 and 3000.")
+    result = run(args.revision, Path(args.workspace), args.max_steps)
+    return 0 if result["status"] == "completed_from_scratch_training_and_unseen_creative_evaluation" else 1
 
 
 if __name__ == "__main__":
