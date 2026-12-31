@@ -314,9 +314,9 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
         task_path = Path(__file__).resolve().parents[1] / "evaluation" / "code_tasks.jsonl"
         task_items = load_tasks(task_path)
         self.assertEqual(len(task_items), 5)
-        self.assertEqual({item["project"] for item in task_items}, {"apollo-code-final-v2"})
+        self.assertEqual({item["project"] for item in task_items}, {"apollo-code-final-v5"})
         self.assertEqual({item["task_id"] for item in task_items}, {
-            "code-final-201", "code-final-202", "code-final-203", "code-final-204", "code-final-205"
+            "code-v5-001", "code-v5-002", "code-v5-003", "code-v5-004", "code-v5-005"
         })
         self.assertTrue(all(item["split"] == "evaluation" for item in task_items))
         self.assertTrue(all(item.get("origin") for item in task_items))

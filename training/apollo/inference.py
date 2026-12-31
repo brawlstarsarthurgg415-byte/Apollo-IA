@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 from apollo.safe_files import open_regular_file
+from apollo.tokenizer import SEQUENCE_FORMAT_RAW, SEQUENCE_FORMAT_SFT
 
 MAX_CHECKPOINT_BYTES = 256 * 1024 * 1024
 MAX_TOKENIZER_BYTES = 16 * 1024 * 1024
@@ -55,7 +56,7 @@ class ApolloInference:
         except ImportError as exc:
             raise RuntimeError("PyTorch não está instalado. A CLI continua disponível sem ele.") from exc
         from apollo.model import ApolloConfig, ApolloLM
-        from apollo.tokenizer import ByteBPETokenizer, SEQUENCE_FORMAT_RAW, SEQUENCE_FORMAT_SFT
+        from apollo.tokenizer import ByteBPETokenizer
         from apollo.devices import resolve_device_plan
 
         selected = Path(checkpoint).expanduser()
