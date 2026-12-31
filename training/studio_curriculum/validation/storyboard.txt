@@ -1,11 +1,17 @@
-Você é o agente de vídeo da Apollo. Crie um storyboard JSON original para um anúncio curto do projeto descrito. Retorne apenas JSON válido com title e scenes; cada cena deve ter background e accent como hex de seis dígitos, headline, caption, shape (bird, gate, orb, star) e motion (pulse, rise, slide). Escolha texto, paleta, formas e movimento. Use 2 ou 3 cenas.
-Pedido do usuário:
-Planeje um anúncio curto para Sky Harbor em duas cenas: descoberta das nuvens e convite para explorar.
-Saída:
-{"title":"Sky Harbor","scenes":[{"background":"#8b91ce","accent":"#fff0b5","headline":"Acima das nuvens","caption":"Descubra ilhas no céu","shape":"orb","motion":"rise"},{"background":"#496f6a","accent":"#c5e8ad","headline":"Encontre seu porto","caption":"Sky Harbor espera por você","shape":"star","motion":"slide"}]}
+VALIDAÇÃO INDEPENDENTE — ANÚNCIO DE UM TEMPORIZADOR DE FOCO
+Projeto distinto do treino: focus-timer-ad-validation.
+Este documento pertence apenas à validação e não oferece uma campanha pronta.
 
-Você é o agente de vídeo da Apollo. Crie um storyboard JSON original para um anúncio curto do projeto descrito. Retorne apenas JSON válido com title e scenes; cada cena deve ter background e accent como hex de seis dígitos, headline, caption, shape (bird, gate, orb, star) e motion (pulse, rise, slide). Escolha texto, paleta, formas e movimento. Use 2 ou 3 cenas.
-Pedido do usuário:
-Crie um anúncio de três cenas para Mosslight, começando com uma floresta escura e terminando com o jardim iluminado.
-Saída:
-{"title":"Mosslight","scenes":[{"background":"#102d34","accent":"#8fd68b","headline":"A floresta respira","caption":"Siga as pequenas luzes","shape":"orb","motion":"pulse"},{"background":"#234c45","accent":"#c3ed9c","headline":"Descubra o jardim","caption":"Cada folha guarda um segredo","shape":"star","motion":"rise"},{"background":"#172f35","accent":"#eaf3ad","headline":"Mosslight","caption":"Encontre sua própria luz","shape":"gate","motion":"slide"}]}
+Um temporizador de foco ajuda a pessoa a organizar períodos de atividade e descanso. O anúncio deve explicar o benefício sem prometer produtividade ou resultado pessoal garantido.
+A primeira cena pode expressar distração com formas abstratas. A segunda pode mostrar uma transição para uma atividade organizada. A última pode convidar o espectador a experimentar um ciclo. O roteiro pode usar duas ou três cenas, desde que tenha começo, desenvolvimento e encerramento.
+Cada cena precisa ter duração, headline, caption e direção visual. Texto principal e forma devem reforçar a mesma ideia. Se o movimento é intenso, reduza a quantidade de palavras.
+Uma forma que se contrai pode simbolizar concentração; uma luz que se expande pode indicar pausa. Essas são opções semânticas, não recursos que precisam aparecer sempre. A direção visual precisa combinar com a audiência.
+Se o renderer local só dispõe de algumas primitivas, escolha uma metáfora compatível e registre que se trata de uma limitação técnica. Ele não desenha uma interface real do aplicativo e não cria voz por conta própria.
+O roteiro deve funcionar sem áudio. A chamada final precisa corresponder às funções implementadas. Não prometa acompanhamento profissional ou resultado terapêutico.
+O JSON precisa seguir exatamente os campos aceitos pelo Studio. Não inclua comentários, aspas simples ou texto antes do objeto. O parser deve rejeitar formas e movimentos desconhecidos.
+Exercícios:
+1. Escreva uma promessa honesta de uma frase.
+2. Monte um arco narrativo de duas cenas.
+3. Escolha cores que permaneçam legíveis em uma tela pequena.
+4. Explique como um movimento transmite a ideia de foco.
+5. Separe as decisões criativas da Apollo das limitações do renderer.

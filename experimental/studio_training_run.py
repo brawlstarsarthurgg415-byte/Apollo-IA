@@ -27,6 +27,15 @@ from train import train
 from experimental.ai_pipeline import ApolloStudioPipeline
 
 
+SIMPLE_PROMPT = (
+    "Crie uma experiência 3D autocontida chamada Núcleo Orbital. Faça uma cena WebGL original "
+    "com um núcleo luminoso e dois anéis em profundidades diferentes, câmera em perspectiva, "
+    "depth test, animação e redimensionamento. Não precisa de mecânica de jogo. Escolha geometria, "
+    "enquadramento, paleta e movimento. Crie também uma capa SVG coerente e um storyboard JSON "
+    "curto para anunciar a experiência. Escreva as três saídas com decisões próprias; não use "
+    "templates completos nem assets externos."
+)
+
 HELD_OUT_PROMPT = (
     "Crie um Flappy Bird 3D simples e jogável, com gravidade, impulso, obstáculos, "
     "colisão, pontuação, tela inicial e reinício. Escolha uma direção visual espacial "
@@ -44,8 +53,8 @@ def training_args(data_root: Path, output: Path, steps: int, *, resume: bool):
         steps=steps,
         batch_size=4,
         context=512,
-        width=64,
-        layers=2,
+        width=96,
+        layers=4,
         heads=4,
         vocab_size=512,
         lr=3e-4,
@@ -67,7 +76,7 @@ def _copy_tree(source: Path, destination: Path):
     shutil.copytree(source, destination)
 
 
-def _summarize_attempt(result: dict, attempt: int) -> dict:
+def _summarize_attempt(result: dict, attempt: int, phase: str) -> dict:
     stages = []
     for stage in result.get("stages", []):
         metrics = stage.get("generation", {})
@@ -90,6 +99,7 @@ def _summarize_attempt(result: dict, attempt: int) -> dict:
         })
     return {
         "attempt": attempt,
+        "phase": phase,
         "checkpoint_step": result.get("model", {}).get("checkpoint_step"),
         "valid_artifact_count": result.get("success_count"),
         "stages": stages,
@@ -112,7 +122,7 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
     training_root.mkdir(parents=True, exist_ok=True)
     checkpoint_root = training_root / "apollo-studio-model"
     expected_params = estimate_unique_parameter_count(
-        vocab_size=512, context=512, width=64, layers=2
+        vocab_size=512, context=512, width=96, layers=4
     )
 
     first_summary = train(training_args(data_root, checkpoint_root, first_steps, resume=False))
@@ -142,10 +152,16 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
     attempt_root.mkdir(parents=True, exist_ok=True)
     attempts = []
 
+    # Avalia uma tarefa menor de cena 3D e as modalidades criativas antes do Flappy.
+    # Essa tarefa está em evaluation e é excluída dos conjuntos de treino e validação.
+    simple_result = pipeline.run(SIMPLE_PROMPT, attempt_root)
+    simple_attempt = _summarize_attempt(simple_result, 0, "fundamentals")
+    attempts.append(simple_attempt)
+
     first_result = pipeline.run(
         HELD_OUT_PROMPT, attempt_root,
     )
-    attempts.append(_summarize_attempt(first_result, 1))
+    attempts.append(_summarize_attempt(first_result, 1, "flappy"))
 
     # Adapt only after observing the actual held-out outputs. A second training
     # phase resumes the same random-initialized checkpoint and does not change data.
@@ -169,7 +185,7 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
             HELD_OUT_PROMPT + " Refine your own previous decisions and produce the complete deliverables.",
             attempt_root,
         )
-        attempts.append(_summarize_attempt(second_result, 2))
+        attempts.append(_summarize_attempt(second_result, 2, "flappy_refinement"))
     else:
         resumed_summary = None
         final_evaluation = first_evaluation
@@ -194,6 +210,7 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
     evaluation_bundle = bundled_training_root / "evaluation"
     evaluation_bundle.mkdir(parents=True, exist_ok=True)
     shutil.copy2(TRAINING / "evaluation" / "studio_tasks.jsonl", evaluation_bundle / "studio_tasks.jsonl")
+    shutil.copy2(TRAINING / "evaluation" / "fundamentals_tasks.jsonl", evaluation_bundle / "fundamentals_tasks.jsonl")
     shutil.copy2(TRAINING / "evaluation" / "code_tasks.jsonl", evaluation_bundle / "code_tasks.jsonl")
 
     final_result_folder = Path(selected["trace_path"]).parent
@@ -205,7 +222,8 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
             "third_party_sources": 0,
             "pretrained_weights": False,
             "external_inference_api": False,
-            "training_origin": "first-party original curriculum, MIT-licensed",
+            "training_origin": "AI-assisted original Apollo curriculum, MIT-licensed; pinned Three.js docs used as conceptual reference only",
+            "conceptual_reference_sources": data_summary.get("conceptual_reference_sources", []),
             "human_reviewed": False,
             "maintainer_scope_approved": True,
             "validation_projects_separate": True,
@@ -247,6 +265,12 @@ def run(revision: str, workspace: Path, first_steps: int, extra_steps: int) -> d
             "python_syntax_passed": sum(item.get("syntax", {}).get("syntax_ok") is True for item in code_task_results_final),
             "functional_tests_run": 0,
             "warning": "These independent tasks measure response availability and optional syntax only; they do not prove functional correctness.",
+        },
+        "fundamentals_task": {
+            "task_id": "studio-fundamentals-orbital-beacon-001",
+            "prompt": SIMPLE_PROMPT,
+            "attempt": simple_attempt,
+            "warning": "A simple valid document is a format milestone only; gameplay is not executed."
         },
         "heldout_prompt": HELD_OUT_PROMPT,
         "attempts": attempts,

@@ -65,6 +65,12 @@ def _validate_revision(value: str) -> str:
 def prepare(revision: str) -> dict:
     revision = _validate_revision(revision)
     _license_bytes, license_sha = _verify_license()
+    reference_license_path = CURRICULUM_ROOT / "THIRD_PARTY_LICENSES" / "THREEJS-MIT.txt"
+    reference_license = read_regular_file(reference_license_path, 100_000)
+    reference_license_text = reference_license.decode("utf-8", errors="strict")
+    if "MIT License" not in reference_license_text or "Copyright © 2010-2026 three.js authors" not in reference_license_text:
+        raise ValueError("The pinned Three.js reference MIT license does not match the audited source.")
+    reference_license_sha = hashlib.sha256(reference_license).hexdigest()
     summary = {
         "status": "prepared_original_project_curriculum",
         "origin_type": "project_authored",
@@ -73,6 +79,15 @@ def prepare(revision: str) -> dict:
         "license_path": "training/studio_curriculum/LICENSE",
         "license_sha256": license_sha,
         "third_party_sources": 0,
+        "conceptual_reference_sources": [{
+            "project": "mrdoob/three.js",
+            "revision": "88a99efe17046e89692d1fc35299628a79a994d8",
+            "license": "MIT",
+            "license_path": "training/studio_curriculum/THIRD_PARTY_LICENSES/THREEJS-MIT.txt",
+            "license_sha256": reference_license_sha,
+            "documentation": "https://github.com/mrdoob/three.js/blob/88a99efe17046e89692d1fc35299628a79a994d8/docs/llms-full.txt",
+            "use": "conceptual reference only; no upstream code, prose, or assets copied into the corpus",
+        }],
         "human_reviewed": False,
         "maintainer_scope_approved": True,
         "approval_basis": APPROVAL_BASIS,
@@ -113,7 +128,7 @@ def prepare(revision: str) -> dict:
                 "source_path": source_relative.as_posix(),
                 "license_path": "training/studio_curriculum/LICENSE",
                 "license_sha256": license_sha,
-                "authorship": "AI-assisted original instructional examples drafted for Apollo IA in this task under the maintainer request; not independent human-authored samples and no external source was copied.",
+                "authorship": "AI-assisted original instructional examples drafted for Apollo IA; concepts checked against pinned Three.js documentation, but no upstream code, prose, or assets copied. Not independently human-reviewed.",
                 "approval_basis": APPROVAL_BASIS,
                 "origin_revision": revision,
                 "maintainer_scope_approved": True,
@@ -151,7 +166,10 @@ def prepare(revision: str) -> dict:
     summary["validation_documents"] = len(validation_docs)
     summary["training_bytes"] = sum(len(row[1].encode("utf-8")) for row in train_docs)
     summary["validation_bytes"] = sum(len(row[1].encode("utf-8")) for row in validation_docs)
-    summary["evaluation_tasks_path"] = "training/evaluation/studio_tasks.jsonl"
+    summary["evaluation_tasks_path"] = [
+        "training/evaluation/fundamentals_tasks.jsonl",
+        "training/evaluation/studio_tasks.jsonl",
+    ]
     summary["evaluation_is_separate"] = True
     output = DATA_ROOT / "studio-curriculum-summary.json"
     write_regular_file(

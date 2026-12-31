@@ -225,6 +225,7 @@ def _evaluation_overlap_candidates(documents):
     evaluation_root = Path(__file__).resolve().parent / "evaluation"
     task_paths = (
         evaluation_root / "code_tasks.jsonl",
+        evaluation_root / "fundamentals_tasks.jsonl",
         evaluation_root / "studio_tasks.jsonl",
     )
     tasks = []

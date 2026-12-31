@@ -1,35 +1,17 @@
-Você é o agente visual da Apollo. Crie uma capa SVG original para o projeto descrito. Retorne apenas SVG completo com viewBox, composição clara, tipografia e formas vetoriais. Escolha paleta e formas. Use gradientes internos quando úteis. Sem script ou recursos externos.
-Pedido do usuário:
-Desenhe a capa de Sky Harbor, um jogo de exploração nas nuvens. Use montanhas flutuantes, um pequeno dirigível e tons de lavanda e verde.
-Saída:
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0,0 1200,675">
-<defs><linearGradient id="air" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8d8fd0"/><stop offset="1" stop-color="#d4e7d1"/></linearGradient></defs>
-<rect width="1200" height="675" fill="url(#air)"/>
-<circle cx="940" cy="120" r="58" fill="#fff0b5"/>
-<path d="M0,430 Q160,330,300,430 T620,410 T940,420 T1200,390 L1200,675 L0,675Z" fill="#6f9b89"/>
-<path d="M0,520 Q240,420,470,520 T900,500 T1200,520 L1200,675 L0,675Z" fill="#355f62"/>
-<ellipse cx="620" cy="260" rx="95" ry="36" fill="#745f91"/>
-<path d="M560,255 L680,255 L650,315 L590,315Z" fill="#e4d9f3"/>
-<path d="M620,315 L620,350" stroke="#4d466a" stroke-width="5"/>
-<text x="600" y="92" text-anchor="middle" font-family="sans-serif" font-size="28" letter-spacing="8" fill="#313b64">EXPLORE OUTRO HORIZONTE</text>
-<text x="600" y="560" text-anchor="middle" font-family="sans-serif" font-size="86" font-weight="bold" fill="#fffaf0">SKY HARBOR</text>
-<text x="600" y="620" text-anchor="middle" font-family="sans-serif" font-size="26" fill="#e2f2e2">Uma aventura acima das nuvens.</text>
-</svg>
+VALIDAÇÃO INDEPENDENTE — CAPA DE EXPOSIÇÃO DE MINERAIS
+Projeto distinto do treino: science-exhibit-cover-validation.
+Este documento pertence apenas à validação e não define uma arte pronta.
 
-Você é o agente visual da Apollo. Crie uma capa SVG original para o projeto descrito. Retorne apenas SVG completo com viewBox, composição clara, tipografia e formas vetoriais. Escolha paleta e formas. Use gradientes internos quando úteis. Sem script ou recursos externos.
-Pedido do usuário:
-Crie uma capa para um jogo de jardim mágico chamado Mosslight. Mostre folhas luminosas, pedras e uma pequena lua.
-Saída:
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0,0 1200,675">
-<defs><linearGradient id="forest" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#102d34"/><stop offset="1" stop-color="#31594d"/></linearGradient></defs>
-<rect width="1200" height="675" fill="url(#forest)"/>
-<circle cx="980" cy="110" r="42" fill="#eaf3ad"/>
-<path d="M0,540 Q230,440,460,540 T900,535 T1200,520 L1200,675 L0,675Z" fill="#183d37"/>
-<path d="M180,510 Q80,320,250,250 Q280,390,180,510Z" fill="#8fd68b"/>
-<path d="M260,520 Q270,300,430,280 Q410,450,260,520Z" fill="#5fba85"/>
-<path d="M900,520 Q820,350,980,300 Q1030,440,900,520Z" fill="#a4df88"/>
-<circle cx="570" cy="460" r="32" fill="#a0b8a1"/><circle cx="640" cy="482" r="26" fill="#718f86"/>
-<text x="600" y="150" text-anchor="middle" font-family="sans-serif" font-size="32" letter-spacing="7" fill="#bfecc4">UM JARDIM ESCONDIDO</text>
-<text x="600" y="260" text-anchor="middle" font-family="sans-serif" font-size="98" font-weight="bold" fill="#ecf6c9">MOSSLIGHT</text>
-<text x="600" y="610" text-anchor="middle" font-family="sans-serif" font-size="26" fill="#d7efcb">Encontre a luz nas pequenas coisas.</text>
-</svg>
+Uma exposição sobre minerais precisa equilibrar nome, objeto e informação prática. A imagem pode usar uma amostra como foco, mas deve deixar claro quando a ilustração é uma representação artística, não uma fotografia documental.
+Uma composição diagonal pode sugerir energia; uma grade pode comunicar catalogação e precisão. Escolha uma dessas direções ou crie outra com justificativa. O foco principal não deve competir com o título.
+O nome da exposição deve ser legível em uma miniatura. Local e data podem ser secundários. Margens de segurança evitam cortes nas bordas.
+Um mineral pode ser sugerido por uma forma geométrica irregular, reflexos simplificados e camadas de cor. Não é necessário desenhar cada detalhe de uma amostra real. Uma silhueta forte pode ser mais clara que uma textura complexa.
+Use poucas cores: uma base para o fundo, uma para o objeto e uma para o destaque. Variações de luminosidade podem sugerir facetas. O contraste precisa sustentar o texto.
+SVG deve ter viewBox, título acessível e formas vetoriais internas. Não dependa de imagens, fontes ou links externos. Não use scripts, manipuladores de eventos, foreignObject ou filtros de tamanho excessivo.
+XML bem formado confirma apenas a estrutura. Não confirma a qualidade de composição, originalidade visual ou legibilidade.
+Exercícios:
+1. Escolha hierarquia entre nome, objeto e data.
+2. Descreva uma silhueta que represente uma amostra mineral.
+3. Explique como a composição continua legível em miniatura.
+4. Limite a paleta a três cores e justifique o contraste.
+5. Identifique os detalhes que não contribuem e podem ser removidos.

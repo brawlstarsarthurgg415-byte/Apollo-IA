@@ -80,8 +80,8 @@ jobs:
           python -m experimental.studio_training_run \
             --revision "$GITHUB_SHA" \
             --workspace "$RUNNER_TEMP/apollo-studio-training" \
-            --first-steps 1200 \
-            --extra-steps 800
+            --first-steps 2000 \
+            --extra-steps 3000
       - name: Publicar checkpoint, datasets, traces e artefatos criados
         if: always()
         uses: actions/upload-artifact@v4

@@ -1,11 +1,21 @@
-# Apollo Studio first-party curriculum v1
+# Apollo Studio curriculum v2 — 3D, composição e roteiro
 
-This is a small AI-assisted, first-party teaching curriculum drafted specifically for the Apollo Studio programming, visual-SVG and storyboard agents in response to the maintainer's request. It contains no copied third-party source, remote assets or personal data. It is not claimed to be independently human-authored or line-by-line human-reviewed. The manifests deliberately set `human_reviewed=false` and preserve this distinction.
+Este currículo foi ampliado com lições originais para preparar o Apollo Studio antes do teste de Flappy Bird 3D. Os textos ensinam fundamentos e fragmentos pequenos. Eles **não incluem um jogo completo, uma capa final reutilizável ou um anúncio final pronto**.
 
-The curriculum is licensed under the adjacent MIT License selected for these original Apollo project examples. The preparation pipeline verifies the exact MIT license file hash and every source-file hash, pins the source to the checked-out Git commit, validates the license grant text and validates the files through the existing dataset/privacy pipeline. This is a provenance and content-integrity check, not independent legal advice or a human review of authorship.
+## Origem e licença
 
-The `train/` directory teaches small independent skills: minimal WebGL scenes, frame-based motion/physics, SVG composition and short storyboard JSON. It deliberately contains no complete Flappy Bird game, final Flappy Bird cover or final Flappy Bird ad. The `validation/` directory contains different project examples and is kept outside the training fingerprint. The Flappy Bird task in `training/evaluation/studio_tasks.jsonl` is held out from both training and validation.
+Os seis documentos em `train/` e `validation/` são materiais didáticos originais assistidos por IA, preparados para Apollo IA nesta experiência. A licença MIT local se aplica aos exemplos originais Apollo. `human_reviewed=false` permanece explícito: não houve revisão humana independente linha por linha.
 
-The manifests use `origin_type=project_authored`, record a pinned Git commit and exact source/license hashes, and set `privacy_scan_status=passed`. That privacy scan is heuristic; it does not replace independent human review. The usual external-source workflow remains unchanged and still requires explicit human review, verified license/terms/robots/privacy checks and manual promotion.
+## Referência técnica auditada
 
-No full game, cover layout or ad storyboard is supplied as a reusable template. Model-generated content must be inspected in the Studio trace. The SVG allowlist and HTML syntax scan are format checks only, not a sandbox.
+Os conceitos de cena, câmera, geometria, materiais, iluminação e renderização foram conferidos na documentação oficial do [Three.js](https://github.com/mrdoob/three.js), revisão fixada `88a99efe17046e89692d1fc35299628a79a994d8`. O LICENSE oficial dessa revisão é MIT; a cópia e o link fixados estão em `THIRD_PARTY_LICENSES/THREEJS-MIT.txt` e `SOURCES.md`. A documentação foi usada como referência conceitual. Nenhum código, texto de documentação, imagem, modelo, textura ou asset foi copiado para o corpus Apollo.
+
+## Separação
+
+- `train/`: lições de WebGL/3D, composição SVG e direção de storyboards.
+- `validation/`: projetos diferentes (visualizador molecular, capa de exposição mineral e anúncio de temporizador de foco), fora do treino.
+- `training/evaluation/fundamentals_tasks.jsonl`: tarefa inédita simples de cena orbital, capa e anúncio.
+- `training/evaluation/studio_tasks.jsonl`: tarefa inédita Flappy Bird 3D, separada de treino e validação.
+- `training/evaluation/code_tasks.jsonl`: cinco tarefas independentes de programação.
+
+O pipeline verifica commit fixado, hashes de arquivos e licenças, metadados de origem, varredura heurística de privacidade, duplicação e sobreposição com as avaliações. A varredura não substitui revisão humana.

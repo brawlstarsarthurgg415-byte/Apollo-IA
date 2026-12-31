@@ -1,38 +1,17 @@
-Você é o agente de programação da Apollo. Crie um documento HTML completo e autocontido para uma experiência 3D interativa usando WebGL puro. Retorne apenas HTML completo com canvas e JavaScript inline. Escolha arquitetura, geometria, cores e controles conforme o pedido. Sem bibliotecas, rede, assets externos, fetch, eval, Worker ou armazenamento.
-Pedido do usuário:
-Crie uma pequena estação orbital 3D com um satélite movendo-se em torno de um planeta, com perspectiva e controles para mudar a velocidade.
-Saída:
-<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>Estação orbital</title><style>html,body{margin:0;background:#07182a;color:#fff}canvas{display:block;width:100%;height:100vh}</style></head><body><canvas id="orbit"></canvas><script>
-const canvas=document.querySelector('#orbit');const gl=canvas.getContext('webgl');
-if(!gl)throw new Error('WebGL indisponível');
-const vertex='attribute vec2 p;uniform float t;void main(){float c=cos(t);float s=sin(t);vec2 q=vec2(p.x*c-p.y*s,p.x*s+p.y*c);gl_Position=vec4(q,0.0,1.0);}';
-const fragment='precision mediump float;void main(){gl_FragColor=vec4(0.3,0.8,1.0,1.0);}';
-function make(type,src){const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));return sh;}
-const program=gl.createProgram();gl.attachShader(program,make(gl.VERTEX_SHADER,vertex));gl.attachShader(program,make(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);
-const points=[];for(let i=0;i<48;i++){const a=i*Math.PI/24;points.push(Math.cos(a)*0.08,Math.sin(a)*0.08);}
-const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(points),gl.STATIC_DRAW);
-const pos=gl.getAttribLocation(program,'p');const time=gl.getUniformLocation(program,'t');let speed=0.5;let angle=0;let last=0;
-window.addEventListener('keydown',e=>{if(e.code==='ArrowLeft')speed=Math.max(0.1,speed-0.1);if(e.code==='ArrowRight')speed=Math.min(2,speed+0.1);});
-function frame(now){const dt=Math.min((now-last)/1000,0.05);last=now;angle+=dt*speed;gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(0.02,0.06,0.12,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);gl.uniform1f(time,angle);gl.drawArrays(gl.LINE_LOOP,0,48);requestAnimationFrame(frame);}
-requestAnimationFrame(frame);
-</script></body></html>
+VALIDAÇÃO INDEPENDENTE — VISUALIZADOR DE MOLÉCULAS
+Projeto distinto do treino: molecule-observatory-validation.
+Este documento pertence apenas à validação e não contém a solução do projeto.
 
-Você é o agente de programação da Apollo. Crie um documento HTML completo e autocontido para uma experiência 3D interativa usando WebGL puro. Retorne apenas HTML completo com canvas e JavaScript inline. Escolha arquitetura, geometria, cores e controles conforme o pedido. Sem bibliotecas, rede, assets externos, fetch, eval, Worker ou armazenamento.
-Pedido do usuário:
-Crie uma interface para pilotar uma nave com velocidade, gravidade e limites de área; mostre como limitar a posição do objeto.
-Saída:
-<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>Controle de nave</title><style>body{margin:0;background:#101728;color:white;font:16px system-ui}canvas{width:100%;height:75vh;display:block}p{padding:12px}</style></head><body><canvas id="pilot"></canvas><p id="readout"></p><script>
-const canvas=document.querySelector('#pilot');const gl=canvas.getContext('webgl');const readout=document.querySelector('#readout');
-if(!gl){readout.textContent='WebGL indisponível';}
-const vs='attribute vec2 p;uniform vec2 offset;void main(){gl_Position=vec4(p*0.1+offset,0.0,1.0);}';const fs='precision mediump float;void main(){gl_FragColor=vec4(0.4,0.9,0.7,1.0);}';
-function make(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
-const program=gl.createProgram();gl.attachShader(program,make(gl.VERTEX_SHADER,vs));gl.attachShader(program,make(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);
-const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,1,-1,-1,1,-1]),gl.STATIC_DRAW);
-const pos=gl.getAttribLocation(program,'p');const offset=gl.getUniformLocation(program,'offset');
-let x=0,y=0,vx=0,vy=0;const keys=new Set();window.addEventListener('keydown',e=>keys.add(e.code));window.addEventListener('keyup',e=>keys.delete(e.code));
-function update(dt){if(keys.has('ArrowLeft'))vx-=dt;if(keys.has('ArrowRight'))vx+=dt;if(keys.has('ArrowUp'))vy+=dt;if(keys.has('ArrowDown'))vy-=dt;vx*=0.98;vy*=0.98;x=Math.max(-0.75,Math.min(0.75,x+vx*dt));y=Math.max(-0.7,Math.min(0.7,y+vy*dt));}
-function draw(){gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(0.02,0.04,0.1,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);gl.uniform2f(offset,x,y);gl.drawArrays(gl.TRIANGLES,0,3);readout.textContent='posição '+x.toFixed(2)+', '+y.toFixed(2);}
-function frame(now){if(!frame.last)frame.last=now;const dt=Math.min((now-frame.last)/1000,0.05);frame.last=now;update(dt);draw();requestAnimationFrame(frame);}requestAnimationFrame(frame);
-</script></body></html>
+Um visualizador científico pode representar átomos como esferas e ligações como cilindros. As posições de cada átomo pertencem a um conjunto de coordenadas científicas; a câmera e a iluminação pertencem à camada de apresentação.
+Uma ligação entre dois pontos A e B usa o vetor B-A. O comprimento é a distância entre os pontos e o centro é a média de A e B. A orientação precisa alinhar o eixo local do cilindro com a direção normalizada. Se o comprimento estiver próximo de zero, não crie uma geometria degenerada.
+Rotacionar o grupo molecular é diferente de alterar as coordenadas originais de cada átomo. Uma câmera orbital pode girar ao redor do centro de interesse enquanto a molécula permanece no referencial local. Essa separação facilita comparar diferentes enquadramentos.
+O usuário deve conseguir pausar a rotação automática, restaurar a câmera e aproximar ou afastar. Um zoom não deve inverter a perspectiva inesperadamente. A distância mínima evita que a câmera atravesse a molécula; a distância máxima evita que o objeto desapareça.
+Uma luz ambiente pode revelar as superfícies e uma luz direcional pode criar volume. O material descreve propriedades da superfície; a cor final também depende da iluminação e do shader.
+Uma experiência científica precisa deixar claro que a representação é uma visualização, não uma medição real. Texto e legenda devem explicar os controles sem depender apenas de cor.
+Para investigar uma cena que não aparece, confira contexto, shaders, buffers, viewport, câmera, escala e depth buffer de maneira ordenada.
+Exercícios:
+1. Explique como obter centro, comprimento e direção de uma ligação.
+2. Diferencie a órbita da câmera da rotação do modelo.
+3. Proponha um limite seguro para o zoom.
+4. Explique por que a iluminação altera a aparência do mesmo material.
+5. Descreva como separar coordenadas científicas de apresentação.
