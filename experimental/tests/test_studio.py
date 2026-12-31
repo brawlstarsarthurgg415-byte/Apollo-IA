@@ -199,7 +199,10 @@ class AIPipelineValidationTests(unittest.TestCase):
                 self.assertEqual(stage["generation"]["useful_text"], False)
 
     def test_programming_agent_blocks_external_or_dangerous_capabilities(self):
-        unsafe = GAME.replace("score+=1", "fetch('https://example.invalid');score+=1")
+        unsafe = GAME.replace(
+            'requestAnimationFrame(loop)',
+            "fetch('https://example.invalid');requestAnimationFrame(loop)",
+        )
         with self.assertRaisesRegex(ValueError, "capacidade externa"):
             validate_game_html(unsafe)
 
