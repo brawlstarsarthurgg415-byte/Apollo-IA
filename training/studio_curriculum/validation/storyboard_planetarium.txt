@@ -1,0 +1,22 @@
+VALIDAÇÃO INDEPENDENTE — VINHETA DE PLANETÁRIO
+Projeto: planetarium-short-ad-validation. Documento exclusivo de validação.
+O anúncio apresenta uma sessão educativa de planetário. Não prometa observações astronômicas reais ou eventos celestes que a sessão não mostra.
+A sequência pode estabelecer o domo, revelar uma constelação e terminar com data ou convite. A forma central e a tipografia precisam manter contraste. Uma pausa antes do encerramento pode reforçar o convite.
+Defina duração total e ordem das cenas. O texto deve caber no tempo de leitura. Evite repetir a mesma headline. Os dados do evento devem ser fornecidos pelo solicitante; se estiverem ausentes, use um espaço reservado em vez de inventar local ou horário.
+O storyboard é válido apenas se obedecer ao esquema JSON aceito. A saída precisa ser atribuída ao modelo, enquanto a renderização deve declarar as formas fixas usadas pela ferramenta. MP4 válido não prova que o roteiro é persuasivo.
+
+TESTES DE RITMO
+A constelação deve ser uma metáfora visual e não uma representação observacional exata se não existir dado astronômico de origem. Evite afirmar que uma sessão mostra um evento real em uma data que o solicitante não informou.
+Use uma pausa antes da chamada. Se o texto final contém data e local, mantenha tempo suficiente para leitura. Se não recebeu esses dados, use campos editáveis explícitos.
+A revisão precisa considerar sequência, clareza, contraste e precisão da promessa. O MP4 produzido pelo renderer deve ser identificado como animação de primitivas simples.
+
+CENÁRIO DE AVALIAÇÃO — SESSÃO TEMÁTICA
+Um planetário anuncia uma sessão sobre padrões de luz. A primeira cena situa o domo; a segunda mostra uma constelação estilizada; a terceira apresenta o convite. Não declare que o público observará uma estrela real num horário exato sem dados de agenda.
+Uma headline deve ser curta e diferente nas cenas. A caption adiciona detalhe sem repetir. A forma deve manter continuidade, mas a última cena precisa dar espaço para o convite.
+CENÁRIO DE AVALIAÇÃO — TEXTO E TEMPO
+Leia o storyboard sem assistir ao vídeo. A sequência ainda comunica o tema? Depois imagine a reprodução sem áudio. Os textos continuam suficientes para entender a ideia? Se a resposta depende da locução, inclua a locução como texto no storyboard ou assinale que áudio não foi produzido.
+O renderer do Studio usa primitivas planas e interpolação simples. Ele pode desenhar pontos e linhas como constelação abstrata, mas não cria domo 3D nem imagem astronômica realista. O relatório deve separar intenção, JSON válido e renderização efetiva.
+EXERCÍCIOS
+- Faça um storyboard de duas cenas e explique o ritmo.
+- Reescreva uma promessa astronômica que sugere um evento não confirmado.
+- Diferencie renderização do renderer e conteúdo escolhido pelo modelo.

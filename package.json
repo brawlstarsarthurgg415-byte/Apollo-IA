@@ -1,0 +1,15 @@
+{
+  "name": "apollo-ia",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Assistente de programação em português, com Worker e interface web.",
+  "scripts": {
+    "dev": "npx wrangler@4 dev",
+    "test": "node --test",
+    "deploy": "npx wrangler@4 deploy"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

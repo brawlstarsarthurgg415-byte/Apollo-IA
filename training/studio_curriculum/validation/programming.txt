@@ -1,0 +1,22 @@
+VALIDAÇÃO INDEPENDENTE — VISUALIZADOR DE MOLÉCULAS
+Projeto distinto do treino: molecule-observatory-validation.
+Este documento pertence apenas à validação e não contém a solução do projeto.
+
+Um visualizador científico pode representar átomos como esferas e ligações como cilindros. As posições de cada átomo pertencem a um conjunto de coordenadas científicas; a câmera e a iluminação pertencem à camada de apresentação.
+Uma ligação entre dois pontos A e B usa o vetor B-A. O comprimento é a distância entre os pontos e o centro é a média de A e B. A orientação precisa alinhar o eixo local do cilindro com a direção normalizada. Se o comprimento estiver próximo de zero, não crie uma geometria degenerada.
+Rotacionar o grupo molecular é diferente de alterar as coordenadas originais de cada átomo. Uma câmera orbital pode girar ao redor do centro de interesse enquanto a molécula permanece no referencial local. Essa separação facilita comparar diferentes enquadramentos.
+O usuário deve conseguir pausar a rotação automática, restaurar a câmera e aproximar ou afastar. Um zoom não deve inverter a perspectiva inesperadamente. A distância mínima evita que a câmera atravesse a molécula; a distância máxima evita que o objeto desapareça.
+Uma luz ambiente pode revelar as superfícies e uma luz direcional pode criar volume. O material descreve propriedades da superfície; a cor final também depende da iluminação e do shader.
+Uma experiência científica precisa deixar claro que a representação é uma visualização, não uma medição real. Texto e legenda devem explicar os controles sem depender apenas de cor.
+Para investigar uma cena que não aparece, confira contexto, shaders, buffers, viewport, câmera, escala e depth buffer de maneira ordenada.
+Exercícios:
+1. Explique como obter centro, comprimento e direção de uma ligação.
+2. Diferencie a órbita da câmera da rotação do modelo.
+3. Proponha um limite seguro para o zoom.
+4. Explique por que a iluminação altera a aparência do mesmo material.
+5. Descreva como separar coordenadas científicas de apresentação.
+
+CASOS DE AVALIAÇÃO ADICIONAIS
+Considere uma ligação quase nula, uma câmera próxima demais, uma rotação pausada e uma tentativa de zoom fora do limite. Descreva o comportamento esperado em cada caso.
+Uma aplicação científica precisa separar o conjunto de coordenadas do material usado para desenhar. Alterar a cor de um átomo não deve alterar o raio físico; mover a câmera não deve alterar as distâncias entre os átomos.
+A validação estrutural pode checar se arrays têm o mesmo número de posições, raios e identificadores. A funcionalidade precisa de testes no programa real. Sem executar em sandbox, marque essa etapa como não testada.

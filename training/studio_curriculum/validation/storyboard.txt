@@ -1,0 +1,22 @@
+VALIDAÇÃO INDEPENDENTE — ANÚNCIO DE UM TEMPORIZADOR DE FOCO
+Projeto distinto do treino: focus-timer-ad-validation.
+Este documento pertence apenas à validação e não oferece uma campanha pronta.
+
+Um temporizador de foco ajuda a pessoa a organizar períodos de atividade e descanso. O anúncio deve explicar o benefício sem prometer produtividade ou resultado pessoal garantido.
+A primeira cena pode expressar distração com formas abstratas. A segunda pode mostrar uma transição para uma atividade organizada. A última pode convidar o espectador a experimentar um ciclo. O roteiro pode usar duas ou três cenas, desde que tenha começo, desenvolvimento e encerramento.
+Cada cena precisa ter duração, headline, caption e direção visual. Texto principal e forma devem reforçar a mesma ideia. Se o movimento é intenso, reduza a quantidade de palavras.
+Uma forma que se contrai pode simbolizar concentração; uma luz que se expande pode indicar pausa. Essas são opções semânticas, não recursos que precisam aparecer sempre. A direção visual precisa combinar com a audiência.
+Se o renderer local só dispõe de algumas primitivas, escolha uma metáfora compatível e registre que se trata de uma limitação técnica. Ele não desenha uma interface real do aplicativo e não cria voz por conta própria.
+O roteiro deve funcionar sem áudio. A chamada final precisa corresponder às funções implementadas. Não prometa acompanhamento profissional ou resultado terapêutico.
+O JSON precisa seguir exatamente os campos aceitos pelo Studio. Não inclua comentários, aspas simples ou texto antes do objeto. O parser deve rejeitar formas e movimentos desconhecidos.
+Exercícios:
+1. Escreva uma promessa honesta de uma frase.
+2. Monte um arco narrativo de duas cenas.
+3. Escolha cores que permaneçam legíveis em uma tela pequena.
+4. Explique como um movimento transmite a ideia de foco.
+5. Separe as decisões criativas da Apollo das limitações do renderer.
+
+CASOS DE AVALIAÇÃO ADICIONAIS
+O anúncio do temporizador deve evitar promessas de desempenho garantido. Cada cena escolhe uma ideia diferente: situação, ação e convite. Uma frase longa pode ser dividida em headline e caption.
+Se o roteiro fala em pausa, o movimento pode reduzir ou parar. Se a cena sugere começo, o movimento pode crescer. A direção deve ter relação com o conteúdo.
+O renderer usa formas fixas e não produz trilha sonora ou voz. Registre se o arquivo MP4 foi renderizado e descreva com precisão o que foi desenhado pela ferramenta.

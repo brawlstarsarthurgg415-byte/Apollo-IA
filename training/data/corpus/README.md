@@ -1,0 +1,1 @@
+Adicione aqui somente arquivos .txt revisados e autorizados para TREINO. Registre origem, revisão, licença SPDX, atribuição e SHA-256 no manifesto gerado em `manifest.jsonl`. Cada projeto/source_id deve ficar em um único split. Não comite os arquivos de código; o Git os ignora.

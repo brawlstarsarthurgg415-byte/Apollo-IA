@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e13">
+  <meta name="description" content="Apollo IA — assistente de programação em português.">
+  <title>Apollo IA — Programação com clareza</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <section id="login-screen" class="login-screen" aria-labelledby="login-title">
+    <div class="login-card">
+      <div class="brand-mark large" aria-hidden="true">A</div>
+      <div class="eyebrow">ASSISTENTE DE PROGRAMAÇÃO</div>
+      <h1 id="login-title">Apollo IA</h1>
+      <p class="muted">Seu espaço de trabalho para pensar, entender e melhorar código.</p>
+      <form id="login-form">
+        <label for="access-password">Senha de acesso</label>
+        <input id="access-password" name="password" type="password" autocomplete="current-password" required minlength="1" placeholder="Digite a senha configurada no servidor">
+        <button class="primary full" type="submit">Entrar <span aria-hidden="true">→</span></button>
+        <p id="login-error" class="error" role="alert" aria-live="polite"></p>
+      </form>
+      <p class="tiny muted">Acesso privado por senha. Nenhuma conta é criada por esta versão.</p>
+    </div>
+  </section>
+
+  <div id="app-shell" class="app-shell hidden">
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-top">
+        <a class="brand" href="/" aria-label="Apollo IA início">
+          <span class="brand-mark">A</span>
+          <span><strong>Apollo</strong><small>INTELIGÊNCIA PARA CÓDIGO</small></span>
+        </a>
+        <button id="close-sidebar" class="icon-button mobile-only" type="button" aria-label="Fechar menu">×</button>
+      </div>
+      <button id="new-chat" class="new-chat" type="button"><span>＋</span> Nova conversa</button>
+      <div class="sidebar-label">SEU HISTÓRICO <button id="clear-history" class="text-button" type="button">Limpar</button></div>
+      <nav id="history-list" class="history-list" aria-label="Conversas anteriores"></nav>
+      <div class="sidebar-bottom">
+        <div class="privacy-note"><span class="status-dot"></span><span>Sessão protegida<br><small>Histórico salvo neste navegador</small></span></div>
+        <button id="logout" class="logout-button" type="button">Sair da sessão <span>↗</span></button>
+      </div>
+    </aside>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <button id="open-sidebar" class="icon-button mobile-only" type="button" aria-label="Abrir menu">☰</button>
+        <div class="topbar-title"><span class="eyebrow">APOLLO IA</span><strong>Seu espaço de programação</strong></div>
+        <div class="model-chip"><span class="status-dot"></span><span id="model-label">Modelo de raciocínio</span></div>
+      </header>
+
+      <section class="workspace">
+        <div id="welcome" class="welcome">
+          <div class="orbital" aria-hidden="true"><span>A</span><i></i></div>
+          <div class="eyebrow">IDEIAS → CÓDIGO → SOLUÇÕES</div>
+          <h1>O que vamos <span>construir</span>?</h1>
+          <p class="welcome-copy">Converse sobre programação, investigue erros e transforme ideias em implementações mais claras.</p>
+          <div class="prompt-grid">
+            <button class="prompt-card" type="button" data-prompt="Explique este código passo a passo e mostre como posso melhorá-lo."><span>⌘</span><strong>Entender código</strong><small>Explicações práticas e exemplos</small></button>
+            <button class="prompt-card" type="button" data-prompt="Ajude-me a investigar este erro. Explique as causas prováveis e uma correção segura."><span>⌕</span><strong>Investigar um erro</strong><small>Depuração com hipóteses verificáveis</small></button>
+            <button class="prompt-card" type="button" data-prompt="Proponha uma arquitetura simples para este projeto, com etapas e arquivos necessários."><span>◇</span><strong>Planejar um projeto</strong><small>Estrutura, arquitetura e etapas</small></button>
+            <button class="prompt-card" type="button" data-prompt="Revise este trecho de código procurando bugs, segurança e oportunidades de melhoria."><span>↗</span><strong>Revisar código</strong><small>Qualidade, clareza e segurança</small></button>
+          </div>
+        </div>
+
+        <div id="messages" class="messages hidden" aria-live="polite"></div>
+
+        <section id="research-panel" class="research-panel hidden" aria-labelledby="research-title">
+          <div class="research-heading"><div><span class="eyebrow">LEITURA DE DOCUMENTAÇÃO</span><h2 id="research-title">Analisar uma página pública</h2></div><button id="close-research" class="icon-button" type="button" aria-label="Fechar pesquisa">×</button></div>
+          <p class="muted">A pesquisa com síntese está temporariamente desativada até o modelo Apollo próprio ser treinado e disponibilizado.</p>
+          <form id="research-form">
+            <label for="research-url">URL da página</label>
+            <input id="research-url" type="url" placeholder="https://developers.cloudflare.com/..." required>
+            <label for="research-question">O que deseja descobrir?</label>
+            <textarea id="research-question" rows="2" placeholder="Ex.: Quais são os limites gratuitos e as restrições?"></textarea>
+            <div class="research-actions"><span class="tiny muted">Somente páginas públicas; sem login ou contorno de bloqueios.</span><button class="primary" type="submit">Ler página <span>→</span></button></div>
+            <p id="research-error" class="error" role="alert"></p>
+          </form>
+        </section>
+
+        <div class="composer-wrap">
+          <div class="composer-tools">
+            <button id="research-toggle" class="tool-button" type="button" disabled><span>⌕</span> Pesquisa web (fase futura)</button>
+            <span class="tiny muted">Não envie senhas, tokens ou código confidencial.</span>
+          </div>
+          <form id="chat-form" class="composer">
+            <label class="sr-only" for="message-input">Mensagem para Apollo IA</label>
+            <textarea id="message-input" rows="1" maxlength="8000" placeholder="Descreva o que está construindo ou cole um trecho de código..." required></textarea>
+            <div class="composer-bottom"><span class="tiny muted">Enter para enviar · Shift + Enter para nova linha</span><button id="send-button" class="send-button" type="submit" aria-label="Enviar mensagem">↑</button></div>
+          </form>
+          <p class="disclaimer">Modelo próprio ainda não treinado. O chat está em modo de interface e não gera respostas até existir um checkpoint Apollo validado.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,76 @@
+CURRÍCULO ORIGINAL — ROTEIRO, RITMO E DIREÇÃO VISUAL
+Origem: material didático original assistido por IA, escrito para Apollo IA.
+Licença: MIT do currículo Apollo. Revisão humana independente: não realizada.
+Referência conceitual de cena 3D: documentação oficial Three.js, indicada em SOURCES.md.
+Este material ensina roteiro e direção; não fornece uma campanha pronta.
+
+1. UMA PROMESSA POR ANÚNCIO
+Um anúncio curto escolhe uma ideia e a torna visível. Ele precisa responder o que é, por que alguém deveria prestar atenção e qual ação pode vir depois.
+Não tente explicar todas as funções de um produto em poucos segundos. Uma promessa clara é melhor que uma lista de recursos. Também precisa ser honesta: não prometa desempenho, resultados ou funcionalidades que não foram demonstrados.
+
+2. CENAS COM FUNÇÕES DIFERENTES
+Cada cena tem uma finalidade. A primeira pode criar curiosidade; a segunda pode mostrar uma experiência; a última pode apresentar uma chamada para ação. Essa estrutura é uma opção, não uma regra.
+Uma cena precisa de duração, headline, caption e direção visual. O roteiro deve informar o que aparece, onde está o foco, como o elemento se move e como a cena termina.
+A soma das durações define o vídeo. Um roteiro de nove segundos pode distribuir três segundos por cena, mas uma pausa mais longa no encerramento pode ser mais adequada. Não force o texto a caber em uma duração que não permita leitura.
+
+3. ENQUADRAMENTO E MOVIMENTO
+Um plano aberto situa o mundo; um close revela detalhe. Uma aproximação conduz o olhar; um afastamento mostra escala. A câmera pode mover enquanto o objeto permanece ou o objeto pode se mover diante de uma câmera estática.
+Movimentos genéricos podem comunicar intenções diferentes. Rise pode sugerir descoberta ou começo. Slide pode indicar passagem ou progresso. Pulse pode marcar energia ou atenção. A escolha deve estar ligada à mensagem e ao elemento visual.
+Movimento constante não cria ritmo. Combine ação, pausa e contraste. A última cena deve dar espaço para entender a chamada.
+
+4. FORMATO JSON DO STUDIO
+O renderer atual espera um objeto JSON com title e scenes. Cada cena tem background e accent como cores hexadecimais com seis dígitos, headline, caption, shape e motion. shape aceita bird, gate, orb ou star; motion aceita pulse, rise ou slide. O modelo deve escolher os valores.
+Exemplo estrutural sobre um tema diferente:
+~~~json
+{
+  "title": "Uma ideia em movimento",
+  "scenes": [
+    {
+      "background": "#172238",
+      "accent": "#59d1c2",
+      "headline": "Observe de outro ângulo",
+      "caption": "Uma nova maneira de explorar",
+      "shape": "orb",
+      "motion": "rise"
+    },
+    {
+      "background": "#202b45",
+      "accent": "#f3c76b",
+      "headline": "Encontre seu caminho",
+      "caption": "Comece uma pequena descoberta",
+      "shape": "star",
+      "motion": "pulse"
+    }
+  ]
+}
+~~~
+O exemplo ensina o formato, não é anúncio para reaproveitar. A Apollo precisa escrever seu próprio título, textos, cores, forma e movimento em cada tarefa.
+JSON usa aspas duplas, não permite comentários e não aceita vírgula sobrando. Cada valor de cor deve seguir o formato aceito. Uma resposta com texto explicativo antes do objeto pode falhar no parser se o pipeline espera apenas JSON.
+
+5. TEXTO CURTO E RESPONSÁVEL
+Headline deve resumir uma ideia. Caption adiciona contexto sem repetir. Uma chamada pode começar com um verbo claro, mas não deve prometer algo que a aplicação ainda não faz.
+Não invente avaliações, números de usuários, prêmios ou resultados. Se o projeto é experimental, descreva-o como demonstração. Se não existe voz ou música, o roteiro deve funcionar visualmente e por texto.
+Uma frase longa pode não ser lida no tempo disponível. Reduza as palavras antes de acelerar o vídeo.
+
+6. COERÊNCIA ENTRE CENAS
+A forma que aparece na primeira cena pode retornar na última, criando continuidade. A cor de destaque pode permanecer enquanto o fundo muda. Uma transformação visual deve fazer sentido com o texto.
+A escolha visual precisa caber nas ferramentas reais. Se o renderer só desenha formas simples, o roteiro não deve depender de um personagem detalhado ou de uma câmera complexa que a ferramenta não implementa.
+Uma campanha precisa parecer uma sequência, não um conjunto de três cartazes desconectados.
+
+7. LIMITES DA FERRAMENTA
+O Apollo Studio usa Pillow e FFmpeg para transformar o JSON em quadros e MP4. O renderer desenha primitivas 2D e painéis de texto predefinidos, com movimento simples. Ele não é um modelo neural de vídeo.
+A Apollo é responsável pelo roteiro: título, textos, cores, formas e movimentos. A ferramenta é responsável pela renderização das primitivas e pela codificação do MP4. O relatório deve distinguir essas partes.
+Se o modelo não retornar JSON válido, o renderer não deve inventar cenas nem preencher campos por padrão. Preserve o texto bruto e registre a falha. Uma renderização válida comprova que a ferramenta executou um roteiro; não comprova geração neural de vídeo ou qualidade publicitária.
+
+8. REVISÃO DO ROTEIRO
+Leia as cenas sem assistir ao vídeo: a sequência faz sentido? Depois veja o vídeo sem a explicação: a ideia é compreensível? O texto e a forma reforçam o mesmo conceito?
+Confira duração total, legibilidade, contraste e chamada final. Registre quais decisões vieram do modelo e quais foram fixadas pelo renderer.
+Preserve o JSON original e a saída bruta. Não substitua automaticamente uma resposta inválida por um storyboard pronto.
+
+EXERCÍCIOS INDEPENDENTES
+1. Crie uma promessa de uma frase para um aplicativo de astronomia sem prometer descobertas garantidas.
+2. Transforme a promessa em duas cenas que não repetem a mesma headline.
+3. Escolha movimentos que transmitam curiosidade e encerramento e justifique cada escolha.
+4. Encurte um texto publicitário sem perder a ação principal.
+5. Diga o que foi decidido pelo modelo e o que o renderer fixará.
+6. Escreva uma chamada para ação que corresponda às funções realmente existentes de um produto.

@@ -1,0 +1,29 @@
+CURRÍCULO APOLLO — ACESSIBILIDADE EM COMPOSIÇÃO VISUAL
+Projeto: sinalização vetorial de um jardim botânico. Autoria original assistida por IA, MIT Apollo; sem revisão humana independente.
+
+PEDIDO — criar ícones para trilha, água, saída e área silenciosa.
+DECISÕES: cada símbolo precisa ter silhueta reconhecível em tamanho pequeno. Não dependa apenas de verde, azul ou vermelho. Combine forma, posição e texto curto quando necessário.
+Um ícone de saída pode usar um contorno de porta e uma seta. O símbolo de água pode usar uma gota. A área silenciosa pode usar uma forma de onda reduzida acompanhada de uma palavra. As convenções precisam ser consistentes em toda a série.
+A distância entre elementos importa: símbolos próximos podem parecer um único ícone. Deixe margem interna e externa.
+
+PEDIDO — escolher tipografia.
+DECISÕES: título e legenda precisam ter hierarquia. Use fonte com boa legibilidade e mantenha contraste. Se o SVG será aberto em computadores diferentes, prefira fontes comuns ou texto convertido apenas quando isso for necessário e autorizado.
+Não reduza o título a ponto de desaparecer em miniatura. Não transforme todo texto em contorno se a acessibilidade e edição forem importantes.
+
+PEDIDO — desenho será usado num painel escuro e num painel claro.
+DECISÕES: verifique contraste nos dois fundos ou crie variantes explicitamente. Não assuma que a mesma cor funciona em todos os contextos. Documente qual variante pertence a cada fundo.
+Um documento SVG bem formado ainda precisa de revisão visual. O parser não entende se uma seta aponta para a direção correta nem se a legenda é compreensível.
+
+EXERCÍCIOS
+1. Descreva como diferenciar ícones sem usar cor.
+2. Explique por que margem interna melhora leitura.
+3. Proponha variantes para fundos claros e escuros.
+4. Separe validação XML e avaliação visual.
+
+EXEMPLO — linguagem visual consistente
+Uma família de ícones precisa compartilhar espessura de traço, proporção e estilo de canto. Não misture pictogramas fotográficos com formas geométricas sem uma razão. A distância entre símbolo e rótulo deve permanecer semelhante.
+Uma seta precisa apontar no sentido esperado. Um contorno precisa ter contraste suficiente no fundo. Se o símbolo é ambíguo, acrescente uma palavra. A forma deve funcionar mesmo para quem não distingue uma determinada cor.
+EXERCÍCIO — estados de interface
+Projete estados de normal, selecionado, desabilitado e erro. Use forma, texto e posição, não só mudança de cor. A legenda de erro precisa explicar a ação seguinte. O estado selecionado deve ser perceptível sem animação.
+EXERCÍCIO — teste de tamanho
+Reduza o desenho sem mudar o viewBox. Identifique quais traços desaparecem e quais textos deixam de ser lidos. Ajuste a forma, não apenas aumente o brilho.

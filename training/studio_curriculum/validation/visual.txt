@@ -1,0 +1,22 @@
+VALIDAÇÃO INDEPENDENTE — CAPA DE EXPOSIÇÃO DE MINERAIS
+Projeto distinto do treino: science-exhibit-cover-validation.
+Este documento pertence apenas à validação e não define uma arte pronta.
+
+Uma exposição sobre minerais precisa equilibrar nome, objeto e informação prática. A imagem pode usar uma amostra como foco, mas deve deixar claro quando a ilustração é uma representação artística, não uma fotografia documental.
+Uma composição diagonal pode sugerir energia; uma grade pode comunicar catalogação e precisão. Escolha uma dessas direções ou crie outra com justificativa. O foco principal não deve competir com o título.
+O nome da exposição deve ser legível em uma miniatura. Local e data podem ser secundários. Margens de segurança evitam cortes nas bordas.
+Um mineral pode ser sugerido por uma forma geométrica irregular, reflexos simplificados e camadas de cor. Não é necessário desenhar cada detalhe de uma amostra real. Uma silhueta forte pode ser mais clara que uma textura complexa.
+Use poucas cores: uma base para o fundo, uma para o objeto e uma para o destaque. Variações de luminosidade podem sugerir facetas. O contraste precisa sustentar o texto.
+SVG deve ter viewBox, título acessível e formas vetoriais internas. Não dependa de imagens, fontes ou links externos. Não use scripts, manipuladores de eventos, foreignObject ou filtros de tamanho excessivo.
+XML bem formado confirma apenas a estrutura. Não confirma a qualidade de composição, originalidade visual ou legibilidade.
+Exercícios:
+1. Escolha hierarquia entre nome, objeto e data.
+2. Descreva uma silhueta que represente uma amostra mineral.
+3. Explique como a composição continua legível em miniatura.
+4. Limite a paleta a três cores e justifique o contraste.
+5. Identifique os detalhes que não contribuem e podem ser removidos.
+
+CASOS DE AVALIAÇÃO ADICIONAIS
+Crie uma versão vertical e uma quadrada a partir da mesma ideia visual. Mantenha o nome e o objeto principal dentro da área segura. A legenda pode mudar de posição, mas não deve cobrir a forma.
+Um desenho de mineral precisa deixar claro que é ilustrativo. Não invente o nome científico de uma amostra nem uma localização real para a exposição.
+Avalie o contraste do título sobre fundo claro e escuro. Se a arte só funciona num deles, documente a variante correta. Um XML válido não prova que a composição comunica o tema.

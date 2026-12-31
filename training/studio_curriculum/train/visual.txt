@@ -1,0 +1,82 @@
+CURRÍCULO ORIGINAL — DESIGN VISUAL E SVG
+Origem: material didático original assistido por IA, escrito para Apollo IA.
+Licença: MIT do currículo Apollo. Revisão humana independente: não realizada.
+Referência conceitual: documentação oficial Three.js, commit registrado em SOURCES.md.
+Este texto ensina composição. Não oferece uma capa final pronta nem um layout de campanha.
+
+1. HIERARQUIA VISUAL
+Uma imagem de capa tem poucos segundos para comunicar o assunto. O olhar precisa encontrar um foco, ler o nome e entender uma pista visual sobre a experiência. Se todos os elementos tiverem o mesmo contraste, a composição não possui hierarquia.
+Escolha uma mensagem central em uma frase. Cada forma deve ajudar essa mensagem. Elementos decorativos que competem com o objeto principal precisam ser removidos ou enfraquecidos.
+A composição deve sobreviver a uma miniatura. Título e silhueta precisam continuar reconhecíveis quando a imagem fica pequena. Linhas muito finas e texto minúsculo podem desaparecer.
+
+2. VIEWBOX E COORDENADAS
+SVG descreve objetos em um sistema lógico de coordenadas. viewBox define a região que será mapeada para a área de exibição. width e height definem o tamanho sugerido, enquanto viewBox estabelece as coordenadas internas.
+~~~xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0,0,1200,675">
+  <title>Estudo de formas geométricas</title>
+  <rect width="1200" height="675" fill="#172238"/>
+  <circle cx="600" cy="330" r="150" fill="#5dd5c4"/>
+</svg>
+~~~
+O fragmento ilustra coordenadas e uma forma, não é uma capa. Para uma composição nova, decida a proporção, as margens, o assunto principal e a posição do título antes de desenhar detalhes.
+
+3. FORMAS E PATH
+rect, circle, ellipse, polygon e path representam formas diferentes. Path usa comandos para mover, traçar linhas e curvas e fechar caminhos. M move sem desenhar; L cria linha; C cria curva cúbica; Q cria curva quadrática; Z fecha.
+~~~xml
+<path d="M 110 410 C 230 170, 420 170, 540 410"
+      fill="none" stroke="#f4c86b" stroke-width="14"
+      stroke-linecap="round"/>
+~~~
+stroke-linecap controla pontas e stroke-linejoin controla junções. Uma curva pode sugerir movimento; um polígono pode sugerir construção ou precisão. A forma precisa ter ligação com o conceito, não ser escolhida apenas porque é fácil de desenhar.
+
+4. CAMADAS E PROFUNDIDADE
+Sobreposição, escala e contraste podem sugerir distância sem depender de imagens externas. Formas próximas podem ser maiores e mais contrastadas. Elementos de fundo podem ter menos contraste.
+Gradientes internos ajudam a modelar volume. Um radialGradient pode iluminar o centro; um linearGradient pode separar lados de uma superfície. IDs precisam ser únicos e as referências devem apontar para definições internas.
+~~~xml
+<defs>
+  <radialGradient id="core-light">
+    <stop offset="0" stop-color="#fff1b8"/>
+    <stop offset="0.6" stop-color="#56cbd6"/>
+    <stop offset="1" stop-color="#243b79"/>
+  </radialGradient>
+</defs>
+<circle cx="620" cy="320" r="125" fill="url(#core-light)"/>
+~~~
+Não use brilho em todas as formas. Se tudo emite luz, nada se destaca. Escolha uma ou duas áreas de maior contraste.
+
+5. TIPOGRAFIA E LEGIBILIDADE
+Um título curto pode funcionar como parte da composição. Escolha tamanho, peso e espaçamento para que ele seja lido em telas pequenas. A legenda pode fornecer contexto sem competir com o título.
+Contraste depende do fundo, da cor, do tamanho e da espessura. Um contorno não corrige toda escolha de contraste ruim. Às vezes mover o título para uma região mais vazia resolve melhor.
+SVG pode manter texto com text, font-size, font-weight, text-anchor e letter-spacing. Fontes externas tornam o resultado dependente de rede e podem não estar disponíveis. Preserve texto editável quando possível.
+
+6. GRUPOS E TRANSFORMAÇÕES
+g permite agrupar partes com significado. transform pode transladar, girar e escalar o grupo. A ordem das transformações muda o resultado.
+~~~xml
+<g transform="translate(600 330) rotate(-10)">
+  <circle r="76" fill="#1e365b" stroke="#e7f4ff" stroke-width="8"/>
+  <path d="M -30 0 L 0 -34 L 30 0 L 0 34 Z" fill="#f5c96a"/>
+</g>
+~~~
+Separe fundo, foco, elementos secundários e tipografia em grupos lógicos. Não crie camadas sem propósito. A estrutura deve ajudar a editar e revisar a composição.
+
+7. EQUILÍBRIO E ÁREA SEGURA
+Uma composição não precisa ser simétrica. Um título grande pode ser equilibrado por uma forma menor e luminosa. Grade e alinhamento ajudam a manter consistência, mas não devem sufocar a ideia.
+Reserve margens de segurança porque a imagem pode ser recortada em formatos diferentes. O assunto e o título devem continuar visíveis em uma área central segura. Teste primeiro o formato final mais importante e depois verifique possíveis recortes.
+Uma paleta curta mantém identidade. Defina fundo, cor principal, destaque e cor do texto. Varie luminosidade antes de adicionar muitas cores.
+
+8. DOCUMENTO SEGURO E ACESSÍVEL
+Use title e desc quando ajudarem a explicar a imagem. Mantenha texto principal como texto sempre que possível. Não transmita uma informação apenas pela cor.
+Uma capa SVG não precisa de script nem de rede. Evite script, foreignObject, event handlers, referências remotas, fontes externas e filtros enormes. O Studio aplica uma allowlist reduzida; um XML válido ainda pode ser recusado por política.
+A validação de XML verifica sintaxe, não qualidade visual. A allowlist é uma barreira de formato limitada e não constitui uma sandbox geral para qualquer documento XML.
+
+PROCESSO DE DECISÃO
+Antes de desenhar, responda: qual é a ideia central? Qual forma a representa? Onde ficará o contraste mais forte? O título funciona em uma linha? O que continua legível em miniatura? Qual detalhe pode ser removido?
+Depois escolha a composição. O processo é um guia, não um template obrigatório. A Apollo deve decidir a paleta e as formas para cada projeto, em vez de copiar uma estrutura completa.
+
+EXERCÍCIOS INDEPENDENTES
+1. Crie três símbolos diferentes para descoberta, velocidade e precisão sem usar palavras.
+2. Descreva uma composição assimétrica que continue equilibrada.
+3. Faça o mesmo título funcionar em cartaz e miniatura.
+4. Use um gradiente para separar primeiro e segundo planos sem imagem externa.
+5. Explique a função de cada forma antes de criar o SVG.
+6. Revise uma capa e retire elementos que não ajudem a mensagem.

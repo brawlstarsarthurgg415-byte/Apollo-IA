@@ -1,0 +1,1 @@
+Adicione aqui apenas arquivos UTF-8 aprovados para VALIDAÇÃO INDEPENDENTE, de projetos/source_id distintos dos usados em data/corpus/. Não reutilize exemplos de treino. Sem dados suficientes, o treino deve falhar em vez de substituir validação por treino.

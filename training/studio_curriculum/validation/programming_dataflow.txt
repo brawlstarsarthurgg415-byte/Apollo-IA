@@ -1,0 +1,25 @@
+VALIDAÇÃO INDEPENDENTE — VISUALIZADOR DE SENSORES URBANOS
+Projeto: urban-sensor-dataflow-validation. Documento de validação, fora do treino.
+Um painel de sensores recebe leituras com timestamp, posição e valor. A camada de dados deve validar unidade, faixa e tempo antes de atualizar a cena. Um registro sem timestamp não deve ser ordenado arbitrariamente sem uma política explícita.
+A geometria pode representar cada sensor como um ponto. A cor pode mapear uma faixa, mas o valor numérico precisa continuar disponível em texto para acessibilidade. Se a leitura estiver ausente, mostre "sem dado" e não a converta silenciosamente em zero.
+Uma série temporal precisa preservar a ordem cronológica. Para desenhar uma janela recente, calcule o intervalo de tempo e filtre leituras antigas. Evite remover entradas enquanto outro componente ainda as referencia.
+O sistema deve distinguir dados recebidos, dados validados e dados exibidos. Um ponto colorido na tela não prova que a leitura é atual.
+Se duas fontes enviarem a mesma leitura, defina se a política é deduplicar, manter ambas ou sinalizar conflito. Não some unidades diferentes sem conversão. Uma leitura atrasada não deve sobrescrever silenciosamente a mais recente.
+Requisitos de revisão: explicar a unidade, o tratamento de leituras ausentes, a ordenação temporal e a associação entre posição do sensor e elemento visual.
+
+TESTES DE BORDA
+Inclua uma fonte sem timestamp, uma leitura fora da faixa e duas mensagens com horários em ordem invertida. Defina uma resposta diferente para cada cenário. A aplicação deve manter a última leitura válida, mas indicar quando o sensor ficou desatualizado.
+Um gráfico 3D pode exibir pontos e uma linha temporal. A altura representa o valor, mas escala e unidade precisam estar visíveis. A câmera pode mudar sem alterar a leitura numérica.
+Teste um dataset vazio: a cena deve informar que não há observações, em vez de gerar pontos artificiais. Teste também uma única observação e uma sequência com valores iguais.
+
+CENÁRIO DE AVALIAÇÃO — FONTES DESALINHADAS
+Uma leitura chega de um sensor com relógio adiantado, outra chega atrasada. Não compare apenas a ordem de chegada; escolha uma regra para o tempo da fonte e registre quando a medição é suspeita. Uma interface não deve fingir que todos os sensores compartilham um relógio perfeito.
+Uma unidade desconhecida não pode ser somada a uma unidade conhecida. Se os valores vêm em escalas diferentes, converta apenas quando existir uma relação definida e documentada. Se não existir conversão, mostre grupos separados.
+Uma visualização espacial pode indicar a qualidade do sinal por uma forma auxiliar, mas não esconda o valor original. O usuário precisa conseguir abrir o detalhe da leitura e verificar timestamp, unidade, origem e faixa.
+CENÁRIO DE AVALIAÇÃO — HISTÓRICO
+Ao atualizar a janela temporal, mantenha o histórico bruto em uma camada separada da amostra agregada. A agregação pode calcular mínimo, máximo e média, mas precisa declarar o intervalo de tempo usado. Uma média não deve ser apresentada como leitura instantânea.
+EXERCÍCIOS
+- Receba um lote vazio e explique a mensagem.
+- Receba duas medições iguais com timestamps distintos e defina a regra de deduplicação.
+- Receba uma medição com valor não finito e descreva como ela será rejeitada.
+- Faça uma câmera mover-se pelo mapa sem alterar a identidade do sensor.

@@ -1,0 +1,44 @@
+CURRÍCULO APOLLO — RESOLUÇÃO, DESEMPENHO E CICLO DE VIDA
+Projeto: painel 3D de uma estação meteorológica. Autoria original assistida por IA, MIT Apollo; não revisado linha por linha.
+Referência de renderização e geometria: Three.js, commit registrado em SOURCES.md. O código abaixo é original.
+
+PEDIDO — a cena fica lenta em tela de alta densidade.
+ANÁLISE: o tamanho em CSS pode ser menor que a resolução interna. A GPU desenha a quantidade de pixels do drawing buffer, não apenas o retângulo visual. Limite pixel ratio para manter custo previsível.
+~~~javascript
+function resizeCanvas(canvas, gl, ratioLimit) {
+  const ratio = Math.min(window.devicePixelRatio || 1, ratioLimit);
+  const width = Math.max(1, Math.floor(canvas.clientWidth * ratio));
+  const height = Math.max(1, Math.floor(canvas.clientHeight * ratio));
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  gl.viewport(0, 0, width, height);
+  return { width, height };
+}
+~~~
+A câmera precisa acompanhar a proporção CSS, enquanto viewport acompanha a dimensão interna. Não misture essas duas medidas.
+
+PEDIDO — o sistema cria um buffer a cada quadro.
+ANÁLISE: buffer, shader e programa devem ser criados quando a geometria ou o estado de renderização mudarem, não em cada chamada de frame. Dados que mudam usam buffer dinâmico; geometria estática usa armazenamento estático. Reutilizar um objeto reduz alocações e chamadas de driver.
+
+PEDIDO — objetos somem quando a aplicação perde o foco.
+ANÁLISE: o contexto WebGL pode ser perdido. Escute o evento de perda e impeça desenho enquanto não for restaurado. Recursos GPU precisam ser recriados a partir de dados CPU guardados. Um objeto WebGL antigo pode não ser válido depois da restauração.
+A aplicação deve comunicar que está recuperando o contexto em vez de apresentar uma tela vazia sem explicação.
+
+PEDIDO — memória cresce após trocar de cena.
+ANÁLISE: geometrias, texturas, buffers e programas têm ciclo de vida. Quando um recurso deixa de ser usado, libere-o. Uma referência JavaScript mantida em cache pode impedir coleta; um recurso GPU não desaparece apenas porque deixou de ser desenhado.
+Agrupe o encerramento de uma cena numa função de dispose. Evite destruir um recurso ainda compartilhado por outra cena.
+
+PEDIDO — muitos objetos repetem o mesmo material.
+ANÁLISE: agrupe por material e geometria quando possível. Instancing pode reduzir chamadas de desenho para objetos com estrutura compartilhada. O ganho precisa ser medido; uma estrutura instanciada complexa pode custar mais que poucos objetos separados.
+
+MÉTRICAS
+Registre quadro médio, percentil alto de tempo por quadro, número de draw calls, vértices, resolução interna e memória estimada. Não use apenas FPS médio: um pico de demora pode tornar a interação desagradável mesmo quando a média parece boa.
+Compare uma alteração por vez. Fixe a mesma cena, seed, câmera e resolução. Anote hardware e navegador usados.
+
+EXERCÍCIOS
+1. Explique a diferença entre tamanho CSS e drawing buffer.
+2. Proponha um ciclo de vida de recursos GPU.
+3. Descreva uma recuperação após perda de contexto.
+4. Escolha entre instancing e objetos separados e defina o que medir.
