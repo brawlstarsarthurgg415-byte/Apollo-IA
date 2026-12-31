@@ -356,6 +356,112 @@ def encode_documents(
     return encoded
 
 
+def encode_sft_documents(tok, documents, label: str) -> list[tuple[list[int], int]]:
+    """Encode prompt/answer pairs and return the first answer-token index for loss masking."""
+    encoded = []
+    for name, text, _raw_sha in documents:
+        for segment in split_sft_examples(text):
+            if "\nSaída completa:\n" not in segment:
+                raise ValueError(f"{label} example {name} is missing the exact answer marker.")
+            prompt, answer = segment.split("\nSaída completa:\n", 1)
+            if "\nPedido do usuário:\n" not in prompt or not prompt.split("\nPedido do usuário:\n", 1)[1].strip():
+                raise ValueError(f"{label} example {name} is missing the Studio user-request section.")
+            answer = answer.strip()
+            if not answer:
+                raise ValueError(f"{label} example {name} has an empty answer.")
+            prompt_ids = tok.encode(prompt + "\nSaída completa:\n", add_special_tokens=False)
+            answer_ids = tok.encode(answer, add_special_tokens=False)
+            ids = [1] + prompt_ids + answer_ids + [2]
+            answer_start = 1 + len(prompt_ids)
+            if answer_start >= len(ids) - 1:
+                raise ValueError(f"{label} example {name} has no answer tokens.")
+            encoded.append((ids, answer_start))
+    if not encoded:
+        raise ValueError(f"{label} split is empty after SFT encoding.")
+    return encoded
+
+
+def batch_sft(examples: list[tuple[list[int], int]], size: int, ctx: int, device: torch.device):
+    """Sample prompt-conditioned answer windows; prompt tokens are context, never loss targets."""
+    usable = [item for item in examples if len(item[0]) >= 2 and 1 <= item[1] < len(item[0])]
+    if not usable:
+        raise ValueError("No SFT example contains a non-empty answer.")
+    if size <= len(usable):
+        indexes = torch.randperm(len(usable))[:size].tolist()
+    else:
+        indexes = torch.randint(0, len(usable), (size,)).tolist()
+    x_rows, y_rows = [], []
+    for doc_index in indexes:
+        doc, answer_start = usable[doc_index]
+        span = min(ctx, len(doc) - 1)
+        max_start = max(0, len(doc) - span - 1)
+        min_start = max(0, answer_start - span)
+        start = int(torch.randint(min_start, max_start + 1, (1,)).item()) if max_start > min_start else min_start
+        chunk = doc[start:start + span + 1]
+        x_rows.append(chunk[:-1])
+        targets = chunk[1:]
+        y_rows.append([
+            token if start + offset + 1 >= answer_start else -100
+            for offset, token in enumerate(targets)
+        ])
+    padded_length = max(len(row) for row in x_rows)
+    x = torch.zeros((size, padded_length), dtype=torch.long, device=device)
+    y = torch.full((size, padded_length), -100, dtype=torch.long, device=device)
+    for index, (x_row, y_row) in enumerate(zip(x_rows, y_rows)):
+        x[index, :len(x_row)] = torch.tensor(x_row, dtype=torch.long, device=device)
+        y[index, :len(y_row)] = torch.tensor(y_row, dtype=torch.long, device=device)
+    if not bool((y != -100).any().item()):
+        raise ValueError("SFT batch contains no answer-token targets.")
+    return x, y
+
+
+def evaluate_sft_token_loss(
+    model: torch.nn.Module,
+    examples: list[tuple[list[int], int]],
+    context: int,
+    device: torch.device,
+    vocab_size: int,
+) -> tuple[float, int]:
+    """Evaluate every answer token and EOS deterministically; prompt labels are excluded."""
+    was_training = model.training
+    model.eval()
+    total_loss = 0.0
+    total_tokens = 0
+    target_chunk = max(1, context // 2)
+    try:
+        with torch.no_grad():
+            for document, answer_start in examples:
+                next_target = answer_start
+                while next_target < len(document):
+                    target_end = min(len(document) - 1, next_target + target_chunk - 1)
+                    target_count = target_end - next_target + 1
+                    input_start = max(0, next_target - (context - target_count))
+                    chunk = document[input_start:target_end + 1]
+                    if len(chunk) < 2:
+                        raise ValueError("SFT validation window has insufficient causal context.")
+                    values = torch.tensor(chunk, dtype=torch.long, device=device).unsqueeze(0)
+                    logits = model(values[:, :-1])
+                    labels = values[:, 1:]
+                    global_positions = torch.arange(input_start + 1, target_end + 1, dtype=torch.long, device=device)
+                    mask = global_positions >= next_target
+                    selected_logits = logits[:, mask, :]
+                    selected_labels = labels[:, mask]
+                    loss = F.cross_entropy(
+                        selected_logits.reshape(-1, vocab_size),
+                        selected_labels.reshape(-1),
+                        reduction="sum",
+                    )
+                    _require_finite_tensor(loss, "full SFT answer validation loss")
+                    total_loss += float(loss.item())
+                    total_tokens += int(selected_labels.numel())
+                    next_target = target_end + 1
+    finally:
+        model.train(was_training)
+    if total_tokens == 0:
+        raise ValueError("Independent SFT validation split has no answer tokens.")
+    return total_loss / total_tokens, total_tokens
+
+
 def batch(documents: list[list[int]], size: int, ctx: int, device: torch.device):
     """Sample variable-length chunks and right-pad ignored labels, preserving every short example."""
     usable = [doc for doc in documents if len(doc) >= 2]
@@ -645,6 +751,10 @@ def train(args) -> dict:
         raise ValueError("patience_steps and min_delta must be finite and non-negative.")
     sft_format = bool(getattr(args, "sft_format", False))
     sequence_format = SEQUENCE_FORMAT_SFT if sft_format else SEQUENCE_FORMAT_RAW
+    selection_metric = (
+        "full_deterministic_answer_only_validation_loss"
+        if sft_format else "full_deterministic_token_weighted_validation_loss"
+    )
     resume_lr_policy = getattr(args, "resume_lr_policy", "checkpoint")
     if resume_lr_policy not in {"checkpoint", "requested"}:
         raise ValueError("resume-lr-policy must be 'checkpoint' or 'requested'.")
@@ -746,8 +856,12 @@ def train(args) -> dict:
         config = ApolloConfig(tok.vocab_size, args.context, args.width, args.layers, args.heads, dropout)
         state = None
 
-    train_ids = encode_documents(tok, train_docs, args.context, "Training", sft_format=sft_format)
-    val_ids = encode_documents(tok, val_docs, args.context, "Validation", sft_format=sft_format)
+    if sft_format:
+        train_ids = encode_sft_documents(tok, train_docs, "Training")
+        val_ids = encode_sft_documents(tok, val_docs, "Validation")
+    else:
+        train_ids = encode_documents(tok, train_docs, args.context, "Training")
+        val_ids = encode_documents(tok, val_docs, args.context, "Validation")
     tok.save(tokenizer_path)
     base_model = ApolloLM(config).to(device)
     forward_model = (torch.nn.DataParallel(base_model, device_ids=plan.device_ids)
@@ -823,7 +937,10 @@ def train(args) -> dict:
     for step in range(start_step + 1, max_step + 1):
         actual_step = step
         optimizer.zero_grad(set_to_none=True)
-        x, y = batch(train_ids, args.batch_size, args.context, device)
+        x, y = (
+            batch_sft(train_ids, args.batch_size, args.context, device)
+            if sft_format else batch(train_ids, args.batch_size, args.context, device)
+        )
         logits = forward_model(x)
         loss = F.cross_entropy(logits.reshape(-1, config.vocab_size), y.reshape(-1), ignore_index=-100)
         _require_finite_tensor(loss, "training loss")
@@ -839,8 +956,10 @@ def train(args) -> dict:
         validation_due = step == start_step + 1 or step % args.log_every == 0 or step == max_step
         improved = False
         if validation_due:
-            validation_loss, validation_tokens = evaluate_token_loss(
-                base_model, val_ids, args.context, device, config.vocab_size
+            validation_loss, validation_tokens = (
+                evaluate_sft_token_loss(base_model, val_ids, args.context, device, config.vocab_size)
+                if sft_format else
+                evaluate_token_loss(base_model, val_ids, args.context, device, config.vocab_size)
             )
             last_validation_loss = validation_loss
             last_validation_tokens = validation_tokens
@@ -896,7 +1015,7 @@ def train(args) -> dict:
                     "mismatch": learning_rate_mismatch,
                 },
                 "weight_decay": weight_decay,
-                "selection_metric": "full_deterministic_token_weighted_validation_loss",
+                "selection_metric": selection_metric,
                 "best_validation_loss": best_validation_loss,
                 "best_step": best_step,
                 "patience_steps": patience_steps,
@@ -949,7 +1068,7 @@ def train(args) -> dict:
         "final_validation_loss": last_validation_loss,
         "validation_tokens_per_eval": last_validation_tokens,
         "validation_source": "full_deterministic_token_weighted_validation",
-        "selection_metric": "full_deterministic_token_weighted_validation_loss",
+        "selection_metric": selection_metric,
         "best_validation_loss": best_validation_loss,
         "best_checkpoint_step": best_step,
         "best_checkpoint_path": str(best_checkpoint_path),
