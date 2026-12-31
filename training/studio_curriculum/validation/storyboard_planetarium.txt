@@ -1,0 +1,6 @@
+VALIDAÇÃO INDEPENDENTE — VINHETA DE PLANETÁRIO
+Projeto: planetarium-short-ad-validation. Documento exclusivo de validação.
+O anúncio apresenta uma sessão educativa de planetário. Não prometa observações astronômicas reais ou eventos celestes que a sessão não mostra.
+A sequência pode estabelecer o domo, revelar uma constelação e terminar com data ou convite. A forma central e a tipografia precisam manter contraste. Uma pausa antes do encerramento pode reforçar o convite.
+Defina duração total e ordem das cenas. O texto deve caber no tempo de leitura. Evite repetir a mesma headline. Os dados do evento devem ser fornecidos pelo solicitante; se estiverem ausentes, use um espaço reservado em vez de inventar local ou horário.
+O storyboard é válido apenas se obedecer ao esquema JSON aceito. A saída precisa ser atribuída ao modelo, enquanto a renderização deve declarar as formas fixas usadas pela ferramenta. MP4 válido não prova que o roteiro é persuasivo.

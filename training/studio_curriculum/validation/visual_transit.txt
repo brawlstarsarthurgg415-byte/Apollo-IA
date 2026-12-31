@@ -1,0 +1,7 @@
+VALIDAÇÃO INDEPENDENTE — IDENTIDADE DE MAPA DE TRANSPORTE
+Projeto: transit-map-cover-validation. Documento exclusivo de validação.
+Uma capa de mapa de transporte precisa sugerir orientação e deslocamento sem se tornar o mapa completo. Linhas podem indicar rotas, nós representam conexões e uma forma focal mostra o ponto de partida.
+Não use nomes de bairros ou dados reais inventados. A composição deve permanecer clara sem depender de uma legenda extensa. Diferencie o título, a linha principal e as conexões secundárias por espessura, posição e contraste.
+O SVG deve usar grupos semânticos para título, linhas e nós. Mantenha a área segura e teste mentalmente um corte quadrado. Cor não deve ser o único sinal de distinção das linhas: formas ou rótulos ajudam.
+Uma rota pode ser desenhada com path e curvas. Junções precisam de espaço para não parecerem colisões. A legenda explica o significado das linhas, mas não deve replicar todas as informações do mapa.
+Requisitos: a composição deve sugerir mobilidade, o nome precisa ser legível, os nós devem parecer conectados e o desenho deve manter clareza em miniatura.

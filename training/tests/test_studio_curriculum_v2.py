@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class StudioCurriculumV3Tests(unittest.TestCase):
     def test_training_and_validation_have_distinct_projects(self):
         self.assertGreaterEqual(len(SPLITS["corpus"]), 9)
-        self.assertGreaterEqual(len(SPLITS["validation"]), 8)
+        self.assertGreaterEqual(len(SPLITS["validation"]), 9)
         train_projects = {row[2] for row in SPLITS["corpus"]}
         validation_projects = {row[2] for row in SPLITS["validation"]}
         self.assertEqual(len(train_projects), len(SPLITS["corpus"]))
@@ -31,7 +31,7 @@ class StudioCurriculumV3Tests(unittest.TestCase):
 
     def test_reference_mit_licenses_match_pinned_hashes(self):
         for source in REFERENCE_SOURCES:
-            path = ROOT.parent / "studio_curriculum" / "THIRD_PARTY_LICENSES" / Path(source["license_path"]).name
+            path = ROOT / "studio_curriculum" / "THIRD_PARTY_LICENSES" / Path(source["license_path"]).name
             data = path.read_bytes()
             self.assertEqual(hashlib.sha256(data).hexdigest(), source["license_sha256"])
             text = data.decode("utf-8")

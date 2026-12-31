@@ -39,6 +39,9 @@ SPLITS = {
         ("programming_dataflow.txt", "apollo-val-dataflow-v3", "urban-sensor-dataflow-validation-project"),
         ("visual_architecture.txt", "apollo-val-architecture-v3", "civic-pavilion-cover-validation-project"),
         ("storyboard_museum.txt", "apollo-val-museum-v3", "science-museum-ad-validation-project"),
+        ("programming_terrain.txt", "apollo-val-terrain-v3", "terrain-observatory-validation-project"),
+        ("visual_transit.txt", "apollo-val-transit-v3", "transit-map-cover-validation-project"),
+        ("storyboard_planetarium.txt", "apollo-val-planetarium-v3", "planetarium-ad-validation-project"),
     ),
 }
 

@@ -1,0 +1,9 @@
+VALIDAÇÃO INDEPENDENTE — VISUALIZADOR DE TERRENO
+Projeto: terrain-observatory-validation. Documento exclusivo de validação.
+Um terreno pode ser representado por uma grade de alturas. A posição XZ define a amostra e o valor Y representa elevação. Se a grade possui colunas e linhas, o índice linear deve respeitar a largura, não o total de amostras.
+Uma geometria indexada reutiliza vértices e contém triângulos. A normal de uma face pode ser calculada a partir do produto vetorial de duas arestas; uma normal mal orientada faz a luz parecer invertida.
+Se a câmera se aproxima do terreno, ajuste os planos de clipping e a escala do mundo. Se a geometria for atualizada, marque os atributos como alterados e recalcule limites quando necessário.
+A consulta de terreno pode interpolar quatro amostras vizinhas. Explique o comportamento nas bordas e o que acontece quando não existe dado naquela região.
+A malha pode conter buracos. Um índice inválido não deve ser convertido em altura zero sem uma política explícita. Uma textura de cor pode representar elevação, mas a legenda deve indicar os intervalos e unidades.
+O loop de animação não deve reconstruir toda a geometria quando apenas a câmera se move. Guarde os buffers e atualize apenas o estado que realmente mudou.
+Requisitos: explicar índices, alturas ausentes, normais, limites de clipping e atualização do viewport. Não execute o programa sem isolamento descartável.
