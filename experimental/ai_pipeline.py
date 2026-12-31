@@ -227,7 +227,7 @@ class ApolloStudioPipeline:
         roles=[
             ("programming","Você é o agente de programação Apollo. Retorne HTML completo com WebGL, geometria original, requestAnimationFrame e os controles pedidos. Sem rede, bibliotecas, fetch, eval ou Worker.",640,48,0.2),
             ("image","Você é o agente visual Apollo. Retorne SVG completo com viewBox, title, formas originais e headline. Sem script ou recursos externos.",320,48,0.25),
-            ("video","Agente de storyboard Apollo: JSON válido com title e 2 scenes; cada cena tem background, accent, headline, caption, shape e motion.",192,40,0.2)]
+            ("video","Agente de storyboard Apollo: JSON válido com title e 2 scenes; cada cena tem background, accent, headline, caption, shape e motion.",320,40,0.2)]
         for role,instructions,preferred_limit,minimum_limit,temperature in roles:
             event(role,"working",f"Agente {role} chamando o checkpoint Apollo.")
             previous=previous_outputs.get(role)
