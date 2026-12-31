@@ -84,6 +84,7 @@ class AIPipelineValidationTests(unittest.TestCase):
     def test_refinement_prompt_includes_previous_output_verbatim_and_never_truncates_it(self):
         pipeline = ApolloStudioPipeline.__new__(ApolloStudioPipeline)
         pipeline.model = FakeModel()
+        pipeline.model.config.context = 1024
         previous = "PREVIOUS_OUTPUT_START\n" + ("old-code-fragment " * 24) + "\nPREVIOUS_OUTPUT_END"
         prompt, fit = pipeline._fit_prompt(
             "Revise o documento HTML completo.",
@@ -98,10 +99,23 @@ class AIPipelineValidationTests(unittest.TestCase):
         self.assertTrue(fit["user_prompt_truncated"])
         self.assertLessEqual(fit["prompt_tokens"], fit["context_limit"])
 
+    def test_refinement_fails_explicitly_if_full_previous_output_cannot_fit(self):
+        pipeline = ApolloStudioPipeline.__new__(ApolloStudioPipeline)
+        pipeline.model = FakeModel()
+        previous = "X" * 900
+        with self.assertRaisesRegex(ValueError, "texto anterior foi preservado integralmente"):
+            pipeline._fit_prompt(
+                "Revise.",
+                "pedido",
+                previous_output=previous,
+                source_run_id="baseline-too-large",
+            )
+
     def test_refinement_trace_records_the_exact_previous_role_output(self):
         with tempfile.TemporaryDirectory() as temp:
             pipeline = ApolloStudioPipeline.__new__(ApolloStudioPipeline)
             pipeline.model = FakeModel()
+            pipeline.model.config.context = 1024
             pipeline.lock = threading.Lock()
             pipeline.checkpoint = str(pipeline.model.checkpoint_path)
             previous = {
