@@ -1,0 +1,46 @@
+CURRÍCULO APOLLO — LANÇAMENTO DE PRODUTO E CHAMADA PARA AÇÃO
+Projeto: anúncio de uma mesa digital de desenho. Autoria original assistida por IA, MIT Apollo; sem revisão humana independente.
+Referência temporal: Motion Canvas, commit fixado em SOURCES.md. Nenhuma cena pronta foi copiada.
+
+PEDIDO — roteiro curto para lançar uma mesa de desenho digital.
+DECISÕES: a campanha deve mostrar o benefício que já existe, e não prometer recursos futuros. Uma headline chama atenção; a caption acrescenta contexto; a última cena orienta uma ação. Evite inventar avaliações, clientes ou números.
+A primeira cena pode criar curiosidade com o traço inicial. A segunda pode revelar a superfície de trabalho. A última pode apresentar uma chamada para experimentar. Cada quadro tem função diferente.
+O movimento deve ter propósito: um traço pode surgir ao longo de um percurso; a câmera pode aproximar; o título final pode permanecer estável. Não mova tudo simultaneamente.
+
+FORMATO
+O Apollo Studio aceita JSON com title e scenes. Cada cena escolhe background, accent, headline, caption, shape e motion. As formas disponíveis são bird, gate, orb e star. Os movimentos disponíveis são pulse, rise e slide. A Apollo deve decidir os valores. O renderer apenas converte esses campos em primitivas disponíveis.
+Exemplo de uma campanha de outro tema:
+~~~json
+{
+  "title": "Coleção de traços",
+  "scenes": [
+    {
+      "background": "#151B32",
+      "accent": "#F2B85C",
+      "headline": "Comece com uma linha",
+      "caption": "Transforme a ideia em desenho",
+      "shape": "star",
+      "motion": "slide"
+    },
+    {
+      "background": "#203A52",
+      "accent": "#68D6C5",
+      "headline": "Dê forma ao projeto",
+      "caption": "Experimente a mesa digital",
+      "shape": "orb",
+      "motion": "pulse"
+    }
+  ]
+}
+~~~
+O exemplo demonstra campos e ritmo sobre outro produto. Não deve ser reciclado como anúncio final.
+
+PEDIDO — incluir locução.
+Se a aplicação não gera voz, registre o texto de locução como roteiro separado e não declare que existe áudio. Se a pessoa precisa de um anúncio mudo, escolha texto e movimento que comuniquem sem som.
+A duração de cada cena precisa permitir leitura. O encerramento pode permanecer estático por mais tempo para a chamada ser percebida.
+
+EXERCÍCIOS
+1. Escreva uma promessa honesta para um produto cujas funções foram fornecidas.
+2. Crie um arco de três cenas sem repetir headline.
+3. Diga qual movimento representa criação e qual representa encerramento.
+4. Registre o que o renderer adiciona e o que a Apollo decidiu.

@@ -1,0 +1,8 @@
+VALIDAÇÃO INDEPENDENTE — VISUALIZADOR DE SENSORES URBANOS
+Projeto: urban-sensor-dataflow-validation. Documento de validação, fora do treino.
+Um painel de sensores recebe leituras com timestamp, posição e valor. A camada de dados deve validar unidade, faixa e tempo antes de atualizar a cena. Um registro sem timestamp não deve ser ordenado arbitrariamente sem uma política explícita.
+A geometria pode representar cada sensor como um ponto. A cor pode mapear uma faixa, mas o valor numérico precisa continuar disponível em texto para acessibilidade. Se a leitura estiver ausente, mostre "sem dado" e não a converta silenciosamente em zero.
+Uma série temporal precisa preservar a ordem cronológica. Para desenhar uma janela recente, calcule o intervalo de tempo e filtre leituras antigas. Evite remover entradas enquanto outro componente ainda as referencia.
+O sistema deve distinguir dados recebidos, dados validados e dados exibidos. Um ponto colorido na tela não prova que a leitura é atual.
+Se duas fontes enviarem a mesma leitura, defina se a política é deduplicar, manter ambas ou sinalizar conflito. Não some unidades diferentes sem conversão. Uma leitura atrasada não deve sobrescrever silenciosamente a mais recente.
+Requisitos de revisão: explicar a unidade, o tratamento de leituras ausentes, a ordenação temporal e a associação entre posição do sensor e elemento visual.

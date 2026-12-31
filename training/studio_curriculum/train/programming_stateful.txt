@@ -1,0 +1,33 @@
+CURRÍCULO APOLLO — SIMULAÇÃO ORIENTADA A EVENTOS
+Projeto: controlador de uma estufa automatizada. Autoria original assistida por IA, MIT Apollo; sem revisão humana independente.
+
+PEDIDO — controlar ventilação, iluminação e irrigação numa visualização 3D.
+DECISÕES: separe o estado do mundo dos eventos. Um sensor publica uma leitura; um controlador valida a leitura; a simulação altera o estado; o renderer mostra o resultado. Não deixe a animação alterar diretamente os dados de entrada.
+Cada dispositivo precisa de estado e timestamp da última atualização. Se uma leitura estiver vencida, indique dados desatualizados. Não invente um valor novo para esconder a ausência de dados.
+
+EXEMPLO — reducer simples:
+~~~javascript
+function reduce(state, event) {
+  if (event.type === "SENSOR_READING") {
+    if (!Number.isFinite(event.value)) return state;
+    return { ...state, lastReading: event.value, updatedAt: event.time };
+  }
+  if (event.type === "PAUSE") return { ...state, paused: true };
+  if (event.type === "RESUME") return { ...state, paused: false };
+  return state;
+}
+~~~
+Uma função pura facilita o teste: com o mesmo estado e evento, o resultado deve ser igual. O renderer só recebe o estado atualizado.
+
+PEDIDO — o usuário muda o modo enquanto a simulação está pausada.
+DECISÕES: defina se a mudança é armazenada para aplicação futura ou se o comando é recusado. Mostre o resultado na interface. Não deixe um controle visual indicar "ativo" quando o estado real ainda é "pausado".
+
+PEDIDO — eventos chegam fora de ordem.
+DECISÕES: compare timestamp ou número de sequência. Uma leitura antiga não deve sobrescrever uma nova. A regra de desempate precisa ser explícita.
+Se o evento foi descartado, registre a razão sem salvar informação privada.
+
+EXERCÍCIOS
+1. Descreva o fluxo sensor-controlador-simulação-renderer.
+2. Diferencie estado atual, evento e histórico.
+3. Crie uma transição válida de PAUSED para RUNNING.
+4. Explique como tratar duas leituras fora de ordem.

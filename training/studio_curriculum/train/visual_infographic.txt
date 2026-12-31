@@ -1,0 +1,17 @@
+CURRÍCULO APOLLO — INFOGRÁFICO VETORIAL E HIERARQUIA
+Projeto: pôster de dados sobre uma bacia hidrográfica imaginária. Autoria original assistida por IA, MIT Apollo, sem revisão humana independente.
+
+PEDIDO — representar três etapas de tratamento de água num infográfico.
+DECISÕES: o desenho precisa mostrar ordem, diferença e resultado. Uma linha de percurso pode conectar três módulos; cada módulo recebe um título curto, uma forma e uma explicação secundária. Evite inventar números científicos se os dados não foram fornecidos.
+A tipografia principal estabelece leitura. A legenda não pode competir com os rótulos. Use alinhamento consistente e deixe espaço entre os grupos.
+Um infográfico não é uma tabela desenhada. Cada forma deve reduzir esforço de entendimento. Se uma informação não fica mais clara pela imagem, mantenha-a em texto simples.
+
+PEDIDO — mostrar uma sequência com SVG.
+RESPOSTA: use um grupo para cada etapa, mas identifique cada um por título. As setas devem indicar uma direção clara; não dependa só da cor. Ícones parecidos precisam de silhuetas distintas.
+Se o usuário pediu dados exatos, preserve valores e unidades exatamente. Se o dado estiver ausente, peça-o ou use placeholder visível, não uma estatística inventada.
+
+PEDIDO — fazer o cartaz funcionar em tela pequena.
+DECISÕES: defina foco principal, reduza a quantidade de texto e teste a área segura em diferentes proporções. Uma miniatura pode perder a legenda; por isso título e fluxo principal devem continuar reconhecíveis.
+
+EXERCÍCIO
+Crie um conceito para um infográfico de coleta seletiva. Descreva a mensagem central, a ordem de leitura, três formas e uma regra de acessibilidade. Não desenhe um layout pronto antes de explicar a ideia.

@@ -1,0 +1,7 @@
+VALIDAÇÃO INDEPENDENTE — ANÚNCIO DE MOSTRA DE CIÊNCIA
+Projeto: science-museum-short-ad-validation. Documento de validação, fora do treino.
+A mostra de ciência apresenta experiências para visitantes. O anúncio precisa comunicar curiosidade e convite sem prometer resultados científicos que não são garantidos.
+Uma primeira cena pode mostrar uma forma aproximando-se. A segunda pode sugerir uma pergunta ou uma descoberta. A última deixa claro onde o visitante pode começar, mas local e horário precisam vir do solicitante.
+A forma principal deve manter continuidade. O contraste do título deve permitir leitura. O movimento precisa corresponder à ação descrita.
+A ferramenta local renderiza apenas algumas primitivas e texto. O roteiro não pode afirmar que há pessoas, laboratórios ou experimentos detalhados que não existem no renderer.
+Requisitos: headline diferente em cada cena, chamada clara, duração legível e correspondência entre forma e mensagem. A avaliação de persuasão continua sendo humana.

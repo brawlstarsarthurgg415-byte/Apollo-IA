@@ -4,38 +4,53 @@ import unittest
 from pathlib import Path
 
 from apollo.dataset import risk_findings
+from prepare_studio_curriculum import REFERENCE_SOURCES, SPLITS
 from train import _evaluation_overlap_candidates
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class StudioCurriculumV2Tests(unittest.TestCase):
-    def test_fundamentals_task_is_independent_and_excluded_from_corpus(self):
-        task_path = ROOT / "evaluation" / "fundamentals_tasks.jsonl"
-        rows = [json.loads(line) for line in task_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-        self.assertEqual(len(rows), 1)
-        row = rows[0]
-        self.assertEqual(row["split"], "evaluation")
-        self.assertIn("Núcleo Orbital", row["prompt"])
-        self.assertNotIn("Flappy Bird", row["prompt"])
-        self.assertTrue(row["acceptance_criteria"])
+class StudioCurriculumV3Tests(unittest.TestCase):
+    def test_training_and_validation_have_distinct_projects(self):
+        self.assertGreaterEqual(len(SPLITS["corpus"]), 9)
+        self.assertGreaterEqual(len(SPLITS["validation"]), 8)
+        train_projects = {row[2] for row in SPLITS["corpus"]}
+        validation_projects = {row[2] for row in SPLITS["validation"]}
+        self.assertEqual(len(train_projects), len(SPLITS["corpus"]))
+        self.assertEqual(len(validation_projects), len(SPLITS["validation"]))
+        self.assertFalse(train_projects & validation_projects)
 
-    def test_all_curriculum_documents_pass_the_privacy_heuristic(self):
+    def test_every_curriculum_file_passes_privacy_heuristic(self):
         curriculum = ROOT / "studio_curriculum"
-        for split in ("train", "validation"):
-            for role in ("programming", "visual", "storyboard"):
-                path = curriculum / split / f"{role}.txt"
-                findings = risk_findings(path.read_text(encoding="utf-8"))
-                self.assertEqual(findings, [], msg=f"{path}: {findings}")
+        for split, entries in (("train", SPLITS["corpus"]), ("validation", SPLITS["validation"])):
+            for filename, _source_id, _project in entries:
+                path = curriculum / split / filename
+                self.assertTrue(path.is_file(), str(path))
+                self.assertEqual(risk_findings(path.read_text(encoding="utf-8")), [], msg=str(path))
 
-    def test_trainer_flags_fundamentals_prompt_if_accidentally_added_to_training(self):
-        task_path = ROOT / "evaluation" / "fundamentals_tasks.jsonl"
-        row = json.loads(task_path.read_text(encoding="utf-8").splitlines()[0])
-        content = " ".join([row["prompt"]] + [str(item) for item in row["acceptance_criteria"]])
-        candidate = [("accidental-leak.txt", content, hashlib.sha256(content.encode("utf-8")).hexdigest())]
-        matches = _evaluation_overlap_candidates(candidate)
-        self.assertTrue(any(match[0] == "accidental-leak.txt" and match[1] == row["task_id"] for match in matches))
+    def test_reference_mit_licenses_match_pinned_hashes(self):
+        for source in REFERENCE_SOURCES:
+            path = ROOT.parent / "studio_curriculum" / "THIRD_PARTY_LICENSES" / Path(source["license_path"]).name
+            data = path.read_bytes()
+            self.assertEqual(hashlib.sha256(data).hexdigest(), source["license_sha256"])
+            text = data.decode("utf-8")
+            self.assertIn(source["copyright_marker"], text)
+            self.assertIn("Permission is hereby granted", text)
+            self.assertIn("THE SOFTWARE IS PROVIDED", text)
+
+    def test_final_tasks_are_flagged_if_leaked_into_training(self):
+        for name in ("fundamentals_tasks.jsonl", "studio_tasks.jsonl", "code_tasks.jsonl"):
+            path = ROOT / "evaluation" / name
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                self.assertEqual(row["split"], "evaluation")
+                content = " ".join([row.get("prompt", "")] + [str(x) for x in row.get("acceptance_criteria", [])])
+                candidate = [("accidental-leak.txt", content, hashlib.sha256(content.encode("utf-8")).hexdigest())]
+                matches = _evaluation_overlap_candidates(candidate)
+                self.assertTrue(any(match[0] == "accidental-leak.txt" and match[1] == row["task_id"] for match in matches))
 
 
 if __name__ == "__main__":

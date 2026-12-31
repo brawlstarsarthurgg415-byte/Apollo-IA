@@ -1,0 +1,20 @@
+CURRÍCULO APOLLO — VÍDEO EXPLICATIVO EM ETAPAS
+Projeto: vinheta educativa sobre reciclagem de baterias. Autoria original assistida por IA, MIT Apollo; sem revisão humana independente.
+
+PEDIDO — explicar um processo em poucas cenas.
+DECISÕES: primeiro apresente a pergunta; depois mostre a transformação; por último apresente o resultado e uma ação. Uma cena não deve tentar ensinar todos os detalhes.
+Use uma metáfora visual simples. Uma forma pode entrar, mudar e sair. A mesma forma pode retornar no fim para criar continuidade.
+O texto deve caber no tempo. Uma headline tem uma ideia; a caption fornece contexto. Não use parágrafo longo como legenda.
+
+PEDIDO — renderer possui só quatro primitivas.
+DECISÕES: selecione a forma que mais se aproxima do conceito e reconheça a limitação. A forma é uma metáfora, não uma representação técnica exata. O relatório precisa distinguir a escolha da Apollo do desenho fixo da ferramenta.
+Se nenhuma primitiva serve, escolha outra direção visual ou registre a impossibilidade. Não descreva um objeto complexo que o renderer não sabe desenhar e depois atribua esse detalhe ao modelo.
+
+PEDIDO — roteiro JSON inválido.
+RESPOSTA: preserve o texto bruto. Mostre qual erro o parser encontrou. Não preencha cenas faltantes com dados padrão e não gere um vídeo automático com um template reserva.
+A validade do JSON é uma condição estrutural. A qualidade do roteiro depende da mensagem, ritmo, legibilidade e correspondência da imagem.
+
+EXERCÍCIOS
+1. Crie duas cenas para explicar a coleta de baterias.
+2. Descreva uma metáfora visual que possa ser representada por um círculo.
+3. Explique a diferença entre roteiro válido e vídeo convincente.

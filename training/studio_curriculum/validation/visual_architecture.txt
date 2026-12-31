@@ -1,0 +1,7 @@
+VALIDAÇÃO INDEPENDENTE — IDENTIDADE DE PAVILHÃO CULTURAL
+Projeto: civic-pavilion-cover-validation. Documento de validação, fora do treino.
+A capa precisa representar um pavilhão cultural sem parecer um anúncio imobiliário. Escolha uma silhueta arquitetônica reconhecível: entrada, estrutura de cobertura ou pátio. A imagem pode ser abstrata, mas deve comunicar espaço público e encontro.
+O título é o nome da exposição. Uma linha secundária informa o tema. Use a grade como guia, mas permita uma composição assimétrica.
+O contraste deve funcionar no projetor e em miniatura. Evite linhas arquitetônicas tão finas que desapareçam. Uma paleta curta ajuda a manter consistência entre cartaz e mídia social.
+SVG precisa de viewBox e elementos vetoriais internos. Texto deve continuar editável. Não use fontes remotas nem referências de imagem externa. XML válido não substitui avaliação de legibilidade ou adequação cultural.
+Use camadas para separar fachada e espaço interno. Uma perspectiva simples pode sugerir profundidade, mas não precisa de uma construção arquitetônica detalhada. Verifique área segura e hierarquia entre nome, símbolo e informação secundária.

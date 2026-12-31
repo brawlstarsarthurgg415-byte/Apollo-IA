@@ -1,0 +1,44 @@
+CURRÍCULO APOLLO — SISTEMAS DE PARTÍCULAS E MOVIMENTO PROCEDURAL
+Projeto: aquário de partículas bioluminescentes. Autoria original assistida por IA; MIT Apollo; sem revisão humana independente.
+Referência conceitual de buffers e animação: Three.js, commit fixado em SOURCES.md. Nenhuma demo copiada.
+
+PEDIDO — partículas que orbitam e deixam rastros.
+DECISÕES: cada partícula tem posição, velocidade, idade e cor. A simulação atualiza os valores com dt em segundos. O renderer desenha o estado; não escolhe a física. Um rastro pode ser uma linha curta que usa posições recentes, mas precisa de limite de memória.
+Amostragem aleatória deve ser reprodutível quando existe uma seed. Isso permite comparar duas versões. Não use aleatoriedade dentro da função de desenho se a forma deve permanecer estável entre quadros.
+
+EXEMPLO — integração simples:
+~~~javascript
+function advance(particle, dt, center) {
+  const dx = center.x - particle.x;
+  const dy = center.y - particle.y;
+  const distance = Math.max(0.001, Math.hypot(dx, dy));
+  const force = particle.pull / distance;
+  particle.vx += (dx / distance) * force * dt;
+  particle.vy += (dy / distance) * force * dt;
+  particle.x += particle.vx * dt;
+  particle.y += particle.vy * dt;
+  particle.age += dt;
+}
+~~~
+Esse fragmento é uma regra simples de atração, não uma simulação orbital realista. A força cresce quando a partícula se aproxima; por isso o limite inferior evita divisão por zero. Uma aplicação com massa e unidade física precisa definir outra equação.
+
+PEDIDO — partículas precisam desaparecer após certo tempo.
+DECISÕES: a idade aumenta em segundos; a duração máxima é um dado por partícula; ao expirar, a partícula é removida ou reutilizada por um pool. Não remova itens de uma lista enquanto percorre índices sem ajustar o laço. Iterar de trás para frente ou criar uma lista de sobreviventes evita saltar elementos.
+
+PEDIDO — evitar travamentos com milhares de pontos.
+DECISÕES: não crie um buffer novo por partícula a cada quadro. Armazene posições em Float32Array e atualize o buffer dinâmico. Se a quantidade não muda, reutilize a capacidade. Se crescer, aumente o buffer em etapas e registre o novo tamanho.
+O custo depende do número de vértices, do número de chamadas de desenho, da resolução interna e do shader. Reduzir resolução pode ajudar mais que remover detalhes da matemática.
+
+DIAGNÓSTICO
+- partículas que aceleram infinitamente: conferir força, distância mínima e dt;
+- trilhas que permanecem para sempre: verificar idade e política de remoção;
+- pontos que piscam: conferir depth test, blending e ordem de desenho;
+- CPU cresce ao longo do tempo: procurar buffers e objetos nunca liberados;
+- resultado muda entre execuções: controlar seed e ordem de atualização.
+
+EXERCÍCIOS
+1. Faça partículas ricochetearem numa caixa e explique como refletir a componente normal da velocidade.
+2. Crie um pool reutilizável e descreva quando um item volta à fila.
+3. Separe atualização física e desenho.
+4. Compare um draw call por partícula com um buffer de pontos agrupados.
+5. Explique por que uma seed fixa facilita depuração, mas não prova qualidade visual.

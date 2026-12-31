@@ -24,11 +24,21 @@ SPLITS = {
         ("programming", "apollo-studio-train-programming-v1", "apollo-studio-train-programming-project"),
         ("visual", "apollo-studio-train-visual-v1", "apollo-studio-train-visual-project"),
         ("storyboard", "apollo-studio-train-storyboard-v1", "apollo-studio-train-storyboard-project"),
+        ("programming_particles.txt", "apollo-train-particles-v3", "bioluminescent-aquarium-training-project"),
+        ("programming_performance.txt", "apollo-train-performance-v3", "weather-station-panel-training-project"),
+        ("programming_stateful.txt", "apollo-train-stateful-v3", "automated-greenhouse-training-project"),
+        ("visual_infographic.txt", "apollo-train-infographic-v3", "water-cycle-infographic-training-project"),
+        ("visual_accessibility.txt", "apollo-train-accessibility-v3", "botanical-garden-signage-training-project"),
+        ("storyboard_launch.txt", "apollo-train-launch-v3", "digital-drawing-table-campaign-training-project"),
+        ("storyboard_explainer.txt", "apollo-train-explainer-v3", "battery-recycling-explainer-training-project"),
     ),
     "validation": (
         ("programming", "apollo-studio-validation-programming-v1", "apollo-studio-validation-programming-project"),
         ("visual", "apollo-studio-validation-visual-v1", "apollo-studio-validation-visual-project"),
         ("storyboard", "apollo-studio-validation-storyboard-v1", "apollo-studio-validation-storyboard-project"),
+        ("programming_dataflow.txt", "apollo-val-dataflow-v3", "urban-sensor-dataflow-validation-project"),
+        ("visual_architecture.txt", "apollo-val-architecture-v3", "civic-pavilion-cover-validation-project"),
+        ("storyboard_museum.txt", "apollo-val-museum-v3", "science-museum-ad-validation-project"),
     ),
 }
 
@@ -42,6 +52,79 @@ def _verify_license() -> tuple[bytes, str]:
     if "THE SOFTWARE IS PROVIDED" not in text:
         raise ValueError("The MIT warranty disclaimer is missing.")
     return content, hashlib.sha256(content).hexdigest()
+
+
+REFERENCE_SOURCES = (
+    {
+        "project": "mrdoob/three.js",
+        "revision": "88a99efe17046e89692d1fc35299628a79a994d8",
+        "license": "MIT",
+        "license_path": "training/studio_curriculum/THIRD_PARTY_LICENSES/THREEJS-MIT.txt",
+        "license_sha256": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
+        "copyright_marker": "Copyright © 2010-2026 three.js authors",
+        "repository": "https://github.com/mrdoob/three.js",
+        "commit_url": "https://github.com/mrdoob/three.js/commit/88a99efe17046e89692d1fc35299628a79a994d8",
+        "files": {
+            "examples/webgl_animation_keyframes.html": "53bd066f80f652fe18cc89fb5fee8bb2d27ff886",
+            "examples/webgl_interactive_cubes.html": "cd582ce98660e87770202132cb808fc8bd356c37",
+            "examples/webgl_geometry_shapes.html": "4af1760097187941479b3a574cc61563a82c96c9",
+            "examples/webgl_lights_hemisphere.html": "468332740b9c45d2fa311c93e98d1f42988317f1",
+        },
+        "use": "conceitos de tempo de animação, raycasting, geometria, câmera e iluminação; nenhum arquivo upstream foi copiado",
+    },
+    {
+        "project": "phaserjs/phaser",
+        "revision": "f23171b8caf432b53c2600fe4bfdb40a608ea08e",
+        "license": "MIT",
+        "license_path": "training/studio_curriculum/THIRD_PARTY_LICENSES/PHASER-MIT.txt",
+        "license_sha256": "6a1f3ef386ec4f48d3ad25f61469afc004ddfb2b6598e5af1e0f79933f9d4c8d",
+        "copyright_marker": "Copyright (c) 2026 Richard Davey, Phaser Studio Inc.",
+        "repository": "https://github.com/phaserjs/phaser",
+        "commit_url": "https://github.com/phaserjs/phaser/commit/f23171b8caf432b53c2600fe4bfdb40a608ea08e",
+        "files": {
+            "src/physics/arcade/components/Velocity.js": "211d97a3c583083eafda291a0c8d32755bf61bc3",
+            "src/physics/arcade/components/Acceleration.js": "12b06e1be959b7fbe18d504b59c4dd35404301ff",
+            "src/physics/arcade/components/Gravity.js": "c37fed61bc0c07f3ce7bad82417c22e8b6d4efb4",
+            "src/physics/arcade/components/Bounce.js": "7b2f771fc388b2ffa89269e8dbd8b4802aa5a40c",
+        },
+        "use": "conceitos gerais de velocidade, aceleração, gravidade e restituição; Phaser é um framework 2D",
+    },
+    {
+        "project": "motion-canvas/motion-canvas",
+        "revision": "7b91435c301d530351dcf5ebb91dd139c002e405",
+        "license": "MIT",
+        "license_path": "training/studio_curriculum/THIRD_PARTY_LICENSES/MOTION-CANVAS-MIT.txt",
+        "license_sha256": "b3f12201916c5d478263cd210cf17f3d0c007d03bd574e0b77cac6307953068e",
+        "copyright_marker": "Copyright (c) 2022 motion-canvas",
+        "repository": "https://github.com/motion-canvas/motion-canvas",
+        "commit_url": "https://github.com/motion-canvas/motion-canvas/commit/7b91435c301d530351dcf5ebb91dd139c002e405",
+        "files": {
+            "packages/core/src/flow/sequence.ts": "853e6bcea82ba8842409f3747bb619f40b542052",
+            "packages/core/src/transitions/fadeTransition.ts": "99116ecea306486e4b5a5617b5db88ba4e65cd52",
+            "packages/core/src/tweening/interpolationFunctions.ts": "4c9cbcb5f530e8dc06cb656d418c630c07cf5120",
+        },
+        "use": "conceitos de sequência temporal, transição e interpolação; nenhum código ou asset foi copiado",
+    },
+)
+
+def _verify_reference_licenses() -> list[dict]:
+    verified = []
+    for source in REFERENCE_SOURCES:
+        license_path = REPOSITORY_ROOT / source["license_path"]
+        content = read_regular_file(license_path, 100_000)
+        license_text = content.decode("utf-8", errors="strict")
+        digest = hashlib.sha256(content).hexdigest()
+        if digest != source["license_sha256"]:
+            raise ValueError(f"MIT license hash mismatch for {source['project']}.")
+        if source["copyright_marker"] not in license_text:
+            raise ValueError(f"MIT license copyright marker missing for {source['project']}.")
+        if "Permission is hereby granted" not in license_text or "THE SOFTWARE IS PROVIDED" not in license_text:
+            raise ValueError(f"MIT grant/disclaimer missing for {source['project']}.")
+        verified.append({
+            **source,
+            "license_verified": True,
+        })
+    return verified
 
 
 def _validate_revision(value: str) -> str:
@@ -65,12 +148,7 @@ def _validate_revision(value: str) -> str:
 def prepare(revision: str) -> dict:
     revision = _validate_revision(revision)
     _license_bytes, license_sha = _verify_license()
-    reference_license_path = CURRICULUM_ROOT / "THIRD_PARTY_LICENSES" / "THREEJS-MIT.txt"
-    reference_license = read_regular_file(reference_license_path, 100_000)
-    reference_license_text = reference_license.decode("utf-8", errors="strict")
-    if "MIT License" not in reference_license_text or "Copyright © 2010-2026 three.js authors" not in reference_license_text:
-        raise ValueError("The pinned Three.js reference MIT license does not match the audited source.")
-    reference_license_sha = hashlib.sha256(reference_license).hexdigest()
+    verified_references = _verify_reference_licenses()
     summary = {
         "status": "prepared_original_project_curriculum",
         "origin_type": "project_authored",
@@ -79,15 +157,7 @@ def prepare(revision: str) -> dict:
         "license_path": "training/studio_curriculum/LICENSE",
         "license_sha256": license_sha,
         "third_party_sources": 0,
-        "conceptual_reference_sources": [{
-            "project": "mrdoob/three.js",
-            "revision": "88a99efe17046e89692d1fc35299628a79a994d8",
-            "license": "MIT",
-            "license_path": "training/studio_curriculum/THIRD_PARTY_LICENSES/THREEJS-MIT.txt",
-            "license_sha256": reference_license_sha,
-            "documentation": "https://github.com/mrdoob/three.js/blob/88a99efe17046e89692d1fc35299628a79a994d8/docs/llms-full.txt",
-            "use": "conceptual reference only; no upstream code, prose, or assets copied into the corpus",
-        }],
+        "conceptual_reference_sources": verified_references,
         "human_reviewed": False,
         "maintainer_scope_approved": True,
         "approval_basis": APPROVAL_BASIS,
@@ -99,8 +169,9 @@ def prepare(revision: str) -> dict:
         destination_root.mkdir(parents=True, exist_ok=True)
         rows = []
         entry_summaries = []
-        for role, source_id, project in entries:
-            source_relative = Path("training/studio_curriculum") / split.replace("corpus", "train") / f"{role}.txt"
+        for filename, source_id, project in entries:
+            role = Path(filename).stem
+            source_relative = Path("training/studio_curriculum") / split.replace("corpus", "train") / filename
             source_path = REPOSITORY_ROOT / source_relative
             source_bytes = read_regular_file(source_path, 1_000_000)
             source_text = source_bytes.decode("utf-8", errors="strict")
@@ -128,7 +199,7 @@ def prepare(revision: str) -> dict:
                 "source_path": source_relative.as_posix(),
                 "license_path": "training/studio_curriculum/LICENSE",
                 "license_sha256": license_sha,
-                "authorship": "AI-assisted original instructional examples drafted for Apollo IA; concepts checked against pinned Three.js documentation, but no upstream code, prose, or assets copied. Not independently human-reviewed.",
+                "authorship": "AI-assisted original instructional content prepared for Apollo IA; technical concepts checked against pinned MIT references, but no upstream code, prose, demos, artwork, models, textures or assets copied. Not independently human-reviewed.",
                 "approval_basis": APPROVAL_BASIS,
                 "origin_revision": revision,
                 "maintainer_scope_approved": True,
