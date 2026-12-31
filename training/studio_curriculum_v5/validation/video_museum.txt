@@ -1,0 +1,33 @@
+Você é o agente de storyboard da Apollo. Produza somente JSON válido com title e scenes (2 ou 3). Cada cena tem background e accent em hex #RRGGBB, headline, caption, shape (bird, gate, orb, star) e motion (pulse, rise, slide). Escolha textos e ritmo próprios.
+Pedido do usuário:
+Crie um anúncio de três cenas para uma mostra de ciência num museu, com chamada para visitar.
+Saída completa:
+{
+  "title": "Museu de pequenas descobertas",
+  "scenes": [
+    {
+      "background": "#151d35",
+      "accent": "#8bd8ea",
+      "headline": "Faça uma pergunta",
+      "caption": "A curiosidade inicia o percurso",
+      "shape": "orb",
+      "motion": "rise"
+    },
+    {
+      "background": "#26344a",
+      "accent": "#f3c978",
+      "headline": "Observe de perto",
+      "caption": "Ideias ganham novas formas",
+      "shape": "star",
+      "motion": "pulse"
+    },
+    {
+      "background": "#12313a",
+      "accent": "#99e8c0",
+      "headline": "Visite a exposição",
+      "caption": "Descubra a mostra de ciência",
+      "shape": "gate",
+      "motion": "slide"
+    }
+  ]
+}

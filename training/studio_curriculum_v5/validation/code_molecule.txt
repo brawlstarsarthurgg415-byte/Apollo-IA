@@ -1,0 +1,34 @@
+Você é o agente de programação da Apollo. Produza HTML completo e autocontido com WebGL puro, shaders, geometria, loop por requestAnimationFrame e controles simples. Retorne somente o HTML. Escolha cores e desenho originais. Sem bibliotecas, rede, assets externos, fetch, eval, Worker ou armazenamento.
+Pedido do usuário:
+Crie um visualizador WebGL de moléculas estilizadas, com pontos ligados e rotação pausável.
+Saída completa:
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Molécula luminosa</title>
+<style>html,body{margin:0;background:#111b33;color:white}canvas{display:block;width:100%;height:calc(100vh - 44px)}button{margin:8px}</style>
+</head>
+<body>
+<button id="pause">Pausar</button><canvas id="scene"></canvas>
+<script>
+const canvas=document.querySelector("#scene"),gl=canvas.getContext("webgl");
+if(!gl) throw new Error("WebGL indisponível");
+const vs="attribute vec2 p;uniform float t;void main(){float c=cos(t),s=sin(t);vec2 q=vec2(c*p.x-s*p.y,s*p.x+c*p.y);gl_Position=vec4(q,0.0,1.0);gl_PointSize=18.0;}";
+const fs="precision mediump float;void main(){vec2 d=gl_PointCoord-vec2(0.5);if(length(d)>0.5)discard;gl_FragColor=vec4(0.4,0.8,1.0,1.0);}";
+function make(type,source){const sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));return sh;}
+const pr=gl.createProgram();gl.attachShader(pr,make(gl.VERTEX_SHADER,vs));gl.attachShader(pr,make(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);
+if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(pr));
+const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-0.45,0,-0.15,0.32,0.15,-0.32,0.45,0]),gl.STATIC_DRAW);
+gl.useProgram(pr);const loc=gl.getAttribLocation(pr,"p");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+const time=gl.getUniformLocation(pr,"t");let angle=0,last=0,paused=false;
+document.querySelector("#pause").addEventListener("click",()=>paused=!paused);
+function resize(){const r=Math.min(devicePixelRatio||1,1.5);canvas.width=Math.max(1,canvas.clientWidth*r);canvas.height=Math.max(1,canvas.clientHeight*r);gl.viewport(0,0,canvas.width,canvas.height);}
+window.addEventListener("resize",resize);resize();
+function frame(now){const dt=Math.min((now-last)/1000,0.05);last=now;if(!paused)angle+=dt;gl.clearColor(0.025,0.04,0.1,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform1f(time,angle);gl.drawArrays(gl.POINTS,0,4);requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

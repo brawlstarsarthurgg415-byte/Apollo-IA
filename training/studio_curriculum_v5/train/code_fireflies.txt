@@ -1,0 +1,65 @@
+Você é o agente de programação da Apollo. Produza HTML completo e autocontido com WebGL puro, shaders, geometria, loop por requestAnimationFrame e controles simples. Retorne somente o HTML. Escolha cores e desenho originais. Sem bibliotecas, rede, assets externos, fetch, eval, Worker ou armazenamento.
+Pedido do usuário:
+Crie um campo de vaga-lumes usando pontos WebGL que flutuam lentamente e podem ser pausados.
+Saída completa:
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jardim de vaga-lumes</title>
+<style>
+html,body{margin:0;width:100%;height:100%;background:#071c25;color:#eaffdc;font:16px sans-serif}
+canvas{display:block;width:100%;height:calc(100% - 42px)}
+button{margin:7px}
+</style>
+</head>
+<body>
+<button id="toggle">Pausar luzes</button>
+<canvas id="field"></canvas>
+<script>
+const canvas=document.querySelector("#field");
+const gl=canvas.getContext("webgl",{antialias:true});
+if(!gl) throw new Error("WebGL indisponível");
+const vs="attribute vec2 p;uniform float clock;void main(){vec2 q=p+vec2(sin(clock+p.y*7.0)*0.06,cos(clock+p.x*5.0)*0.04);gl_Position=vec4(q,0.0,1.0);gl_PointSize=7.0+2.0*sin(clock+p.x*3.0);}";
+const fs="precision mediump float;void main(){vec2 d=gl_PointCoord-vec2(0.5);float r=length(d);if(r>0.5)discard;float glow=1.0-smoothstep(0.1,0.5,r);gl_FragColor=vec4(0.55,1.0,0.55,glow);}";
+function shader(type,source){
+ const sh=gl.createShader(type);
+ gl.shaderSource(sh,source);gl.compileShader(sh);
+ if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+ return sh;
+}
+const program=gl.createProgram();
+gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));
+gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));
+gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+const points=new Float32Array([-0.8,0.2,-0.5,-0.4,-0.2,0.65,0.15,-0.1,0.48,0.44,0.78,-0.3]);
+const buffer=gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,points,gl.STATIC_DRAW);
+gl.useProgram(program);
+const pos=gl.getAttribLocation(program,"p");
+gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
+const clock=gl.getUniformLocation(program,"clock");
+let paused=false,last=0,time=0;
+document.querySelector("#toggle").addEventListener("click",event=>{
+ paused=!paused;event.currentTarget.textContent=paused?"Acender luzes":"Pausar luzes";
+});
+function resize(){
+ const ratio=Math.min(window.devicePixelRatio||1,1.5);
+ canvas.width=Math.max(1,Math.floor(canvas.clientWidth*ratio));
+ canvas.height=Math.max(1,Math.floor(canvas.clientHeight*ratio));
+ gl.viewport(0,0,canvas.width,canvas.height);
+}
+window.addEventListener("resize",resize);resize();
+function draw(now){
+ const dt=Math.min((now-last)/1000,0.05);last=now;
+ if(!paused) time+=dt;
+ gl.clearColor(0.01,0.07,0.1,1);gl.clear(gl.COLOR_BUFFER_BIT);
+ gl.uniform1f(clock,time);gl.drawArrays(gl.POINTS,0,6);
+ requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
