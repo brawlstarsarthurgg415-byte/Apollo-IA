@@ -38,12 +38,24 @@ class StudioCurriculumV3Tests(unittest.TestCase):
         ]
         tokenizer = ByteBPETokenizer.train(train_texts, vocab_size=1024)
         short = []
-        for filename, _source_id, _project in SPLITS["validation"]:
-            text = (curriculum / "validation" / filename).read_text(encoding="utf-8")
-            count = len(tokenizer.encode(text, add_special_tokens=False))
-            if count < 769:
-                short.append(f"{filename}={count}")
-        self.assertEqual(short, [], msg="Validation documents must all contribute full context windows: " + ", ".join(short))
+        for split, entries in (("train", SPLITS["corpus"]), ("validation", SPLITS["validation"])):
+            for filename, _source_id, _project in entries:
+                text = (curriculum / split / filename).read_text(encoding="utf-8")
+                count = len(tokenizer.encode(text, add_special_tokens=False))
+                if count < 769:
+                    short.append(f"{split}/{filename}={count}")
+        self.assertEqual(short, [], msg="Every project must contribute a complete context window: " + ", ".join(short))
+
+    def test_final_task_prompts_do_not_overlap_any_training_or_validation_document(self):
+        curriculum = ROOT / "studio_curriculum"
+        documents = []
+        for split, entries in (("train", SPLITS["corpus"]), ("validation", SPLITS["validation"])):
+            for filename, _source_id, _project in entries:
+                path = curriculum / split / filename
+                raw = path.read_bytes()
+                documents.append((filename, raw.decode("utf-8"), hashlib.sha256(raw).hexdigest()))
+        matches = _evaluation_overlap_candidates(documents)
+        self.assertEqual(matches, [], msg=f"Final evaluation prompt overlap detected: {matches}")
 
     def test_reference_mit_licenses_match_pinned_hashes(self):
         for source in REFERENCE_SOURCES:
