@@ -81,6 +81,47 @@ class AIPipelineValidationTests(unittest.TestCase):
         self.assertLessEqual(fit["prompt_tokens"], fit["context_limit"])
         self.assertLess(len(prompt), 2000)
 
+    def test_refinement_prompt_includes_previous_output_verbatim_and_never_truncates_it(self):
+        pipeline = ApolloStudioPipeline.__new__(ApolloStudioPipeline)
+        pipeline.model = FakeModel()
+        previous = "PREVIOUS_OUTPUT_START\n" + ("old-code-fragment " * 24) + "\nPREVIOUS_OUTPUT_END"
+        prompt, fit = pipeline._fit_prompt(
+            "Revise o documento HTML completo.",
+            "pedido " * 220,
+            previous_output=previous,
+            source_run_id="run-baseline-001",
+        )
+        self.assertIn(previous, prompt)
+        self.assertTrue(fit["previous_output"]["included"])
+        self.assertEqual(fit["previous_output"]["source_run_id"], "run-baseline-001")
+        self.assertEqual(fit["previous_output"]["sha256"], __import__("hashlib").sha256(previous.encode()).hexdigest())
+        self.assertTrue(fit["user_prompt_truncated"])
+        self.assertLessEqual(fit["prompt_tokens"], fit["context_limit"])
+
+    def test_refinement_trace_records_the_exact_previous_role_output(self):
+        with tempfile.TemporaryDirectory() as temp:
+            pipeline = ApolloStudioPipeline.__new__(ApolloStudioPipeline)
+            pipeline.model = FakeModel()
+            pipeline.lock = threading.Lock()
+            pipeline.checkpoint = str(pipeline.model.checkpoint_path)
+            previous = {
+                "programming": "<html>prior game output</html>",
+                "image": "<svg>prior cover output</svg>",
+                "video": '{"title":"prior ad","scenes":[]}',
+            }
+            result = pipeline.run(
+                "Revise as três entregas.",
+                Path(temp),
+                previous_outputs=previous,
+                source_run_id="baseline-run-42",
+            )
+            for stage in result["stages"]:
+                role = stage["agent"]
+                self.assertEqual(stage["previous_output_text"], previous[role])
+                self.assertEqual(stage["previous_output_source_run_id"], "baseline-run-42")
+                self.assertTrue(stage["prompt_fit"]["previous_output"]["included"])
+                self.assertIn(previous[role], stage["prompt"])
+
     def test_failed_model_output_is_preserved_in_stage_trace(self):
         class FailingModel(FakeModel):
             def generate(self, prompt, max_new_tokens, temperature):

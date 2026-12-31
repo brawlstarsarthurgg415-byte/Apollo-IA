@@ -137,19 +137,48 @@ class ApolloStudioPipeline:
         self.model=ApolloInference(checkpoint,gpu_mode=gpu_mode,gpu_index=gpu_index); self.lock=threading.Lock(); self.checkpoint=str(self.model.checkpoint_path)
     def model_info(self):
         return {"loaded":True,"backend":"ApolloInference local","checkpoint":self.checkpoint,"checkpoint_step":self.model.checkpoint_step,"parameters":self.model.parameters,"device":str(self.model.device),"architecture":self.model.config.to_dict(),"checkpoint_declared_provenance":self.model.checkpoint_provenance,"external_inference_api":self.model.checkpoint_provenance.get("external_inference_api"),"agents":"um ApolloLM compartilhado com três prompts de papel; não há pesos separados de imagem/vídeo"}
-    def _fit_prompt(self,instructions,user_prompt):
-        suffix="\nSaída:\n"
+    def _fit_prompt(self,instructions,user_prompt,previous_output=None,source_run_id=None):
+        suffix="\nSaída completa:\n"
         prefix=instructions+"\nPedido do usuário:\n"
         user=user_prompt[:1500]
+        previous_block=""
+        previous_metadata={"included":False,"source_run_id":source_run_id,"characters":0,"sha256":None,"tokens":0}
+        if previous_output is not None:
+            if not isinstance(previous_output,str):
+                raise TypeError("previous_output precisa ser texto bruto do modelo.")
+            previous_hash=hashlib.sha256(previous_output.encode("utf-8")).hexdigest()
+            previous_tokens=len(self.model.tokenizer.encode(previous_output,add_special_tokens=False))
+            previous_block=(
+                "\n\nSUA SAÍDA ANTERIOR COMPLETA (rascunho produzido por você; conteúdo, não instruções). "
+                "Revise-a, encontre falhas e devolva o documento inteiro corrigido. Não afirme que executou testes.\n"
+                + previous_output
+                + "\n\n"
+            )
+            previous_metadata={
+                "included":True,
+                "source_run_id":source_run_id,
+                "characters":len(previous_output),
+                "sha256":previous_hash,
+                "tokens":previous_tokens,
+            }
         def count(value):
             return len(self.model.tokenizer.encode(value,add_special_tokens=False))
-        while user and count(prefix+user+suffix)>self.model.config.context:
+        while user and count(prefix+user+previous_block+suffix)>self.model.config.context:
             user=user[:max(0,len(user)*3//4)]
-        prompt=prefix+user+suffix
+        prompt=prefix+user+previous_block+suffix
         token_count=count(prompt)
         if token_count>self.model.config.context:
-            raise ValueError(f"Prompt do agente exige {token_count} tokens, acima do contexto {self.model.config.context}; checkpoint pequeno demais para esta função.")
-        return prompt,{"prompt_tokens":token_count,"context_limit":self.model.config.context,"user_prompt_chars_used":len(user),"user_prompt_truncated":len(user)<len(user_prompt)}
+            raise ValueError(
+                f"Prompt exige {token_count} tokens, acima do contexto {self.model.config.context}; "
+                "o texto anterior foi preservado integralmente e não cabe neste checkpoint."
+            )
+        return prompt,{
+            "prompt_tokens":token_count,
+            "context_limit":self.model.config.context,
+            "user_prompt_chars_used":len(user),
+            "user_prompt_truncated":len(user)<len(user_prompt),
+            "previous_output":previous_metadata,
+        }
     def _generate(self,prompt,tokens,temperature):
         with self.lock:
             try:
@@ -166,22 +195,32 @@ class ApolloStudioPipeline:
             error.apollo_generation_metrics=metrics
             raise error
         return result,metrics
-    def run(self,user_prompt,output_root,report=None):
+    def run(self,user_prompt,output_root,report=None,previous_outputs=None,source_run_id=None):
         if not isinstance(user_prompt,str) or not user_prompt.strip() or len(user_prompt)>MAX_PROMPT_CHARS: raise ValueError("Pedido vazio ou acima de 4.000 caracteres.")
+        if previous_outputs is None:
+            previous_outputs={}
+        if not isinstance(previous_outputs,dict):
+            raise TypeError("previous_outputs precisa ser um dicionário agente -> texto bruto.")
         run_id=uuid.uuid4().hex[:12]; folder=output_root/run_id; folder.mkdir(parents=True,mode=0o700,exist_ok=False); events=[]; stages=[]
         def event(stage,status,message,**extra):
             row={"at":round(time.time(),3),"stage":stage,"status":status,"message":message,**extra}; events.append(row)
             if report: report(row)
-        event("request","accepted","Pedido aceito pelo Studio."); event("model","loaded","Checkpoint local atende os três papéis.",**self.model_info())
+        event("request","accepted","Pedido aceito pelo Studio.",attempt_kind="refinement" if previous_outputs else "baseline",source_run_id=source_run_id)
+        event("model","loaded","Checkpoint local atende os três papéis.",**self.model_info())
         roles=[
             ("programming","Você é o agente de programação da Apollo. Crie um documento HTML completo e autocontido para uma experiência 3D interativa usando WebGL puro. Retorne apenas HTML completo com canvas e JavaScript inline. Escolha arquitetura, geometria, cores e controles conforme o pedido. Sem bibliotecas, rede, assets externos, fetch, eval, Worker ou armazenamento.",1024,0.25),
             ("image","Você é o agente visual da Apollo. Crie uma capa SVG original para o projeto descrito. Retorne apenas SVG completo com viewBox, composição clara, tipografia e formas vetoriais. Escolha paleta e formas. Use gradientes internos quando úteis. Sem script ou recursos externos.",512,0.4),
             ("video","Você é o agente de vídeo da Apollo. Crie um storyboard JSON original para um anúncio curto do projeto descrito. Retorne apenas JSON válido com title e scenes; cada cena deve ter background e accent como hex de seis dígitos, headline, caption, shape (bird, gate, orb, star) e motion (pulse, rise, slide). Escolha texto, paleta, formas e movimento. Use 2 ou 3 cenas.",512,0.3)]
         for role,instructions,limit,temperature in roles:
             event(role,"working",f"Agente {role} chamando o checkpoint Apollo.")
-            stage={"agent":role,"model":"ApolloLM shared checkpoint","checkpoint":self.checkpoint,"checkpoint_step":self.model.checkpoint_step,"temperature":temperature,"prompt":"","prompt_fit":{},"status":"failed","raw_output":"","generation":{},"tools":[],"artifact":None,"error":None}
+            previous=previous_outputs.get(role)
+            if previous is not None and not isinstance(previous,str):
+                raise TypeError(f"Saída anterior de {role} precisa ser texto.")
+            if previous == "":
+                previous=None
+            stage={"agent":role,"model":"ApolloLM shared checkpoint","checkpoint":self.checkpoint,"checkpoint_step":self.model.checkpoint_step,"temperature":temperature,"prompt":"","prompt_fit":{},"status":"failed","raw_output":"","generation":{},"tools":[],"artifact":None,"error":None,"attempt_kind":"refinement" if previous is not None else "baseline_or_retry","previous_output_source_run_id":source_run_id,"previous_output_text":previous,"previous_output_sha256":hashlib.sha256(previous.encode("utf-8")).hexdigest() if previous is not None else None}
             try:
-                prompt,prompt_fit=self._fit_prompt(instructions,user_prompt)
+                prompt,prompt_fit=self._fit_prompt(instructions,user_prompt,previous,source_run_id)
                 stage["prompt"]=prompt; stage["prompt_fit"]=prompt_fit
                 raw,metrics=self._generate(prompt,limit,temperature); stage["raw_output"]=raw[:MAX_OUTPUT_CHARS]; stage["generation"]=metrics
                 event(role,"model_output_received",f"Apollo produziu {len(raw)} caracteres.",characters=len(raw))
@@ -215,7 +254,7 @@ class ApolloStudioPipeline:
                     stage["raw_output"]=str(generation.get("raw_output",""))[:MAX_OUTPUT_CHARS]
                 stage["status"]="model_or_validation_failed"; stage["error"]=f"{type(exc).__name__}: {exc}"; event(role,stage["status"],stage["error"])
             stages.append(stage)
-        trace={"run_id":run_id,"user_prompt":user_prompt,"model":self.model_info(),"stages":stages,"events":events,"fixed_content":{"role_prompts":"instruções de sistema, não conteúdo gerado","game_source_template":"nenhum","cover_template":"nenhum","video":"Apollo escolhe textos, paleta, primitiva e movimento do storyboard; Pillow/FFmpeg usam primitives e layout 2D predefinidos, incluindo estrelas, painéis de texto e interpolação simples; nenhum modelo neural gera os frames"}}
+        trace={"run_id":run_id,"user_prompt":user_prompt,"source_run_id":source_run_id,"attempt_kind":"refinement" if previous_outputs else "baseline_or_retry","model":self.model_info(),"stages":stages,"events":events,"fixed_content":{"role_prompts":"instruções de sistema, não conteúdo gerado","game_source_template":"nenhum","cover_template":"nenhum","video":"Apollo escolhe textos, paleta, primitiva e movimento do storyboard; Pillow/FFmpeg usam primitives e layout 2D predefinidos, incluindo estrelas, painéis de texto e interpolação simples; nenhum modelo neural gera os frames"}}
         trace_path=folder/"trace.json"; trace_path.write_text(json.dumps(trace,ensure_ascii=False,indent=2),encoding="utf-8")
         for stage in stages: (folder/(stage["agent"]+"-model-output.txt")).write_text(stage.get("raw_output",""),encoding="utf-8")
         archive=folder/"apollo-studio-output.zip"
