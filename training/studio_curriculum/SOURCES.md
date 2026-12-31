@@ -28,7 +28,7 @@ Data da auditoria: 2026-12-30. Os commits e licenças foram consultados nos repo
 - Commit: https://github.com/motion-canvas/motion-canvas/commit/7b91435c301d530351dcf5ebb91dd139c002e405
 - Revisão: `7b91435c301d530351dcf5ebb91dd139c002e405`
 - Licença MIT: `LICENSE`, cópia em `THIRD_PARTY_LICENSES/MOTION-CANVAS-MIT.txt`.
-- SHA-256 licença: `b3f12201916c5d478263cd210cf17f3d0c007d03bd574e0b77cac6307953068e`.
+- SHA-256 licença: `cd659f3b270980973f9382460bec9d90a8bdd76786b5fe12b488eeb603960c3a`.
 - Arquivos consultados: `sequence.ts` SHA `853e6bcea82ba8842409f3747bb619f40b542052`; `fadeTransition.ts` SHA `99116ecea306486e4b5a5617b5db88ba4e65cd52`; `interpolationFunctions.ts` SHA `4c9cbcb5f530e8dc06cb656d418c630c07cf5120`.
 - Conceitos: sequência temporal, transição e interpolação. Nenhum roteiro, animação ou asset foi copiado.
 

@@ -10,3 +10,14 @@ TESTES DE ROTEIRO
 A primeira cena deve levantar uma pergunta. A segunda pode mostrar uma experiência como metáfora. A última indica que a pessoa pode visitar a mostra. Não invente localização, ingresso ou horário.
 Se a chamada depende de áudio, transforme-a em texto na tela. A legenda deve complementar a headline. A cor de destaque não deve desaparecer ao mudar o fundo.
 O relatório deve separar validade JSON, renderização do MP4 e qualidade da mensagem. A existência de um arquivo de vídeo não prova que a propaganda seja eficaz.
+
+CENÁRIO DE AVALIAÇÃO — MOSTRA INTERATIVA
+A campanha apresenta uma exposição onde visitantes podem observar um fenômeno físico. A primeira cena pode criar uma pergunta; a segunda pode sugerir a experiência; a última deve convidar a visitar a mostra. Não prometa que o visitante fará uma descoberta específica.
+Headline e caption têm funções diferentes. A headline apresenta uma ideia curta; a caption acrescenta contexto. Evite que ambas repitam o mesmo verbo ou frase. Se o texto for longo, diminua a quantidade de ideias em vez de acelerar a leitura.
+CENÁRIO DE AVALIAÇÃO — SEM DADOS DO EVENTO
+O nome do museu, a data e o horário precisam ser fornecidos pela pessoa que solicita o anúncio. Quando ausentes, o roteiro deve manter um espaço reservado claro, como "[nome da mostra]", em vez de inventar um evento real.
+O renderer possui formas simples e não gera fotografia de visitantes ou objetos de laboratório. A direção visual precisa ser compatível com suas formas disponíveis. Se uma metáfora não puder ser renderizada, descreva a limitação e não atribua a forma imaginada à ferramenta.
+EXERCÍCIOS
+- Construa uma sequência de duas cenas com começo e chamada.
+- Reescreva uma headline que contém uma promessa não demonstrada.
+- Diga que parte do anúncio foi escolhida pela Apollo e que parte veio do renderer.

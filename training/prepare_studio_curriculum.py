@@ -97,7 +97,7 @@ REFERENCE_SOURCES = (
         "revision": "7b91435c301d530351dcf5ebb91dd139c002e405",
         "license": "MIT",
         "license_path": "training/studio_curriculum/THIRD_PARTY_LICENSES/MOTION-CANVAS-MIT.txt",
-        "license_sha256": "b3f12201916c5d478263cd210cf17f3d0c007d03bd574e0b77cac6307953068e",
+        "license_sha256": "cd659f3b270980973f9382460bec9d90a8bdd76786b5fe12b488eeb603960c3a",
         "copyright_marker": "Copyright (c) 2022 motion-canvas",
         "repository": "https://github.com/motion-canvas/motion-canvas",
         "commit_url": "https://github.com/motion-canvas/motion-canvas/commit/7b91435c301d530351dcf5ebb91dd139c002e405",

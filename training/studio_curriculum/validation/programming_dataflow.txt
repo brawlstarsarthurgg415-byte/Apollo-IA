@@ -11,3 +11,15 @@ TESTES DE BORDA
 Inclua uma fonte sem timestamp, uma leitura fora da faixa e duas mensagens com horários em ordem invertida. Defina uma resposta diferente para cada cenário. A aplicação deve manter a última leitura válida, mas indicar quando o sensor ficou desatualizado.
 Um gráfico 3D pode exibir pontos e uma linha temporal. A altura representa o valor, mas escala e unidade precisam estar visíveis. A câmera pode mudar sem alterar a leitura numérica.
 Teste um dataset vazio: a cena deve informar que não há observações, em vez de gerar pontos artificiais. Teste também uma única observação e uma sequência com valores iguais.
+
+CENÁRIO DE AVALIAÇÃO — FONTES DESALINHADAS
+Uma leitura chega de um sensor com relógio adiantado, outra chega atrasada. Não compare apenas a ordem de chegada; escolha uma regra para o tempo da fonte e registre quando a medição é suspeita. Uma interface não deve fingir que todos os sensores compartilham um relógio perfeito.
+Uma unidade desconhecida não pode ser somada a uma unidade conhecida. Se os valores vêm em escalas diferentes, converta apenas quando existir uma relação definida e documentada. Se não existir conversão, mostre grupos separados.
+Uma visualização espacial pode indicar a qualidade do sinal por uma forma auxiliar, mas não esconda o valor original. O usuário precisa conseguir abrir o detalhe da leitura e verificar timestamp, unidade, origem e faixa.
+CENÁRIO DE AVALIAÇÃO — HISTÓRICO
+Ao atualizar a janela temporal, mantenha o histórico bruto em uma camada separada da amostra agregada. A agregação pode calcular mínimo, máximo e média, mas precisa declarar o intervalo de tempo usado. Uma média não deve ser apresentada como leitura instantânea.
+EXERCÍCIOS
+- Receba um lote vazio e explique a mensagem.
+- Receba duas medições iguais com timestamps distintos e defina a regra de deduplicação.
+- Receba uma medição com valor não finito e descreva como ela será rejeitada.
+- Faça uma câmera mover-se pelo mapa sem alterar a identidade do sensor.

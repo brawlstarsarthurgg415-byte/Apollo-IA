@@ -12,3 +12,15 @@ TESTES DE BORDA
 Considere grade com uma única linha, terreno sem dados, alturas negativas e uma amostra fora da grade. O algoritmo precisa documentar o que faz nas bordas.
 Uma geometria com faces invertidas pode parecer escura por causa das normais. Confira a ordem dos índices e calcule normais depois de alterar vértices. Uma textura não substitui a geometria de altura.
 Uma câmera de órbita não deve permitir passar para dentro do terreno sem intenção. O teste de clipping deve cobrir o objeto mais alto e o mais baixo da cena.
+
+CENÁRIO DE AVALIAÇÃO — DADOS AUSENTES
+Um terreno tem valores de altura ausentes em algumas células. Decida se a malha cria buracos, interpola valores próximos ou apresenta uma região sem dados. Não converta silenciosamente um valor ausente em zero, pois isso pode criar um vale falso.
+Se a grade possui apenas uma linha ou uma coluna, não há triângulos suficientes para formar uma superfície completa. A implementação deve evitar índices inválidos e apresentar uma explicação para a geometria incompleta.
+CENÁRIO DE AVALIAÇÃO — CORES E LEGENDA
+A cor pode representar elevação, mas a faixa numérica deve estar explícita. Se os valores mudam de unidade, a legenda deve informar a unidade. A mesma paleta não deve ser reutilizada para representar outra variável sem identificação.
+A iluminação pode alterar a aparência percebida da paleta. Um shader pode separar cor temática da iluminação, mas precisa explicar qual grandeza a cor representa.
+EXERCÍCIOS
+- Explique a política de borda de uma grade.
+- Descreva o que acontece com uma célula sem altura.
+- Diferencie erro de índice e erro de normal.
+- Explique por que atualizar somente a câmera não exige reconstruir os buffers do terreno.
