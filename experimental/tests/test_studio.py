@@ -14,19 +14,13 @@ from experimental.ai_pipeline import (
 )
 from experimental.studio_server import make_handler
 
-GAME = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Teste Apollo</title></head><body><canvas id="game"></canvas><script>
-const canvas=document.querySelector("#game");
-let score=0;
-function loop(){score+=1;requestAnimationFrame(loop);}
-window.addEventListener("keydown",()=>{score=0;});
-requestAnimationFrame(loop);
-</script></body></html>"""
-SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675"><rect width="1200" height="675" fill="#101a33"/><circle cx="600" cy="300" r="100" fill="#e7c45a"/><text x="80" y="120" fill="#ffffff" font-size="52">VOE MAIS ALTO</text></svg>"""
+GAME = """<!doctype html><html><body><canvas id="g"></canvas><script>const gl=document.querySelector("canvas").getContext("webgl");window.addEventListener("keydown",()=>{});function loop(){requestAnimationFrame(loop)}loop()</script></body></html>"""
+SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80"><title>Voo</title><rect width="120" height="80" fill="#101a33"/><circle cx="60" cy="40" r="18" fill="#e7c45a"/><text x="5" y="12" fill="#fff">VOE</text></svg>"""
 BOARD = {
-    "title": "Voo espacial",
+    "title": "Voo",
     "scenes": [
-        {"background": "#101a33", "accent": "#e7c45a", "headline": "Voe mais alto", "caption": "Desvie dos portais", "shape": "bird", "motion": "rise"},
-        {"background": "#17284d", "accent": "#50e0bf", "headline": "Atravesse o céu", "caption": "Supere seu recorde", "shape": "gate", "motion": "slide"},
+        {"background": "#101a33", "accent": "#e7c45a", "headline": "Voe", "caption": "Desvie", "shape": "bird", "motion": "rise"},
+        {"background": "#17284d", "accent": "#50e0bf", "headline": "Mais alto", "caption": "Jogue", "shape": "gate", "motion": "slide"},
     ],
 }
 
@@ -57,12 +51,25 @@ class FakeModel:
         self.calls = 0
     def generate(self, prompt, max_new_tokens, temperature):
         self.calls += 1
-        self.last_generation = {"tokens_generated": 88, "max_new_tokens": max_new_tokens, "temperature": temperature, "checkpoint_step": 12, "useful_text": True}
         if "agente de programação" in prompt:
-            return GAME
-        if "agente visual" in prompt:
-            return SVG
-        return json.dumps(BOARD, ensure_ascii=False)
+            candidate = GAME
+        elif "agente visual" in prompt:
+            candidate = SVG
+        else:
+            candidate = json.dumps(BOARD, ensure_ascii=False)
+        candidate_bytes = candidate.encode("utf-8")
+        generated_bytes = candidate_bytes[:max_new_tokens]
+        output = generated_bytes.decode("utf-8", errors="ignore")
+        self.last_generation = {
+            "tokens_generated": len(output.encode("utf-8")),
+            "max_new_tokens": max_new_tokens,
+            "temperature": temperature,
+            "checkpoint_step": 12,
+            "useful_text": bool(output.strip()),
+            "raw_output": output,
+            "output_truncated_by_token_budget": len(generated_bytes) < len(candidate_bytes),
+        }
+        return output
 
 class AIPipelineValidationTests(unittest.TestCase):
     def test_programming_output_is_model_authored_and_only_parsed(self):
@@ -219,6 +226,8 @@ class AIPipelineValidationTests(unittest.TestCase):
                 self.assertLessEqual(fit["prompt_tokens"] + stage["max_new_tokens"], 512)
                 self.assertFalse(fit["user_prompt_truncated"])
                 self.assertLessEqual(stage["max_new_tokens"], stage["requested_max_new_tokens"])
+                self.assertLessEqual(stage["generation"]["tokens_generated"], stage["max_new_tokens"])
+                self.assertFalse(stage["generation"]["output_truncated_by_token_budget"])
             self.assertEqual(result["total_stages"], 3)
             self.assertEqual(result["success_count"], 3)
             self.assertEqual(result["stages"][0]["agent"], "programming")
