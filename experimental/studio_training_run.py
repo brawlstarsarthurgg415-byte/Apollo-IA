@@ -119,7 +119,8 @@ def _summarize_attempt(result: dict, index: int, phase: str, source_run_id: str 
         "phase": phase,
         "source_run_id": source_run_id,
         "checkpoint_step": result.get("model", {}).get("checkpoint_step"),
-        "valid_artifact_count": result.get("success_count"),
+        "pipeline_generated_success_count": result.get("success_count"),
+        "pipeline_generated_success_count_is_not_a_quality_score": True,
         "stages": stages,
         "files": result.get("files"),
         "fixed_content": result.get("fixed_content"),
@@ -153,22 +154,31 @@ def _project_assessment(task: dict, result: dict) -> dict:
         checks = {marker: marker.casefold() in haystack for marker in criteria.get(role, [])}
         status = stage.get("status", "missing")
         if role == "programming":
-            valid = status in {"generated_syntax_valid", "generated_not_syntax_checked"}
+            if status == "generated_syntax_valid":
+                validity_status = "html_structure_and_js_syntax_valid"
+            elif status == "generated_not_syntax_checked":
+                validity_status = "html_structure_valid_js_syntax_not_checked"
+            else:
+                validity_status = "invalid_or_missing"
+            valid = status == "generated_syntax_valid"
             functionality = "not_tested_no_verified_sandbox"
         elif role == "image":
             valid = status == "generated_validated_svg"
+            validity_status = "svg_validated" if valid else "invalid_or_missing"
             functionality = "not_behavioral_content_human_visual_review_required"
         else:
             valid = status in {"storyboard_generated", "video_rendered_from_model_storyboard"}
+            validity_status = "storyboard_json_valid" if valid else "invalid_or_missing"
             functionality = (
                 "renderer_executed_from_model_json_fixed_2d_primitives"
                 if stage.get("video_artifact") else "renderer_not_completed"
             )
         assessments[role] = {
             "validity": {
-                "status": "valid" if valid else "invalid_or_missing",
-                "stage_status": status,
+                "status": validity_status,
+                "pipeline_stage_status": status,
                 "validation": stage.get("validation"),
+                "valid_format_for_count": valid,
             },
             "static_requirement_hints": {
                 "kind": "literal_substring_heuristic_not_semantic_or_functional",
@@ -194,10 +204,11 @@ def _project_assessment(task: dict, result: dict) -> dict:
         "project": task.get("project"),
         "split": task.get("split"),
         "agents": assessments,
-        "valid_artifact_count": sum(
-            value["validity"]["status"] == "valid"
+        "format_valid_stage_count": sum(
+            value["validity"]["valid_format_for_count"]
             for value in assessments.values()
         ),
+        "format_valid_stage_count_is_not_functionality_or_quality": True,
         "functional_project_status": "not_verified_without_sandbox_and_runtime_tests",
         "quality_status": "not_independently_rated",
     }
@@ -251,7 +262,8 @@ def run(revision: str, workspace: Path, max_steps: int) -> dict:
     inference = ApolloInference(selected_checkpoint, gpu_mode="auto", gpu_index=0)
     pipeline = ApolloStudioPipeline(selected_checkpoint, gpu_mode="auto", gpu_index=0)
 
-    # Final-only tasks are loaded only after training and checkpoint selection.
+    # The preparer reads final prompts before training only for textual leakage auditing.
+    # No final prompt is sent to inference until this validation-only checkpoint selection is complete.
     simple_task = load_tasks(TRAINING / "evaluation" / "fundamentals_tasks.jsonl")[0]
     flappy_task = load_tasks(TRAINING / "evaluation" / "studio_tasks.jsonl")[0]
     code_tasks = load_tasks(TRAINING / "evaluation" / "code_tasks.jsonl")
@@ -377,7 +389,8 @@ def run(revision: str, workspace: Path, max_steps: int) -> dict:
         "latest_checkpoint_relative_path": "training/apollo-studio-model/checkpoint.pt",
         "tokenizer_relative_path": "training/apollo-studio-model/tokenizer.json",
         "final_task_protocol": {
-            "tasks_loaded_after_training": True,
+            "final_task_prompts_read_before_training_for_leakage_audit": True,
+            "final_task_prompts_sent_to_inference_after_checkpoint_selection": True,
             "tasks_used_for_training": False,
             "tasks_used_for_validation_or_early_stop": False,
             "tasks_used_to_tune_parameters": False,
@@ -385,6 +398,7 @@ def run(revision: str, workspace: Path, max_steps: int) -> dict:
             "refinement_requires_actual_previous_raw_output": True,
             "refinement_rounds": 1,
             "projects": project_assessments,
+            "assessment_note": "Format validity, literal substring hints, functionality and human quality review are separate. Static hints are not semantic tests.",
             "code_task_evaluation": {
                 "tasks": len(code_results),
                 "non_empty_responses": sum(bool(item.get("response", "").strip()) for item in code_results),
