@@ -136,3 +136,6 @@ O Studio agora separa o orçamento de entrada do orçamento de saída, usando o 
 - O limite é conservador: durante a geração o modelo mantém o prompt completo na janela em todas as etapas, sem depender de janela deslizante que gradualmente expulse as instruções. Projetos grandes como um jogo 3D completo ainda podem precisar de decomposição explícita em partes, que não está implementada.
 
 A saída de artefatos no E2E usa fixtures curtas para verificar roteamento, validação, persistência e URLs. Esses arquivos de teste são exemplos fixos de harness, não resultados da Apollo treinada e não são contados como prova de criação.
+
+
+O job do piloto SFT v5 é liberado somente depois de a suíte completa, incluindo estes testes de contexto 512 e o E2E local, passar. Ele permanece limitado a 120 passos e à tarefa inédita Jardim Aurora; Flappy continua adiado.
