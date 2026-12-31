@@ -82,7 +82,9 @@ python -m experimental.studio_training_run \\
   --extra-steps 800
 ```
 
-O arquivo resultante será `training/runs/studio-flappy/apollo-studio-flappy-training.zip`; ele contém checkpoint, tokenizer, dados/manifests, validação, traces e arquivos gerados. Não use a loss de validação como prova de capacidade criativa.
+O runner atual usa o currículo prompt/resposta v5, com loss somente sobre tokens da resposta e EOS, checkpoints/validação a cada 10 passos e limite inicial de 120 passos. O primeiro piloto executa apenas a tarefa inédita simples Jardim Aurora depois de selecionar o checkpoint; Flappy fica adiado até revisarmos esse resultado. Para Flappy numa rodada posterior, não habilite `--include-flappy` antes dessa revisão.
+
+O arquivo resultante será `training/runs/studio-sft-v5/apollo-studio-sft-v5-small-experiment.zip`; ele contém checkpoint melhor/mais recente, tokenizer, currículo e manifests, validação, traces e saídas realmente geradas. Não use loss de validação como prova de capacidade criativa.
 
 Para abrir o Studio com o checkpoint final:
 
