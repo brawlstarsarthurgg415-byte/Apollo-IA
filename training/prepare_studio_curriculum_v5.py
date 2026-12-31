@@ -1,15 +1,21 @@
 """Validate and prepare Apollo Studio v5 prompt/answer data."""
 from __future__ import annotations
-import argparse, hashlib, json, re, subprocess
+import argparse, hashlib, json, re, subprocess, sys
 from pathlib import Path
+
+TRAINING_ROOT = Path(__file__).resolve().parent
+REPOSITORY_ROOT = TRAINING_ROOT.parent
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+if str(TRAINING_ROOT) not in sys.path:
+    sys.path.insert(0, str(TRAINING_ROOT))
+
 from apollo.dataset import risk_findings
 from apollo.safe_files import read_regular_file, write_regular_file
 from apollo.tokenizer import SEQUENCE_FORMAT_SFT
 from train import validate_split, _evaluation_overlap_candidates
 from experimental.ai_pipeline import validate_game_html, validate_svg, parse_storyboard
 
-TRAINING_ROOT=Path(__file__).resolve().parent
-REPOSITORY_ROOT=TRAINING_ROOT.parent
 CURRICULUM_ROOT=TRAINING_ROOT/"studio_curriculum_v5"
 DATA_ROOT=TRAINING_ROOT/"data_v5"
 SFT_EXAMPLE_SEPARATOR="\n<APOLLO_SFT_EXAMPLE_BOUNDARY>\n"
@@ -94,7 +100,33 @@ def prepare(revision):
    if findings: raise ValueError(f"Privacy/secret heuristic flagged {src}: {findings}")
    sft=_example(src,role,text); digest=hashlib.sha256(raw).hexdigest()
    write_regular_file(dest/filename,raw,maximum_bytes=300_000)
-   rows.append({"source_id":source_id,"project":project,"split":split,"license":"MIT","attribution":"AI-assisted original Apollo prompt/answer SFT pair; no upstream code, demos or assets copied; not independently human-reviewed.","url":"apollo-project://"+src.relative_to(REPOSITORY_ROOT).as_posix(),"revision":revision,"sha256":digest,"file":filename,"human_reviewed":False,"role":role,"sequence_format":SEQUENCE_FORMAT_SFT,"example_count":1})
+   source_path=src.relative_to(REPOSITORY_ROOT).as_posix()
+   rows.append({
+    "origin_type":"project_authored",
+    "source_id":source_id,
+    "project":project,
+    "split":split,
+    "license":"MIT",
+    "attribution":"AI-assisted original Apollo prompt/answer SFT pair; no upstream code, demos or assets copied; not independently human-reviewed.",
+    "url":"apollo-project://"+source_path,
+    "revision":revision,
+    "origin_revision":revision,
+    "source_path":source_path,
+    "license_path":"training/studio_curriculum_v5/LICENSE",
+    "license_sha256":local_sha,
+    "authorship":"AI-assisted original Apollo prompt/answer example; human review has not been performed.",
+    "approval_basis":"Explicit maintainer request dated 2026-12-30 to prepare and train original Apollo Studio curriculum.",
+    "maintainer_scope_approved":True,
+    "license_verified":True,
+    "origin_verified":True,
+    "privacy_scan_status":"passed",
+    "sha256":digest,
+    "file":filename,
+    "human_reviewed":False,
+    "role":role,
+    "sequence_format":SEQUENCE_FORMAT_SFT,
+    "example_count":1,
+   })
    audit.append((split+"/"+filename,text,digest)); summaries.append({"file":filename,"project":project,"bytes":len(raw),"sha256":digest,"sft":sft})
   manifest="".join(json.dumps(row,ensure_ascii=False,sort_keys=True)+"\n" for row in rows)
   write_regular_file(dest/"manifest.jsonl",manifest.encode("utf-8"),maximum_bytes=500_000)
