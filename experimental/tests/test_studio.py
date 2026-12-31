@@ -136,6 +136,33 @@ class AIPipelineValidationTests(unittest.TestCase):
                 self.assertTrue(stage["prompt_fit"]["previous_output"]["included"])
                 self.assertIn(previous[role], stage["prompt"])
 
+    def test_studio_task_loader_accepts_creative_schema_without_language(self):
+        import json
+        from experimental.studio_training_run import load_studio_tasks
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "studio.jsonl"
+            item = {
+                "task_id": "studio-loader-test",
+                "project": "independent-project",
+                "split": "evaluation",
+                "origin": "new test prompt",
+                "agent": "programming,image,video",
+                "prompt": "Crie uma cena 3D e uma capa.",
+                "acceptance_criteria": ["HTML", "SVG", "storyboard"],
+                "rubric_checks": {"programming": ["webgl"], "image": ["<svg"], "video": ["scenes"]}
+            }
+            path.write_text(json.dumps(item) + "\\n", encoding="utf-8")
+            self.assertEqual(load_studio_tasks(path), [item])
+
+    def test_studio_task_loader_rejects_missing_creative_fields(self):
+        import json
+        from experimental.studio_training_run import load_studio_tasks
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "studio.jsonl"
+            path.write_text(json.dumps({"task_id": "incomplete", "project": "p", "split": "evaluation", "prompt": "x"}) + "\\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Tarefa Studio incompleta"):
+                load_studio_tasks(path)
+
     def test_failed_model_output_is_preserved_in_stage_trace(self):
         class FailingModel(FakeModel):
             def generate(self, prompt, max_new_tokens, temperature):

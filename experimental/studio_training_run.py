@@ -51,6 +51,27 @@ TRAINING_PLAN = {
 }
 
 
+def load_studio_tasks(path: Path) -> list[dict]:
+    """Load creative Studio tasks; their schema is distinct from code-evaluation tasks."""
+    required = ("task_id", "project", "split", "origin", "agent", "prompt", "acceptance_criteria", "rubric_checks")
+    tasks = []
+    for line_number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        item = json.loads(line)
+        missing = [key for key in required if not item.get(key)]
+        if missing:
+            raise ValueError(f"Tarefa Studio incompleta em {path}:{line_number}; campos ausentes: {', '.join(missing)}")
+        if item["split"] != "evaluation":
+            raise ValueError(f"Split não permitido para tarefa Studio: {item.get('split')}")
+        if not isinstance(item["acceptance_criteria"], list) or not isinstance(item["rubric_checks"], dict):
+            raise ValueError(f"Critérios inválidos em {path}:{line_number}")
+        tasks.append(item)
+    if not tasks or len({item["task_id"] for item in tasks}) != len(tasks):
+        raise ValueError("Conjunto de tarefas Studio vazio ou com task_id duplicado.")
+    return tasks
+
+
 def training_args(data_root: Path, output: Path, max_steps: int):
     return SimpleNamespace(
         data=str(data_root / "corpus"),
@@ -264,8 +285,8 @@ def run(revision: str, workspace: Path, max_steps: int) -> dict:
 
     # The preparer reads final prompts before training only for textual leakage auditing.
     # No final prompt is sent to inference until this validation-only checkpoint selection is complete.
-    simple_task = load_tasks(TRAINING / "evaluation" / "fundamentals_tasks.jsonl")[0]
-    flappy_task = load_tasks(TRAINING / "evaluation" / "studio_tasks.jsonl")[0]
+    simple_task = load_studio_tasks(TRAINING / "evaluation" / "fundamentals_tasks.jsonl")[0]
+    flappy_task = load_studio_tasks(TRAINING / "evaluation" / "studio_tasks.jsonl")[0]
     code_tasks = load_tasks(TRAINING / "evaluation" / "code_tasks.jsonl")
 
     attempt_root = workspace / "studio-attempts"

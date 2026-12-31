@@ -1,6 +1,25 @@
 name: Testes
 on:
   workflow_dispatch:
+    inputs:
+      operation:
+        description: "Train from scratch or evaluate a completed checkpoint"
+        type: choice
+        options:
+          - train
+          - evaluate_existing
+        default: train
+        required: true
+      source_run_id:
+        description: "GitHub Actions run ID containing the checkpoint artifact"
+        type: string
+        default: "52881407224"
+        required: false
+      source_revision:
+        description: "Exact source revision used by the training run"
+        type: string
+        default: "902576c98986dff039db5d1c7b4d5db43026e90d"
+        required: false
   push:
     branches: ["main", "feat/**"]
   pull_request:
@@ -48,7 +67,7 @@ jobs:
         run: node -e "JSON.parse(require('node:fs').readFileSync('wrangler.jsonc', 'utf8')); console.log('wrangler.jsonc válido')"
 
   studio-training:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1' && contains(github.event.head_commit.message, '[train-studio]'))
+    if: (github.event_name == 'workflow_dispatch' && inputs.operation == 'train') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1' && contains(github.event.head_commit.message, '[train-studio]'))
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -89,3 +108,67 @@ jobs:
           path: ${{ runner.temp }}/apollo-studio-training/
           if-no-files-found: warn
           retention-days: 14
+  studio-evaluation:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'evaluate_existing'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout current experimental evaluator
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: code
+      - name: Checkout exact source revision that created the checkpoint
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_revision }}
+          path: source
+      - name: Configure Node.js for optional syntax checking
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install local FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y ffmpeg
+          ffmpeg -version | head -n 1
+      - name: Configure Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU PyTorch and Pillow
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install pillow
+      - name: Download checkpoint from prior run without retraining
+        uses: actions/download-artifact@v4
+        with:
+          name: apollo-studio-flappy-training
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/apollo-v4-checkpoint
+      - name: Install corrected evaluator into pinned source checkout
+        run: |
+          cp code/experimental/studio_evaluate_checkpoint.py source/experimental/studio_evaluate_checkpoint.py
+      - name: Compare checkpoints and ask Apollo to create unseen projects
+        working-directory: source
+        run: |
+          python -m experimental.studio_evaluate_checkpoint \
+            --revision "${{ inputs.source_revision }}" \
+            --checkpoint-dir "${{ runner.temp }}/apollo-v4-checkpoint/training/apollo-studio-model" \
+            --training-summary "${{ runner.temp }}/apollo-v4-checkpoint/training/apollo-studio-model/training-summary.json" \
+            --workspace "${{ runner.temp }}/apollo-studio-evaluation"
+      - name: Publish raw outputs, traces and generated artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apollo-studio-v4-evaluation
+          path: ${{ runner.temp }}/apollo-studio-evaluation/
+          if-no-files-found: warn
+          retention-days: 14
+
