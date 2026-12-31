@@ -3,6 +3,7 @@ import json
 import unittest
 from pathlib import Path
 
+from apollo.dataset import risk_findings
 from train import _evaluation_overlap_candidates
 
 
@@ -19,6 +20,14 @@ class StudioCurriculumV2Tests(unittest.TestCase):
         self.assertIn("Núcleo Orbital", row["prompt"])
         self.assertNotIn("Flappy Bird", row["prompt"])
         self.assertTrue(row["acceptance_criteria"])
+
+    def test_all_curriculum_documents_pass_the_privacy_heuristic(self):
+        curriculum = ROOT / "studio_curriculum"
+        for split in ("train", "validation"):
+            for role in ("programming", "visual", "storyboard"):
+                path = curriculum / split / f"{role}.txt"
+                findings = risk_findings(path.read_text(encoding="utf-8"))
+                self.assertEqual(findings, [], msg=f"{path}: {findings}")
 
     def test_trainer_flags_fundamentals_prompt_if_accidentally_added_to_training(self):
         task_path = ROOT / "evaluation" / "fundamentals_tasks.jsonl"

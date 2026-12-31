@@ -12,7 +12,7 @@ A composição deve sobreviver a uma miniatura. Título e silhueta precisam cont
 2. VIEWBOX E COORDENADAS
 SVG descreve objetos em um sistema lógico de coordenadas. viewBox define a região que será mapeada para a área de exibição. width e height definem o tamanho sugerido, enquanto viewBox estabelece as coordenadas internas.
 ~~~xml
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0,0,1200,675">
   <title>Estudo de formas geométricas</title>
   <rect width="1200" height="675" fill="#172238"/>
   <circle cx="600" cy="330" r="150" fill="#5dd5c4"/>
