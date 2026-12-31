@@ -293,9 +293,14 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
     def test_code_evaluation_tasks_generate_responses_without_execution(self):
         task_path = Path(__file__).resolve().parents[1] / "evaluation" / "code_tasks.jsonl"
         task_items = load_tasks(task_path)
-        self.assertGreaterEqual(len(task_items), 5)
-        self.assertEqual({item["project"] for item in task_items}, {"apollo-code-evaluation-v1"})
+        self.assertEqual(len(task_items), 5)
+        self.assertEqual({item["project"] for item in task_items}, {"apollo-code-final-v2"})
+        self.assertEqual({item["task_id"] for item in task_items}, {
+            "code-final-201", "code-final-202", "code-final-203", "code-final-204", "code-final-205"
+        })
         self.assertTrue(all(item["split"] == "evaluation" for item in task_items))
+        self.assertTrue(all(item.get("origin") for item in task_items))
+        self.assertTrue(all(item.get("acceptance_criteria") for item in task_items))
 
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
