@@ -362,6 +362,7 @@ def run(revision: str, workspace: Path, max_steps: int, include_flappy: bool = F
     bundled_training_root = workspace / "training"
     _copy_tree(TRAINING / "studio_curriculum_v5", bundled_training_root / "studio_curriculum_v5")
     dataset_bundle = bundled_training_root / "data_v5"
+    dataset_bundle.mkdir(parents=True, exist_ok=True)
     _copy_tree(data_root / "corpus", dataset_bundle / "corpus")
     _copy_tree(data_root / "validation", dataset_bundle / "validation")
     shutil.copy2(data_root / "studio-sft-curriculum-summary.json", dataset_bundle / "studio-sft-curriculum-summary.json")
