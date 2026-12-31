@@ -5,6 +5,39 @@ class Tests(unittest.TestCase):
  def test_roundtrip(self):
   samples=["Olá Apollo 🚀","def add(a,b): return a+b","acentuação çã"] ; t=ByteBPETokenizer.train(samples,300,1)
   for x in samples: self.assertEqual(t.decode(t.encode(x)),x)
+
+ def test_fast_encoding_matches_sequential_reference(self):
+  samples=[
+   "aaaa aaaab aaaa",
+   "banana bandana banana",
+   "Olá Apollo 🚀 — partículas, geometria e WebGL",
+   "function update(dt) { x += speed * dt; } " * 3,
+  ]
+  tokenizer=ByteBPETokenizer.train(samples,320,1)
+  def slow_encode(text,add_special_tokens=True):
+   ids=[4+byte for byte in text.encode("utf-8")]
+   while len(ids)>1:
+    choice=None
+    rank=None
+    for index in range(len(ids)-1):
+     pair=(ids[index]-4,ids[index+1]-4)
+     candidate=tokenizer.ranks.get(pair)
+     if candidate is not None and (rank is None or candidate<rank):
+      choice=index
+      rank=candidate
+    if choice is None:
+     break
+    ids[choice:choice+2]=[4+256+rank]
+   return ([1]+ids+[2]) if add_special_tokens else ids
+  for sample in samples:
+   self.assertEqual(tokenizer.encode(sample),slow_encode(sample))
+   self.assertEqual(tokenizer.decode(tokenizer.encode(sample)),sample)
+
+ def test_bulk_merge_handles_overlapping_pairs_left_to_right(self):
+  tokenizer=ByteBPETokenizer.train(["aaaa aaaa aaaa"],280,1)
+  for sample in ("aaaa", "aaaaa", "aaaaaaaa", "aaaa aaaa"):
+   self.assertEqual(tokenizer.decode(tokenizer.encode(sample)),sample)
+
  def test_save_load(self):
   t=ByteBPETokenizer.train(["abc abc","def def"],270,1)
   with tempfile.TemporaryDirectory() as d:

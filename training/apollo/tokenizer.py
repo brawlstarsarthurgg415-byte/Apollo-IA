@@ -53,19 +53,39 @@ class ByteBPETokenizer:
         return cls(merges)
 
     def encode(self, text, add_special_tokens=True):
+        """Apply each ranked BPE merge to all non-overlapping pairs in one pass.
+
+        Training applies a selected pair across every sequence at once. Encoding
+        must preserve that same left-to-right, non-overlapping rule; merging only
+        one occurrence per scan makes long documents unnecessarily quadratic.
+        """
         ids = [SPECIAL + byte for byte in text.encode("utf-8")]
         while len(ids) > 1:
-            choice = None
-            rank = None
+            best_pair = None
+            best_rank = None
             for index in range(len(ids) - 1):
                 pair = (ids[index] - SPECIAL, ids[index + 1] - SPECIAL)
                 candidate_rank = self.ranks.get(pair)
-                if candidate_rank is not None and (rank is None or candidate_rank < rank):
-                    choice = index
-                    rank = candidate_rank
-            if choice is None:
+                if candidate_rank is not None and (best_rank is None or candidate_rank < best_rank):
+                    best_pair = pair
+                    best_rank = candidate_rank
+            if best_pair is None:
                 break
-            ids[choice:choice + 2] = [SPECIAL + 256 + rank]
+
+            merged_id = SPECIAL + 256 + best_rank
+            output = []
+            index = 0
+            while index < len(ids):
+                if (
+                    index + 1 < len(ids)
+                    and (ids[index] - SPECIAL, ids[index + 1] - SPECIAL) == best_pair
+                ):
+                    output.append(merged_id)
+                    index += 2
+                else:
+                    output.append(ids[index])
+                    index += 1
+            ids = output
         return ([1] + ids + [2]) if add_special_tokens else ids
 
     def decode(self, ids, skip_special_tokens=True):
