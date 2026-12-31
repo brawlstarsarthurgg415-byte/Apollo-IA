@@ -343,6 +343,43 @@ def batch(documents: list[list[int]], size: int, ctx: int, device: torch.device)
     return tensor[:, :-1], tensor[:, 1:]
 
 
+def evaluate_token_loss(
+    model: torch.nn.Module,
+    documents: list[list[int]],
+    context: int,
+    device: torch.device,
+    vocab_size: int,
+) -> tuple[float, int]:
+    """Evaluate every token in the supplied split deterministically."""
+    was_training = model.training
+    model.eval()
+    total_loss = 0.0
+    total_tokens = 0
+    try:
+        with torch.no_grad():
+            for document in documents:
+                for start in range(0, len(document) - 1, context):
+                    chunk = document[start:start + context + 1]
+                    if len(chunk) < 2:
+                        continue
+                    values = torch.tensor(chunk, dtype=torch.long, device=device).unsqueeze(0)
+                    logits = model(values[:, :-1])
+                    labels = values[:, 1:]
+                    loss = F.cross_entropy(
+                        logits.reshape(-1, vocab_size),
+                        labels.reshape(-1),
+                        reduction="sum",
+                    )
+                    _require_finite_tensor(loss, "full validation loss")
+                    total_loss += float(loss.item())
+                    total_tokens += labels.numel()
+    finally:
+        model.train(was_training)
+    if total_tokens == 0:
+        raise ValueError("Independent validation split has no evaluable tokens.")
+    return total_loss / total_tokens, total_tokens
+
+
 def fingerprint(documents) -> str:
     digest = hashlib.sha256()
     for row in documents:
@@ -555,6 +592,16 @@ def train(args) -> dict:
            args.checkpoint_every, args.log_every) < 1:
         raise ValueError("steps, batch-size, context, width, layers, heads, checkpoint-every and log-every must be positive.")
     args.lr = _validate_learning_rate(args.lr)
+    dropout = float(getattr(args, "dropout", 0.1))
+    if not math.isfinite(dropout) or not 0.0 <= dropout < 1.0:
+        raise ValueError("dropout must be finite and in [0, 1).")
+    weight_decay = float(getattr(args, "weight_decay", 0.01))
+    if not math.isfinite(weight_decay) or weight_decay < 0.0:
+        raise ValueError("weight_decay must be finite and non-negative.")
+    patience_steps = int(getattr(args, "patience_steps", 0))
+    min_delta = float(getattr(args, "min_delta", 0.0))
+    if patience_steps < 0 or not math.isfinite(min_delta) or min_delta < 0:
+        raise ValueError("patience_steps and min_delta must be finite and non-negative.")
     resume_lr_policy = getattr(args, "resume_lr_policy", "checkpoint")
     if resume_lr_policy not in {"checkpoint", "requested"}:
         raise ValueError("resume-lr-policy must be 'checkpoint' or 'requested'.")
@@ -588,6 +635,7 @@ def train(args) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     tokenizer_path = out / "tokenizer.json"
     checkpoint_path = out / "checkpoint.pt"
+    best_checkpoint_path = out / "best_checkpoint.pt"
 
     checkpoint_provenance = {"initialization": "random_from_scratch", "pretrained_weights": False, "external_inference_api": False}
     dataset_changed_on_resume = False
@@ -640,7 +688,7 @@ def train(args) -> dict:
                 "step_before_update": int(state.get("step", 0)),
             })
         config = ApolloConfig(**state["config"])
-        requested = {"context": args.context, "width": args.width, "layers": args.layers, "heads": args.heads}
+        requested = {"context": args.context, "width": args.width, "layers": args.layers, "heads": args.heads, "dropout": dropout}
         for name, value in requested.items():
             if getattr(config, name) != value:
                 raise ValueError(f"Checkpoint {name}={getattr(config, name)} differs from requested {value}.")
@@ -648,7 +696,7 @@ def train(args) -> dict:
         if checkpoint_path.exists():
             raise ValueError(f"Checkpoint already exists at {checkpoint_path}; use --resume or choose another --out.")
         tok = ByteBPETokenizer.train([text for _, text, _ in train_docs], args.vocab_size)
-        config = ApolloConfig(tok.vocab_size, args.context, args.width, args.layers, args.heads)
+        config = ApolloConfig(tok.vocab_size, args.context, args.width, args.layers, args.heads, dropout)
         state = None
 
     train_ids = encode_documents(tok, train_docs, args.context, "Training")
@@ -657,10 +705,27 @@ def train(args) -> dict:
     base_model = ApolloLM(config).to(device)
     forward_model = (torch.nn.DataParallel(base_model, device_ids=plan.device_ids)
                      if plan.data_parallel else base_model)
-    optimizer = torch.optim.AdamW(base_model.parameters(), lr=requested_learning_rate)
+    optimizer = torch.optim.AdamW(
+        base_model.parameters(),
+        lr=requested_learning_rate,
+        weight_decay=weight_decay,
+    )
     start_step = 0
     history = []
     optimizer_resumed = False
+    best_validation_loss = float("inf")
+    best_step = 0
+    if args.resume and best_checkpoint_path.is_file():
+        with open_regular_file(best_checkpoint_path) as best_handle:
+            best_state = torch.load(best_handle, map_location="cpu", weights_only=True)
+        if (best_state.get("train_fingerprint") != train_fp
+                or best_state.get("validation_fingerprint") != val_fp):
+            raise ValueError("Best checkpoint dataset fingerprints do not match the current splits.")
+        candidate_loss = best_state.get("best_validation_loss")
+        candidate_step = best_state.get("best_step", best_state.get("step"))
+        if isinstance(candidate_loss, (int, float)) and math.isfinite(float(candidate_loss)):
+            best_validation_loss = float(candidate_loss)
+            best_step = int(candidate_step)
     if state is not None:
         base_model.load_state_dict(state["model"])
         optimizer.load_state_dict(state["optimizer"])
@@ -700,8 +765,16 @@ def train(args) -> dict:
     forward_model.train()
     estimated_bytes = _estimated_checkpoint_bytes(base_model)
     reserve_bytes = max(1, int(args.checkpoint_reserve_mb)) * 1024 * 1024
+    max_step = start_step + args.steps
+    early_stopped = False
+    stop_reason = "maximum_steps_reached"
+    last_train_loss = None
+    last_validation_loss = None
+    last_validation_tokens = 0
+    actual_step = start_step
 
-    for step in range(start_step + 1, start_step + args.steps + 1):
+    for step in range(start_step + 1, max_step + 1):
+        actual_step = step
         optimizer.zero_grad(set_to_none=True)
         x, y = batch(train_ids, args.batch_size, args.context, device)
         logits = forward_model(x)
@@ -714,37 +787,58 @@ def train(args) -> dict:
         _assert_finite_gradients(base_model)
         optimizer.step()
         _assert_finite_weights(base_model)
+        last_train_loss = float(loss.item())
 
-        if step == 1 or step % args.log_every == 0:
-            forward_model.eval()
-            with torch.no_grad():
-                vx, vy = batch(val_ids, min(args.batch_size, 4), args.context, device)
-                val_loss_tensor = F.cross_entropy(
-                    forward_model(vx).reshape(-1, config.vocab_size), vy.reshape(-1)
-                )
-                _require_finite_tensor(val_loss_tensor, "validation loss")
-                val_loss = float(val_loss_tensor.item())
-            forward_model.train()
-            record = {"step": step, "train_loss": float(loss.item()), "validation_loss": val_loss}
+        validation_due = step == start_step + 1 or step % args.log_every == 0 or step == max_step
+        improved = False
+        if validation_due:
+            validation_loss, validation_tokens = evaluate_token_loss(
+                base_model, val_ids, args.context, device, config.vocab_size
+            )
+            last_validation_loss = validation_loss
+            last_validation_tokens = validation_tokens
+            improved = (
+                not math.isfinite(best_validation_loss)
+                or validation_loss < best_validation_loss - min_delta
+            )
+            if improved:
+                best_validation_loss = validation_loss
+                best_step = step
+            record = {
+                "step": step,
+                "train_loss": last_train_loss,
+                "validation_loss": validation_loss,
+                "validation_tokens": validation_tokens,
+                "best_validation_loss": best_validation_loss,
+                "best_step": best_step,
+                "new_best": improved,
+            }
             history.append(record)
             print(json.dumps(record), flush=True)
 
-        if step % args.checkpoint_every == 0 or step == start_step + args.steps:
+        save_latest = step % args.checkpoint_every == 0 or step == max_step
+        if save_latest or improved:
             _assert_finite_gradients(base_model)
             _assert_finite_weights(base_model)
             payload = {
-                "step": step, "config": config.to_dict(), "model": base_model.state_dict(),
+                "step": step,
+                "config": config.to_dict(),
+                "model": base_model.state_dict(),
                 "provenance": dict(checkpoint_provenance),
-                "optimizer": optimizer.state_dict(), "history": history,
+                "optimizer": optimizer.state_dict(),
+                "history": history,
                 "rng": torch.get_rng_state(),
                 "cuda_rng": torch.cuda.get_rng_state_all() if device.type == "cuda" else None,
-                "train_fingerprint": train_fp, "validation_fingerprint": val_fp,
+                "train_fingerprint": train_fp,
+                "validation_fingerprint": val_fp,
                 "data_revision_history": data_revision_history,
                 "training_output_directory": str(out.resolve()),
-                "gpu_mode": plan.requested_mode, "gpu_index_requested": args.gpu_index,
+                "gpu_mode": plan.requested_mode,
+                "gpu_index_requested": args.gpu_index,
                 "gpu_primary_index": plan.device_ids[0] if plan.device_ids else None,
                 "gpu_backend": plan.backend,
-                "gpu_detected": plan.detected, "gpu_used": plan.used,
+                "gpu_detected": plan.detected,
+                "gpu_used": plan.used,
                 "optimizer_state_restored_on_resume": optimizer_resumed,
                 "learning_rate": {
                     "requested": requested_learning_rate,
@@ -753,12 +847,45 @@ def train(args) -> dict:
                     "resume_policy": resume_lr_policy,
                     "mismatch": learning_rate_mismatch,
                 },
+                "weight_decay": weight_decay,
+                "selection_metric": "full_deterministic_token_weighted_validation_loss",
+                "best_validation_loss": best_validation_loss,
+                "best_step": best_step,
+                "patience_steps": patience_steps,
+                "min_delta": min_delta,
             }
-            saved_bytes = _safe_checkpoint_save(payload, checkpoint_path, estimated_bytes, reserve_bytes)
-            print(f"Checkpoint saved: {checkpoint_path} (step {step}, {saved_bytes} bytes)", flush=True)
+            if save_latest:
+                saved_bytes = _safe_checkpoint_save(
+                    payload, checkpoint_path, estimated_bytes, reserve_bytes
+                )
+                print(f"Latest checkpoint saved: step {step}, {saved_bytes} bytes", flush=True)
+            if improved:
+                best_bytes = _safe_checkpoint_save(
+                    payload, best_checkpoint_path, estimated_bytes, reserve_bytes
+                )
+                print(
+                    f"Best checkpoint saved: step {step}, validation={best_validation_loss:.6f}, "
+                    f"{best_bytes} bytes",
+                    flush=True,
+                )
 
+        if (patience_steps > 0 and best_step > 0
+                and step - best_step >= patience_steps):
+            early_stopped = True
+            stop_reason = "validation_patience_exhausted"
+            print(json.dumps({
+                "event": "early_stop",
+                "step": step,
+                "best_step": best_step,
+                "best_validation_loss": best_validation_loss,
+                "patience_steps": patience_steps,
+            }), flush=True)
+            break
+
+    if not best_checkpoint_path.is_file():
+        raise RuntimeError("Training produced no best-validation checkpoint.")
     summary = {
-        "status": "experimental_training_completed", "steps": start_step + args.steps,
+        "status": "experimental_training_completed", "steps": actual_step,
         "device": str(device), "gpu_mode": plan.requested_mode,
         "gpu_index_requested": args.gpu_index,
         "gpu_primary_index": plan.device_ids[0] if plan.device_ids else None,
@@ -768,6 +895,22 @@ def train(args) -> dict:
         "parameters": sum(parameter.numel() for parameter in base_model.parameters()),
         "elapsed_seconds": round(time.time() - started, 3),
         "metrics": history[-1] if history else None,
+        "history": history,
+        "final_train_loss": last_train_loss,
+        "final_validation_loss": last_validation_loss,
+        "validation_tokens_per_eval": last_validation_tokens,
+        "validation_source": "full_deterministic_token_weighted_validation",
+        "selection_metric": "full_deterministic_token_weighted_validation_loss",
+        "best_validation_loss": best_validation_loss,
+        "best_checkpoint_step": best_step,
+        "best_checkpoint_path": str(best_checkpoint_path),
+        "best_checkpoint_bytes": best_checkpoint_path.stat().st_size,
+        "early_stopped": early_stopped,
+        "stop_reason": stop_reason,
+        "patience_steps": patience_steps,
+        "min_delta": min_delta,
+        "weight_decay": weight_decay,
+        "dropout": dropout,
         "checkpoint_provenance": dict(checkpoint_provenance),
         "initialization": checkpoint_provenance.get("initialization"),
         "pretrained_weights": checkpoint_provenance.get("pretrained_weights"),
@@ -782,7 +925,7 @@ def train(args) -> dict:
         "resume_data_policy": resume_data_policy,
         "dataset_changed_on_resume": dataset_changed_on_resume,
         "data_revision_history": data_revision_history,
-        "validation_source": "independent_directory",
+        "validation_source": "independent_directory_full_deterministic",
         "train_documents": len(train_docs), "validation_documents": len(val_docs),
         "checkpoint_bytes": checkpoint_path.stat().st_size,
         "checkpoint_reserve_mb": args.checkpoint_reserve_mb,
@@ -806,6 +949,12 @@ def build_parser():
     parser.add_argument("--heads", type=int, default=4)
     parser.add_argument("--vocab-size", type=int, default=512)
     parser.add_argument("--lr", type=float, default=3e-4)
+    parser.add_argument("--dropout", type=float, default=0.1)
+    parser.add_argument("--weight-decay", type=float, default=0.01)
+    parser.add_argument("--patience-steps", type=int, default=0,
+                        help="Stop after this many steps without full-validation improvement; zero disables.")
+    parser.add_argument("--min-delta", type=float, default=0.0,
+                        help="Minimum full-validation loss decrease required to select a new best checkpoint.")
     parser.add_argument(
         "--resume-lr-policy", choices=("checkpoint", "requested"), default="checkpoint",
         help="On resume, keep the checkpoint LR (default) or explicitly apply --lr.",
