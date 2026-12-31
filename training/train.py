@@ -435,7 +435,7 @@ def evaluate_sft_token_loss(
                 while next_target < len(document):
                     target_end = min(len(document) - 1, next_target + target_chunk - 1)
                     target_count = target_end - next_target + 1
-                    input_start = max(0, next_target - (context - target_count))
+                    input_start = max(0, next_target - (context - target_count + 1))
                     chunk = document[input_start:target_end + 1]
                     if len(chunk) < 2:
                         raise ValueError("SFT validation window has insufficient causal context.")
@@ -1067,7 +1067,10 @@ def train(args) -> dict:
         "final_train_loss": last_train_loss,
         "final_validation_loss": last_validation_loss,
         "validation_tokens_per_eval": last_validation_tokens,
-        "validation_source": "full_deterministic_token_weighted_validation",
+        "validation_source": (
+            "full_deterministic_answer_only_validation"
+            if sft_format else "full_deterministic_token_weighted_validation"
+        ),
         "selection_metric": selection_metric,
         "best_validation_loss": best_validation_loss,
         "best_checkpoint_step": best_step,
