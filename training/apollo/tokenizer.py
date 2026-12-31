@@ -6,6 +6,8 @@ from pathlib import Path
 from apollo.safe_files import read_regular_file, write_regular_file
 
 SPECIAL = 4
+SEQUENCE_FORMAT_SFT = "apollo_sft_bos_eos_per_example_v1"
+SEQUENCE_FORMAT_RAW = "raw_bytes_no_specials_v1"
 MAX_TOKENIZER_BYTES = 16 * 1024 * 1024
 MAX_MERGES = 65_536 - SPECIAL - 256
 

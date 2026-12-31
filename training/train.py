@@ -15,7 +15,14 @@ import torch
 import torch.nn.functional as F
 
 from apollo.model import ApolloConfig, ApolloLM
-from apollo.tokenizer import ByteBPETokenizer
+from apollo.tokenizer import ByteBPETokenizer, SEQUENCE_FORMAT_RAW, SEQUENCE_FORMAT_SFT
+
+SFT_EXAMPLE_SEPARATOR = "\\n<APOLLO_SFT_EXAMPLE_BOUNDARY>\\n"
+
+
+def split_sft_examples(text: str) -> list[str]:
+    pieces = text.split(SFT_EXAMPLE_SEPARATOR)
+    return [piece.strip() for piece in pieces if piece.strip()]
 from apollo.dataset import (
     document_content_fingerprints, normalize_project_id, read_approved_manifest, risk_findings,
 )
@@ -321,38 +328,60 @@ def validate_split(train_dir: str | Path, validation_dir: str | Path):
     return train_docs, val_docs
 
 
-def encode_documents(tok: ByteBPETokenizer, documents, context: int, label: str) -> list[list[int]]:
+def encode_documents(
+    tok: ByteBPETokenizer,
+    documents,
+    context: int,
+    label: str,
+    sft_format: bool = False,
+) -> list[list[int]]:
+    """Encode each independent example with optional BOS/EOS sequence boundaries."""
     encoded = []
     too_short = []
     for name, text, _raw_sha in documents:
-        ids = tok.encode(text, add_special_tokens=False)
-        if len(ids) < context + 1:
+        segments = split_sft_examples(text) if sft_format else [text]
+        ids = []
+        for segment in segments:
+            ids.extend(tok.encode(segment, add_special_tokens=sft_format))
+        if len(ids) < (3 if sft_format else context + 1):
             too_short.append((name, len(ids)))
         else:
             encoded.append(ids)
     if too_short:
-        detail = ", ".join(f"{name}={count}" for name, count in too_short[:8])
-        raise ValueError(
-            f"{label} contains documents shorter than context={context}; "
-            f"every project must contribute tokens. Short documents: {detail}"
-        )
+        detail = ", ".join(f"{name}={count}" for name, count in too_short[:12])
+        requirement = "3 tokens including BOS/EOS" if sft_format else f"{context + 1} tokens"
+        raise ValueError(f"{label} contains documents shorter than {requirement}: {detail}")
     if not encoded:
         raise ValueError(f"{label} split is empty after tokenization.")
     return encoded
 
 
 def batch(documents: list[list[int]], size: int, ctx: int, device: torch.device):
-    usable = [doc for doc in documents if len(doc) >= ctx + 1]
+    """Sample variable-length chunks and right-pad ignored labels, preserving every short example."""
+    usable = [doc for doc in documents if len(doc) >= 2]
     if not usable:
-        raise ValueError(f"No document contains enough tokens for context={ctx}.")
-    chunks = []
-    for _ in range(size):
-        doc_index = int(torch.randint(0, len(usable), (1,)).item())
+        raise ValueError("No training document contains at least two tokens.")
+    if size <= len(usable):
+        indexes = torch.randperm(len(usable))[:size].tolist()
+    else:
+        indexes = torch.randint(0, len(usable), (size,)).tolist()
+    x_rows = []
+    y_rows = []
+    for doc_index in indexes:
         doc = usable[doc_index]
-        start = int(torch.randint(0, len(doc) - ctx, (1,)).item())
-        chunks.append(doc[start:start + ctx + 1])
-    tensor = torch.tensor(chunks, dtype=torch.long, device=device)
-    return tensor[:, :-1], tensor[:, 1:]
+        span = min(ctx, len(doc) - 1)
+        max_start = max(0, len(doc) - span - 1)
+        start = int(torch.randint(0, max_start + 1, (1,)).item()) if max_start else 0
+        chunk = doc[start:start + span + 1]
+        x_rows.append(chunk[:-1])
+        y_rows.append(chunk[1:])
+    padded_length = max(len(row) for row in x_rows)
+    x = torch.zeros((size, padded_length), dtype=torch.long, device=device)
+    y = torch.full((size, padded_length), -100, dtype=torch.long, device=device)
+    for index, (x_row, y_row) in enumerate(zip(x_rows, y_rows)):
+        x[index, :len(x_row)] = torch.tensor(x_row, dtype=torch.long, device=device)
+        y[index, :len(y_row)] = torch.tensor(y_row, dtype=torch.long, device=device)
+    return x, y
 
 
 def evaluate_token_loss(
@@ -700,6 +729,9 @@ def train(args) -> dict:
                 "step_before_update": int(state.get("step", 0)),
             })
         config = ApolloConfig(**state["config"])
+        checkpoint_sequence_format = state.get("sequence_format", SEQUENCE_FORMAT_RAW)
+        if checkpoint_sequence_format != sequence_format:
+            raise ValueError(f"Checkpoint sequence_format={checkpoint_sequence_format} differs from requested {sequence_format}.")
         requested = {"context": args.context, "width": args.width, "layers": args.layers, "heads": args.heads, "dropout": dropout}
         for name, value in requested.items():
             if getattr(config, name) != value:
@@ -707,12 +739,13 @@ def train(args) -> dict:
     else:
         if checkpoint_path.exists():
             raise ValueError(f"Checkpoint already exists at {checkpoint_path}; use --resume or choose another --out.")
-        tok = ByteBPETokenizer.train([text for _, text, _ in train_docs], args.vocab_size)
+        tokenizer_texts = [segment for _, text, _ in train_docs for segment in (split_sft_examples(text) if sft_format else [text])]
+        tok = ByteBPETokenizer.train(tokenizer_texts, args.vocab_size)
         config = ApolloConfig(tok.vocab_size, args.context, args.width, args.layers, args.heads, dropout)
         state = None
 
-    train_ids = encode_documents(tok, train_docs, args.context, "Training")
-    val_ids = encode_documents(tok, val_docs, args.context, "Validation")
+    train_ids = encode_documents(tok, train_docs, args.context, "Training", sft_format=sft_format)
+    val_ids = encode_documents(tok, val_docs, args.context, "Validation", sft_format=sft_format)
     tok.save(tokenizer_path)
     base_model = ApolloLM(config).to(device)
     forward_model = (torch.nn.DataParallel(base_model, device_ids=plan.device_ids)
@@ -790,7 +823,7 @@ def train(args) -> dict:
         optimizer.zero_grad(set_to_none=True)
         x, y = batch(train_ids, args.batch_size, args.context, device)
         logits = forward_model(x)
-        loss = F.cross_entropy(logits.reshape(-1, config.vocab_size), y.reshape(-1))
+        loss = F.cross_entropy(logits.reshape(-1, config.vocab_size), y.reshape(-1), ignore_index=-100)
         _require_finite_tensor(loss, "training loss")
         loss.backward()
         _assert_finite_gradients(base_model)
@@ -835,6 +868,7 @@ def train(args) -> dict:
             payload = {
                 "step": step,
                 "config": config.to_dict(),
+                "sequence_format": sequence_format,
                 "model": base_model.state_dict(),
                 "provenance": dict(checkpoint_provenance),
                 "optimizer": optimizer.state_dict(),
@@ -898,6 +932,7 @@ def train(args) -> dict:
         raise RuntimeError("Training produced no best-validation checkpoint.")
     summary = {
         "status": "experimental_training_completed", "steps": actual_step,
+        "sequence_format": sequence_format,
         "device": str(device), "gpu_mode": plan.requested_mode,
         "gpu_index_requested": args.gpu_index,
         "gpu_primary_index": plan.device_ids[0] if plan.device_ids else None,
@@ -988,6 +1023,8 @@ def build_parser():
         ),
     )
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--sft-format", action="store_true",
+                        help="Train each task/answer example with BOS/EOS and variable-length padded batches.")
     return parser
 
 

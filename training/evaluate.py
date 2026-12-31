@@ -8,7 +8,7 @@ import torch
 import torch.nn.functional as F
 
 from apollo.model import ApolloConfig, ApolloLM
-from apollo.tokenizer import ByteBPETokenizer
+from apollo.tokenizer import ByteBPETokenizer, SEQUENCE_FORMAT_SFT
 from apollo.devices import resolve_device_plan, print_device_plan
 from apollo.runtime import load_config
 from train import encode_documents, fingerprint, validate_split
@@ -46,7 +46,8 @@ def evaluate(data_dir, validation_dir, checkpoint, gpu_mode="auto", gpu_index=0)
         raise ValueError("Validation dataset differs from checkpoint.")
     config = ApolloConfig(**state["config"])
     tokenizer = ByteBPETokenizer.load(checkpoint_path.parent / "tokenizer.json")
-    val_ids = encode_documents(tokenizer, val_docs, config.context, "Validation")
+    sft_format = state.get("sequence_format") == SEQUENCE_FORMAT_SFT
+    val_ids = encode_documents(tokenizer, val_docs, config.context, "Validation", sft_format=sft_format)
     model = ApolloLM(config).to(device)
     model.load_state_dict(state["model"])
     model.eval()

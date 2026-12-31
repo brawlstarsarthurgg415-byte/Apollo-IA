@@ -55,7 +55,7 @@ class ApolloInference:
         except ImportError as exc:
             raise RuntimeError("PyTorch não está instalado. A CLI continua disponível sem ele.") from exc
         from apollo.model import ApolloConfig, ApolloLM
-        from apollo.tokenizer import ByteBPETokenizer
+        from apollo.tokenizer import ByteBPETokenizer, SEQUENCE_FORMAT_RAW, SEQUENCE_FORMAT_SFT
         from apollo.devices import resolve_device_plan
 
         selected = Path(checkpoint).expanduser()
@@ -128,6 +128,9 @@ class ApolloInference:
         self.device_plan = plan
         self.checkpoint_path = selected.resolve()
         self.checkpoint_step = step
+        self.sequence_format = state.get("sequence_format", SEQUENCE_FORMAT_RAW)
+        if self.sequence_format not in {SEQUENCE_FORMAT_RAW, SEQUENCE_FORMAT_SFT}:
+            raise ValueError(f"Unsupported checkpoint sequence format: {self.sequence_format}")
         declared_provenance = state.get("provenance")
         if isinstance(declared_provenance, dict):
             self.checkpoint_provenance = {
@@ -229,6 +232,8 @@ class ApolloInference:
         dropped_sections = []
         text = render(include_history, include_team, include_memory, include_graph)
         ids = self.tokenizer.encode(text, add_special_tokens=False)
+        if self.sequence_format == SEQUENCE_FORMAT_SFT:
+            ids = [1] + ids
 
         for section, enabled in (
             ("history", include_history),
@@ -267,6 +272,7 @@ class ApolloInference:
             "prompt_tokens": len(ids),
             "context_limit": self.config.context,
             "graph_chars": len(graph_text),
+            "sequence_format": self.sequence_format,
         }
 
         if len(text) > MAX_PROMPT_CHARS:

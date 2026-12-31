@@ -24,6 +24,26 @@ class InferenceAndProgrammingAgentTests(unittest.TestCase):
         tokenizer.save(folder / "tokenizer.json")
         return checkpoint
 
+    def test_sft_checkpoint_adds_bos_to_inference_prompt(self):
+        from apollo.tokenizer import SEQUENCE_FORMAT_SFT
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            text = "SYSTEM\nPedido do usuário:\nCrie uma forma.\nSaída completa:\n<svg/>"
+            tokenizer = ByteBPETokenizer.train([text], vocab_size=260)
+            config = ApolloConfig(vocab_size=tokenizer.vocab_size, context=512, width=8, layers=1, heads=2, dropout=0.0)
+            torch.manual_seed(17)
+            model = ApolloLM(config)
+            checkpoint = root / "checkpoint.pt"
+            torch.save({
+                "step": 2, "config": config.to_dict(), "model": model.state_dict(),
+                "sequence_format": SEQUENCE_FORMAT_SFT,
+            }, checkpoint)
+            tokenizer.save(root / "tokenizer.json")
+            inference = ApolloInference(checkpoint, gpu_mode="one", gpu_index=999)
+            ids = inference.prepare_prompt("SYSTEM\nPedido do usuário:\nCrie uma forma.")
+            self.assertEqual(ids[0], 1)
+            self.assertEqual(inference.last_prompt["sequence_format"], SEQUENCE_FORMAT_SFT)
+
     def test_local_checkpoint_generates_and_programming_agent_persists_proposal(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
