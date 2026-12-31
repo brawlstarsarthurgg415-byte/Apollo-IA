@@ -46,7 +46,7 @@ TRAINING_PLAN = {
     "checkpoint_interval": 10,
     "seed": 20261230,
     "device": "auto",
-    "selection": "full_deterministic_token_weighted_validation_loss",
+    "selection": "full_deterministic_answer_only_validation_loss",
     "final_evaluation_used_for_training_decisions": False,
 }
 
@@ -380,7 +380,7 @@ def run(revision: str, workspace: Path, max_steps: int, include_flappy: bool = F
             "pretrained_weights": False,
             "external_inference_api": False,
             "training_origin": "AI-assisted original Apollo curriculum, MIT-licensed; pinned MIT references used conceptually only",
-            "conceptual_reference_sources": data_summary.get("conceptual_reference_sources", []),
+            "conceptual_reference_sources": data_summary.get("conceptual_reference_licenses", []),
             "human_reviewed": False,
             "validation_projects_separate": True,
             "final_tasks_separate": True,
@@ -404,6 +404,11 @@ def run(revision: str, workspace: Path, max_steps: int, include_flappy: bool = F
             "final_task_results_used_for_selection_or_duration": False,
         },
         "training_plan": TRAINING_PLAN,
+        "sft_supervision": {
+            "prompt_tokens_are_context_only": True,
+            "loss_targets": "answer_tokens_and_eos_only",
+            "prompt_format_matches_studio_role_prompt_and_output_marker": True,
+        },
         "training_summary": training_summary,
         "device": str(inference.device),
         "selected_checkpoint_path": str(selected_checkpoint),
@@ -428,11 +433,12 @@ def run(revision: str, workspace: Path, max_steps: int, include_flappy: bool = F
             "projects": project_assessments,
             "assessment_note": "Format validity, literal substring hints, functionality and human quality review are separate. Static hints are not semantic tests.",
             "code_task_evaluation": {
+                "status": "deferred_until_simple_project_review" if not include_flappy else "completed_after_checkpoint_selection",
                 "tasks": len(code_results),
                 "non_empty_responses": sum(bool(item.get("response", "").strip()) for item in code_results),
                 "python_syntax_passed": sum(item.get("syntax", {}).get("syntax_ok") is True for item in code_results),
                 "functional_tests_run": 0,
-                "warning": "Syntax checks are not functional correctness.",
+                "warning": "Syntax checks are not functional correctness; code tasks are deferred during the first SFT pilot.",
             },
         },
         "attempts": attempts,
