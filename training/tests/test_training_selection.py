@@ -3,7 +3,7 @@ import unittest
 
 import torch
 
-from train import evaluate_token_loss
+from train import batch_sft, encode_sft_documents, evaluate_sft_token_loss, evaluate_token_loss
 
 
 class ConstantLogitModel(torch.nn.Module):
@@ -49,6 +49,49 @@ class TrainingSelectionTests(unittest.TestCase):
         self.assertEqual(encoded[-1], 2)
         self.assertEqual(encoded.count(1), 2)
         self.assertEqual(encoded.count(2), 2)
+
+    def test_sft_batch_masks_prompt_and_trains_only_answer_plus_eos(self):
+        from apollo.tokenizer import ByteBPETokenizer
+
+        sample = (
+            "Você é o agente de programação da Apollo.\n"
+            "Pedido do usuário:\nCrie um pequeno componente original.\n"
+            "Saída completa:\n<svg><title>Lua</title></svg>"
+        )
+        tokenizer = ByteBPETokenizer.train([sample], vocab_size=260)
+        examples = encode_sft_documents(
+            tokenizer, [("answer.txt", sample, "sha256")], "Training"
+        )
+        ids, answer_start = examples[0]
+        _x, labels = batch_sft(
+            examples, size=1, ctx=len(ids) - 1, device=torch.device("cpu")
+        )
+        supervised = labels[0][labels[0] != -100].tolist()
+        self.assertEqual(supervised, ids[answer_start:])
+        self.assertTrue((labels[0][:answer_start - 1] == -100).all())
+
+    def test_sft_validation_counts_answer_tokens_and_eos_only(self):
+        from apollo.tokenizer import ByteBPETokenizer
+
+        sample = (
+            "Você é o agente visual da Apollo.\n"
+            "Pedido do usuário:\nCrie uma capa simples.\n"
+            "Saída completa:\n<svg/>"
+        )
+        tokenizer = ByteBPETokenizer.train([sample], vocab_size=260)
+        examples = encode_sft_documents(
+            tokenizer, [("cover.txt", sample, "sha256")], "Validation"
+        )
+        ids, answer_start = examples[0]
+        model = ConstantLogitModel(vocab_size=tokenizer.vocab_size)
+        model.train()
+        loss, token_count = evaluate_sft_token_loss(
+            model, examples, context=max(2, len(ids) - 1),
+            device=torch.device("cpu"), vocab_size=tokenizer.vocab_size,
+        )
+        self.assertEqual(token_count, len(ids) - answer_start)
+        self.assertAlmostEqual(loss, math.log(tokenizer.vocab_size), places=6)
+        self.assertTrue(model.training)
 
     def test_variable_length_batch_pads_targets_with_ignore_index(self):
         from train import batch
