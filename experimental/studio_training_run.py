@@ -248,12 +248,6 @@ def run(revision: str, workspace: Path, max_steps: int, include_flappy: bool = F
     training_root = workspace / "training"
     training_root.mkdir(parents=True, exist_ok=True)
     checkpoint_root = training_root / "apollo-studio-model"
-    expected_params = estimate_unique_parameter_count(
-        vocab_size=TRAINING_PLAN["vocab_size"],
-        context=TRAINING_PLAN["context"],
-        width=TRAINING_PLAN["width"],
-        layers=TRAINING_PLAN["layers"],
-    )
 
     # Training duration and checkpoint selection depend only on the predeclared
     # maximum step count and the independent deterministic validation split.
@@ -281,6 +275,12 @@ def run(revision: str, workspace: Path, max_steps: int, include_flappy: bool = F
         latest_checkpoint, map_location="cpu", weights_only=True
     )
     config = ApolloConfig(**selected_state["config"])
+    expected_params = estimate_unique_parameter_count(
+        vocab_size=config.vocab_size,
+        context=config.context,
+        width=config.width,
+        layers=config.layers,
+    )
     inference = ApolloInference(selected_checkpoint, gpu_mode="auto", gpu_index=0)
     pipeline = ApolloStudioPipeline(selected_checkpoint, gpu_mode="auto", gpu_index=0)
 
