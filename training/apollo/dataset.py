@@ -302,10 +302,19 @@ def _verify_project_authored_license(row: dict, manifest_path: Path, line_number
     for relative, field in ((source_relative, "source_path"), (license_relative, "license_path")):
         if relative.is_absolute() or ".." in relative.parts:
             raise ValueError(f"Manifest line {line_number}: {field} must be a repository-relative safe path.")
-    if not row["source_path"].startswith("training/studio_curriculum/"):
-        raise ValueError(f"Manifest line {line_number}: project source must live under training/studio_curriculum/.")
-    if row["license_path"] != "training/studio_curriculum/LICENSE":
-        raise ValueError(f"Manifest line {line_number}: unexpected project license path.")
+    allowed_sources = {
+        "training/studio_curriculum/": "training/studio_curriculum/LICENSE",
+        "training/studio_curriculum_v5/": "training/studio_curriculum_v5/LICENSE",
+    }
+    expected_license = next(
+        (license_path for prefix, license_path in allowed_sources.items()
+         if row["source_path"].startswith(prefix)),
+        None,
+    )
+    if expected_license is None:
+        raise ValueError(f"Manifest line {line_number}: project source must live in an approved first-party curriculum directory.")
+    if row["license_path"] != expected_license:
+        raise ValueError(f"Manifest line {line_number}: unexpected project license path for its curriculum version.")
     source_path = repo_root / source_relative
     license_path = repo_root / license_relative
     try:
