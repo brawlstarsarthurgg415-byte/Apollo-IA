@@ -17,7 +17,7 @@ import torch.nn.functional as F
 from apollo.model import ApolloConfig, ApolloLM
 from apollo.tokenizer import ByteBPETokenizer, SEQUENCE_FORMAT_RAW, SEQUENCE_FORMAT_SFT
 
-SFT_EXAMPLE_SEPARATOR = "\\n<APOLLO_SFT_EXAMPLE_BOUNDARY>\\n"
+SFT_EXAMPLE_SEPARATOR = "\n<APOLLO_SFT_EXAMPLE_BOUNDARY>\n"
 
 
 def split_sft_examples(text: str) -> list[str]:
@@ -643,6 +643,8 @@ def train(args) -> dict:
     min_delta = float(getattr(args, "min_delta", 0.0))
     if patience_steps < 0 or not math.isfinite(min_delta) or min_delta < 0:
         raise ValueError("patience_steps and min_delta must be finite and non-negative.")
+    sft_format = bool(getattr(args, "sft_format", False))
+    sequence_format = SEQUENCE_FORMAT_SFT if sft_format else SEQUENCE_FORMAT_RAW
     resume_lr_policy = getattr(args, "resume_lr_policy", "checkpoint")
     if resume_lr_policy not in {"checkpoint", "requested"}:
         raise ValueError("resume-lr-policy must be 'checkpoint' or 'requested'.")
