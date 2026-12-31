@@ -11,7 +11,7 @@ from apollo.model import ApolloConfig, ApolloLM
 from apollo.tokenizer import ByteBPETokenizer, SEQUENCE_FORMAT_SFT
 from apollo.devices import resolve_device_plan, print_device_plan
 from apollo.runtime import load_config
-from train import encode_documents, fingerprint, validate_split
+from train import (encode_documents, encode_sft_documents, evaluate_sft_token_loss, evaluate_token_loss, fingerprint, validate_split)
 
 
 
@@ -47,32 +47,26 @@ def evaluate(data_dir, validation_dir, checkpoint, gpu_mode="auto", gpu_index=0)
     config = ApolloConfig(**state["config"])
     tokenizer = ByteBPETokenizer.load(checkpoint_path.parent / "tokenizer.json")
     sft_format = state.get("sequence_format") == SEQUENCE_FORMAT_SFT
-    val_ids = encode_documents(tokenizer, val_docs, config.context, "Validation", sft_format=sft_format)
     model = ApolloLM(config).to(device)
     model.load_state_dict(state["model"])
     model.eval()
 
-    total_loss = 0.0
-    total_tokens = 0
-    with torch.no_grad():
-        for document in val_ids:
-            for start in range(0, len(document) - 1, config.context):
-                chunk = document[start:start + config.context + 1]
-                if len(chunk) < 2:
-                    continue
-                values = torch.tensor(chunk, dtype=torch.long, device=device).unsqueeze(0)
-                logits = model(values[:, :-1])
-                labels = values[:, 1:]
-                count = labels.numel()
-                loss = F.cross_entropy(logits.reshape(-1, config.vocab_size), labels.reshape(-1), reduction="sum")
-                total_loss += float(loss.item())
-                total_tokens += count
-    if total_tokens == 0:
-        raise ValueError("Independent validation set contains no evaluable tokens.")
-    mean_loss = total_loss / total_tokens
+    if sft_format:
+        val_examples = encode_sft_documents(tokenizer, val_docs, "Validation")
+        mean_loss, total_tokens = evaluate_sft_token_loss(
+            model, val_examples, config.context, device, config.vocab_size
+        )
+        loss_scope = "answer_tokens_and_eos_only"
+    else:
+        val_ids = encode_documents(tokenizer, val_docs, config.context, "Validation")
+        mean_loss, total_tokens = evaluate_token_loss(
+            model, val_ids, config.context, device, config.vocab_size
+        )
+        loss_scope = "all_next_tokens"
     perplexity, perplexity_status, perplexity_note = perplexity_from_mean_loss(mean_loss)
     result = {
         "tokens_evaluated": total_tokens,
+        "loss_scope": loss_scope,
         "mean_loss": mean_loss,
         "perplexity": perplexity,
         "perplexity_status": perplexity_status,
