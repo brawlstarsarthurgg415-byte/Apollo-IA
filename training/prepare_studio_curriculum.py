@@ -63,7 +63,7 @@ REFERENCE_SOURCES = (
         "revision": "88a99efe17046e89692d1fc35299628a79a994d8",
         "license": "MIT",
         "license_path": "training/studio_curriculum/THIRD_PARTY_LICENSES/THREEJS-MIT.txt",
-        "license_sha256": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
+        "license_sha256": "500464a439fd4c569a950381447048264fed645340a9b63be29e50332a364e27",
         "copyright_marker": "Copyright © 2010-2026 three.js authors",
         "repository": "https://github.com/mrdoob/three.js",
         "commit_url": "https://github.com/mrdoob/three.js/commit/88a99efe17046e89692d1fc35299628a79a994d8",

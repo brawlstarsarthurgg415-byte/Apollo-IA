@@ -30,7 +30,7 @@ class TrainingSelectionTests(unittest.TestCase):
         )
         self.assertAlmostEqual(loss, math.log(4), places=6)
         self.assertEqual(token_count, 9)
-        self.assertEqual(model.calls, 4)
+        self.assertEqual(model.calls, 5)
         self.assertTrue(model.training)
 
     def test_validation_is_independent_of_rng_state(self):

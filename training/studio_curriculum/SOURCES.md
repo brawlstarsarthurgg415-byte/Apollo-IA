@@ -8,7 +8,7 @@ Data da auditoria: 2026-12-30. Os commits e licenças foram consultados nos repo
 - Commit: https://github.com/mrdoob/three.js/commit/88a99efe17046e89692d1fc35299628a79a994d8
 - Revisão: `88a99efe17046e89692d1fc35299628a79a994d8`
 - Licença MIT: `LICENSE`, cópia em `THIRD_PARTY_LICENSES/THREEJS-MIT.txt`.
-- SHA-256 licença: `8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc`.
+- SHA-256 licença: `500464a439fd4c569a950381447048264fed645340a9b63be29e50332a364e27`.
 - Arquivos consultados: `examples/webgl_animation_keyframes.html` SHA `53bd066f80f652fe18cc89fb5fee8bb2d27ff886`; `examples/webgl_interactive_cubes.html` SHA `cd582ce98660e87770202132cb808fc8bd356c37`; `examples/webgl_geometry_shapes.html` SHA `4af1760097187941479b3a574cc61563a82c96c9`; `examples/webgl_lights_hemisphere.html` SHA `468332740b9c45d2fa311c93e98d1f42988317f1`.
 - Conceitos: tempo de animação, raycasting, geometria, câmera, buffers e iluminação. Nenhum arquivo upstream foi copiado.
 
