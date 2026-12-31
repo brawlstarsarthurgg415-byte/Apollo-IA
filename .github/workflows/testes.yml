@@ -109,7 +109,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   studio-evaluation:
-    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'evaluate_existing'
+    if: (github.event_name == 'workflow_dispatch' && inputs.operation == 'evaluate_existing') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/apollo-web-v1' && contains(github.event.head_commit.message, '[evaluate-studio]'))
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -125,7 +125,7 @@ jobs:
       - name: Checkout exact source revision that created the checkpoint
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.source_revision }}
+          ref: ${{ inputs.source_revision || '902576c98986dff039db5d1c7b4d5db43026e90d' }}
           path: source
       - name: Configure Node.js for optional syntax checking
         uses: actions/setup-node@v4
@@ -149,7 +149,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: apollo-studio-flappy-training
-          run-id: ${{ inputs.source_run_id }}
+          run-id: ${{ inputs.source_run_id || '52881407224' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/apollo-v4-checkpoint
       - name: Install corrected evaluator into pinned source checkout
@@ -159,7 +159,7 @@ jobs:
         working-directory: source
         run: |
           python -m experimental.studio_evaluate_checkpoint \
-            --revision "${{ inputs.source_revision }}" \
+            --revision "${{ inputs.source_revision || '902576c98986dff039db5d1c7b4d5db43026e90d' }}" \
             --checkpoint-dir "${{ runner.temp }}/apollo-v4-checkpoint/training/apollo-studio-model" \
             --training-summary "${{ runner.temp }}/apollo-v4-checkpoint/training/apollo-studio-model/training-summary.json" \
             --workspace "${{ runner.temp }}/apollo-studio-evaluation"
