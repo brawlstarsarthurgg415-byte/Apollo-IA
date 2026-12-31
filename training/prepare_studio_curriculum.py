@@ -21,9 +21,9 @@ APPROVAL_BASIS = (
 )
 SPLITS = {
     "corpus": (
-        ("programming", "apollo-studio-train-programming-v1", "apollo-studio-train-programming-project"),
-        ("visual", "apollo-studio-train-visual-v1", "apollo-studio-train-visual-project"),
-        ("storyboard", "apollo-studio-train-storyboard-v1", "apollo-studio-train-storyboard-project"),
+        ("programming.txt", "apollo-studio-train-programming-v1", "apollo-studio-train-programming-project"),
+        ("visual.txt", "apollo-studio-train-visual-v1", "apollo-studio-train-visual-project"),
+        ("storyboard.txt", "apollo-studio-train-storyboard-v1", "apollo-studio-train-storyboard-project"),
         ("programming_particles.txt", "apollo-train-particles-v3", "bioluminescent-aquarium-training-project"),
         ("programming_performance.txt", "apollo-train-performance-v3", "weather-station-panel-training-project"),
         ("programming_stateful.txt", "apollo-train-stateful-v3", "automated-greenhouse-training-project"),
@@ -33,9 +33,9 @@ SPLITS = {
         ("storyboard_explainer.txt", "apollo-train-explainer-v3", "battery-recycling-explainer-training-project"),
     ),
     "validation": (
-        ("programming", "apollo-studio-validation-programming-v1", "apollo-studio-validation-programming-project"),
-        ("visual", "apollo-studio-validation-visual-v1", "apollo-studio-validation-visual-project"),
-        ("storyboard", "apollo-studio-validation-storyboard-v1", "apollo-studio-validation-storyboard-project"),
+        ("programming.txt", "apollo-studio-validation-programming-v1", "apollo-studio-validation-programming-project"),
+        ("visual.txt", "apollo-studio-validation-visual-v1", "apollo-studio-validation-visual-project"),
+        ("storyboard.txt", "apollo-studio-validation-storyboard-v1", "apollo-studio-validation-storyboard-project"),
         ("programming_dataflow.txt", "apollo-val-dataflow-v3", "urban-sensor-dataflow-validation-project"),
         ("visual_architecture.txt", "apollo-val-architecture-v3", "civic-pavilion-cover-validation-project"),
         ("storyboard_museum.txt", "apollo-val-museum-v3", "science-museum-ad-validation-project"),
