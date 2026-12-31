@@ -25,7 +25,7 @@ Saída completa:
       "background": "#102c3d",
       "accent": "#94e7d2",
       "headline": "Entre na sessão",
-      "caption": "Uma jornada de observação começa",
+      "caption": "Uma jornada começa aqui",
       "shape": "gate",
       "motion": "pulse"
     }

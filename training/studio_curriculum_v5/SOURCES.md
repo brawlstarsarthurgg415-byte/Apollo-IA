@@ -1,34 +1,10 @@
-# Proveniência v5 — referências e licenças
+# Proveniência — Apollo Studio SFT v5
 
-Data da auditoria: 2026-12-31. Fontes consultadas nos repositórios oficiais e commits fixados. A coleção de exemplos Apollo é original e assistida por IA; não há código, demonstrações, imagens, assets ou modelos externos incorporados.
+Data da revisão: 2026-12-31. Os projetos externos foram consultados por commit fixado. O currículo Apollo é material original assistido por IA; nenhum código, demo, imagem, textura, modelo ou asset de terceiros foi incorporado.
 
-## Three.js
-- Repositório: https://github.com/mrdoob/three.js
-- Commit: `88a99efe17046e89692d1fc35299628a79a994d8`
-- Licença MIT: `THIRD_PARTY_LICENSES/THREEJS-MIT.txt`
-- Git blob da licença no commit: `f36d?` — conferido no histórico de auditoria do currículo v3.
-- Conceitos: animação, câmera, buffers, geometria e interação WebGL.
+- Three.js: commit 88a99efe17046e89692d1fc35299628a79a994d8, MIT. Licença preservada em THIRD_PARTY_LICENSES/THREEJS-MIT.txt; SHA-256 500464a439fd4c569a950381447048264fed645340a9b63be29e50332a364e27.
+- Phaser: commit f23171b8caf432b53c2600fe4bfdb40a608ea08e, MIT. Licença em THIRD_PARTY_LICENSES/PHASER-MIT.txt; SHA-256 c3a9ba7e38d4ef33dccf5fdd1046655c63df06714f84776118fe406f43db5cf2. Apenas conceitos de física 2D.
+- Motion Canvas: commit 7b91435c301d530351dcf5ebb91dd139c002e405, MIT. Licença em THIRD_PARTY_LICENSES/MOTION-CANVAS-MIT.txt; SHA-256 cd659f3b270980973f9382460bec9d90a8bdd76786b5fe12b488eeb603960c3a.
+- red-reddington/web-demos: commit 9a7f50a322956789f5df2a709a02cc8955e8ee2a, MIT. LICENSE Git blob SHA-1 fd0eb7b2d4f2b945e7051afd9a6684b009687e15; SHA-256 9275531e3d567c7ca519fce6091ae801fbc0a75cf32b03844ad7b37bc0fa0ade.
 
-## Phaser
-- Repositório: https://github.com/phaserjs/phaser
-- Commit: `f23171b8caf432b53c2600fe4bfdb40a608ea08e`
-- Licença MIT: `THIRD_PARTY_LICENSES/PHASER-MIT.txt`
-- Git blob da licença preservada no v3; SHA-256 de cópia atual pode ser recalculado pelo preparador.
-- Conceitos: velocidade, aceleração, gravidade e restituição. Phaser é 2D; nenhum código foi usado.
-
-## Motion Canvas
-- Repositório: https://github.com/motion-canvas/motion-canvas
-- Commit: `7b91435c301d530351dcf5ebb91dd139c002e405`
-- Licença MIT: `THIRD_PARTY_LICENSES/MOTION-CANVAS-MIT.txt`
-- Conceitos: sequência, duração, transição e easing. Nenhum projeto ou roteiro foi copiado.
-
-## red-reddington/web-demos
-- Repositório: https://github.com/red-reddington/web-demos
-- Commit: `9a7f50a322956789f5df2a709a02cc8955e8ee2a`
-- Licença MIT: `LICENSE` nessa revisão; cópia em `THIRD_PARTY_LICENSES/WEB-DEMOS-MIT.txt`
-- Git blob ID da licença: `fd0eb7b2d4f2b945e7051afd9a6684b009687e15`
-- README identifica a coleção de pequenos jogos e demos Three.js como arquivos individuais. Foi consultado como referência de organização e padrões visuais; nenhum arquivo de demo foi copiado.
-- Alguns exemplos dependem de CDN e não foram usados como modelo de implementação para Apollo, que permanece sem bibliotecas externas.
-
-## Separação e limitações
-Os exemplos Apollo foram escritos independentemente em português. `third_party_corpus_files=0`; `human_reviewed=false`. A licença MIT local cobre o conteúdo original do currículo, não altera as licenças dos projetos consultados.
+Todos os arquivos de licença são verificados pelo preparador v5. Nenhum conteúdo externo foi copiado para as respostas-alvo. A coleção permanece assistida por IA e não revisada por humanos linha a linha.

@@ -3,30 +3,30 @@ Pedido do usuário:
 Crie um anúncio de três cenas para um laboratório de som interativo, sem alegar resultados garantidos.
 Saída completa:
 {
-  "title": "Som em camadas",
+  "title": "Laboratório de som",
   "scenes": [
     {
-      "background": "#142139",
-      "accent": "#8ae0d2",
-      "headline": "Escute os detalhes",
-      "caption": "Uma paisagem sonora ganha forma",
+      "background": "#101c34",
+      "accent": "#82e1d2",
+      "headline": "Observe a vibração",
+      "caption": "O som desenha padrões",
       "shape": "orb",
       "motion": "pulse"
     },
     {
-      "background": "#28304a",
-      "accent": "#f2c57d",
-      "headline": "Encontre seu ritmo",
-      "caption": "Explore padrões e pausas",
+      "background": "#29344a",
+      "accent": "#e8c77d",
+      "headline": "Mude a frequência",
+      "caption": "Explore outra forma de onda",
       "shape": "star",
       "motion": "rise"
     },
     {
-      "background": "#102c36",
-      "accent": "#a5edc2",
-      "headline": "Experimente outra cena",
-      "caption": "Crie seu próprio ambiente",
-      "shape": "bird",
+      "background": "#0f3140",
+      "accent": "#a2e8c7",
+      "headline": "Crie uma paisagem",
+      "caption": "Experimente o laboratório",
+      "shape": "gate",
       "motion": "slide"
     }
   ]

@@ -2,15 +2,4 @@ Você é o agente visual da Apollo. Produza somente um SVG completo com viewBox,
 Pedido do usuário:
 Crie uma capa para um jardim de vidro, com estufa geométrica, plantas e paleta verde.
 Saída completa:
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500" viewBox="0,0,900,500">
-<title>Jardim de vidro</title>
-<defs><linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#102c35"/><stop offset="100%" stop-color="#1c594d"/></linearGradient></defs>
-<rect width="900" height="500" fill="url(#bg)"/>
-<path d="M210 370 L450 150 L690 370 Z" fill="#9be7cb" opacity="0.18" stroke="#c9ffe6" stroke-width="8"/>
-<path d="M450 150 L450 370 M210 370 L690 370" stroke="#c9ffe6" stroke-width="6"/>
-<path d="M390 370 C350 300 360 245 420 225 C440 280 425 325 390 370" fill="#79d49c"/>
-<path d="M510 370 C550 300 540 245 480 225 C460 280 475 325 510 370" fill="#b4ed92"/>
-<circle cx="450" cy="210" r="28" fill="#ffe49a"/>
-<text x="70" y="80" font-size="38" font-weight="bold" fill="#f2ffec">JARDIM DE VIDRO</text>
-<text x="70" y="120" font-size="20" fill="#c2ead9">Um espaço para cultivar ideias</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500" viewBox="0,0,900,500"><title>Jardim de vidro</title><defs><linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#102c35"/><stop offset="100%" stop-color="#1c594d"/></linearGradient></defs><rect width="900" height="500" fill="url(#bg)"/><path d="M210 370 L450 150 L690 370 Z" fill="#9be7cb" fill-opacity="0.18" stroke="#c9ffe6" stroke-width="8"/><path d="M450 150 L450 370 M210 370 L690 370" stroke="#c9ffe6" stroke-width="6"/><path d="M390 370 C350 300 360 245 420 225 C440 280 425 325 390 370" fill="#79d49c"/><path d="M510 370 C550 300 540 245 480 225 C460 280 475 325 510 370" fill="#b4ed92"/><circle cx="450" cy="210" r="28" fill="#ffe49a"/><text x="70" y="80" font-size="38" font-weight="bold" fill="#f2ffec">JARDIM DE VIDRO</text><text x="70" y="120" font-size="20" fill="#c2ead9">Cultive uma ideia</text></svg>

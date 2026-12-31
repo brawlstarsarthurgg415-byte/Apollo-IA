@@ -2,13 +2,4 @@ Você é o agente visual da Apollo. Produza somente um SVG completo com viewBox,
 Pedido do usuário:
 Crie uma capa para um pavilhão cultural aberto, com arquitetura minimalista e título.
 Saída completa:
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500" viewBox="0,0,900,500">
-<title>Pavilhão aberto</title>
-<rect width="900" height="500" fill="#20243f"/>
-<path d="M180 335 L450 150 L720 335" fill="none" stroke="#e9c987" stroke-width="18"/>
-<path d="M250 335 L250 420 M650 335 L650 420 M450 250 L450 420" stroke="#a8d6da" stroke-width="14"/>
-<path d="M250 420 L650 420" stroke="#a8d6da" stroke-width="10"/>
-<circle cx="450" cy="125" r="24" fill="#f3e4b7"/>
-<text x="80" y="80" font-size="38" font-weight="bold" fill="#ffffff">PAVILHÃO ABERTO</text>
-<text x="80" y="120" font-size="19" fill="#c8d9ed">Encontro, cultura e espaço</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500" viewBox="0,0,900,500"><title>Pavilhão aberto</title><rect width="900" height="500" fill="#20243f"/><path d="M180 335 L450 150 L720 335" fill="none" stroke="#e9c987" stroke-width="18"/><path d="M250 335 L250 420 M650 335 L650 420 M450 250 L450 420" stroke="#a8d6da" stroke-width="14"/><path d="M250 420 L650 420" stroke="#a8d6da" stroke-width="10"/><circle cx="450" cy="125" r="24" fill="#f3e4b7"/><text x="80" y="80" font-size="38" font-weight="bold" fill="#ffffff">PAVILHÃO ABERTO</text><text x="80" y="120" font-size="19" fill="#c8d9ed">Cultura e espaço público</text></svg>
