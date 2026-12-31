@@ -202,3 +202,22 @@ Relações `EXTRACTED` vêm da sintaxe observada. `INFERRED` são hipóteses por
 
 
 A CI da branch `feat/apollo-web-v1` também executa `evaluate_code_tasks.py` **depois** do smoke sintético de 12 passos, usando as cinco tarefas independentes em `evaluation/code_tasks.jsonl`. O JSON de avaliação é anexado ao artefato temporário por 7 dias. A saída registra respostas e, quando há bloco Python, apenas sintaxe estática; código candidato não é executado, testes funcionais permanecem em zero e o checkpoint treinado em snippets sintéticos não constitui evidência de competência de programação.
+
+
+
+## Experimento Apollo Studio v4 — seleção pela validação, não pelo resultado criativo
+
+Plano pré-fixado para a rodada iniciada pelo commit de experimento:
+
+- Inicialização aleatória; nenhum peso pré-treinado e nenhuma API externa de inferência.
+- CPU gratuita do runner público GitHub Actions; sem GPU ou serviço pago.
+- Arquitetura prevista: largura 96, 4 camadas, 4 cabeças, contexto 768, vocabulário 1024. A contagem efetiva será lida do checkpoint salvo.
+- Máximo de 1.600 passos; batch 4; LR 0,00015; dropout 0,22; weight decay 0,05.
+- Validação completa, determinística e token-weighted em todos os documentos. Seleção pelo menor loss de validação, patience 400 e min_delta 0,0015.
+- Salvar tanto `checkpoint.pt` (último) quanto `best_checkpoint.pt` (selecionado pela validação), com tokenizer, histórico e relatório.
+- Tarefas finais novas: Jardim Aurora 3D, Flappy Bird 3D e cinco tarefas de programação. Seus prompts são lidos antes apenas pelo scanner de sobreposição; só são enviados à Apollo depois da seleção do checkpoint. Seus resultados não alteram duração, hiperparâmetros ou seleção.
+- Cada projeto recebe uma tentativa inicial e uma revisão com a saída bruta anterior do mesmo agente, sem truncar essa saída. Se ela não couber no contexto, o pipeline registra uma falha explícita.
+- Relatório separa formato, pistas estáticas, funcionalidade e qualidade. Código gerado nunca é executado; jogo não será declarado jogável sem sandbox descartável comprovada e testes funcionais.
+- O renderer de vídeo continua sendo Pillow/FFmpeg e primitivas 2D fixas. Isso não é geração neural de vídeo. O agente escolhe o storyboard e os campos; o relatório distingue as decisões do modelo das operações do renderer.
+
+**Critério de avanço:** um checkpoint mais recente, uma loss menor ou CI verde não demonstram criatividade. A prontidão depende de resultados inéditos, formatos válidos, testes funcionais isolados e revisão humana independente.
