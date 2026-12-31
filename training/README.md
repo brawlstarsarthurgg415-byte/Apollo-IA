@@ -221,3 +221,32 @@ Plano pré-fixado para a rodada iniciada pelo commit de experimento:
 - O renderer de vídeo continua sendo Pillow/FFmpeg e primitivas 2D fixas. Isso não é geração neural de vídeo. O agente escolhe o storyboard e os campos; o relatório distingue as decisões do modelo das operações do renderer.
 
 **Critério de avanço:** um checkpoint mais recente, uma loss menor ou CI verde não demonstram criatividade. A prontidão depende de resultados inéditos, formatos válidos, testes funcionais isolados e revisão humana independente.
+
+
+## Apollo Studio — piloto SFT v5 (31/12/2026)
+A rodada experimental atual usa `studio_curriculum_v5/` e grava os pares de pedido/resposta em `data_v5/corpus` e `data_v5/validation`. São 9 projetos de treino e 9 projetos diferentes de validação. Cada exemplo usa o texto de sistema do papel real do Studio, `Pedido do usuário:` e `Saída completa:`.
+
+O objetivo de aprendizagem é diferente do treino de texto bruto:
+- O modelo continua prevendo o próximo token de forma causal.
+- BOS, prompt e pedido são fornecidos como contexto.
+- A loss é calculada somente nos tokens da resposta e no EOS; os rótulos do prompt são `-100`.
+- A validação completa e determinística também mede somente respostas/EOS, e é a única métrica usada para escolher checkpoint e early stopping.
+- Os exemplos usam o tokenizer BPE ajustado apenas nos documentos de treino. As tarefas de avaliação não entram no tokenizer.
+
+O currículo ainda é pequeno, AI-assisted e não revisado linha a linha (`human_reviewed=false`). Os exemplos WebGL são majoritariamente 2D e não ensinam um jogo 3D com física e colisões. Esse piloto **não é** treinamento suficiente para declarar capacidade de Flappy Bird 3D.
+
+Executar a partir da raiz do repositório:
+
+```bash
+REVISION="$(git rev-parse HEAD)"
+python -m experimental.studio_training_run \
+  --revision "$REVISION" \
+  --workspace training/runs/studio-sft-v5 \
+  --max-steps 120
+```
+
+O limite inicial é 120 passos, com checkpoint e validação a cada 10 passos e early stopping guiado somente pela validação. Após a seleção do checkpoint, o runner executa uma tarefa inédita simples (Jardim Aurora), registra baseline e refinamento com a saída bruta anterior realmente incluída no novo prompt e não usa esse resultado para alterar os parâmetros/duração da rodada. O Flappy Bird 3D fica adiado até revisão do resultado simples. A opção `--include-flappy` existe para uma rodada separada, mas não deve ser usada no primeiro piloto.
+
+O pacote gerado chama-se `apollo-studio-sft-v5-small-experiment.zip` e inclui checkpoints melhor/mais recente, tokenizer, currículo, manifests, hashes, métricas, prompts, saídas brutas, traces e artefatos somente quando produzidos. Nenhum HTML/JS gerado é executado. Os validadores de formato não são sandbox.
+
+O workflow roda em runner padrão Linux do repositório público. GitHub declara que runners hospedados padrão são gratuitos para repositórios públicos; não são usados runners maiores, GPU paga ou APIs de inferência. [Política de cobrança do GitHub Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
