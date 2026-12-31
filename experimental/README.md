@@ -123,3 +123,16 @@ O workflow `.github/workflows/testes.yml` agora possui um caminho `studio-evalua
 Disparo automático na branch experimental: mensagem de commit contendo `[evaluate-studio]`. Esse caminho não satisfaz o gatilho `[train-studio]`. Também pode ser chamado por `workflow_dispatch` com `operation=evaluate_existing`, `source_run_id` e `source_revision`.
 
 Nenhum código HTML/JS gerado é executado. Os relatórios mantêm validade de formato, pistas estáticas, funcionalidade e qualidade em campos separados.
+
+
+## Revisão de orçamento do contexto Studio — 31/12/2026
+O Studio agora separa o orçamento de entrada do orçamento de saída, usando o contexto declarado no checkpoint carregado:
+- O texto de sistema, o pedido completo e, em refinamento, a saída anterior integral são tokenizados juntos.
+- A tarefa do usuário não é mais encurtada silenciosamente. Se o prompt mais a reserva mínima por agente não couber, a etapa falha e registra o erro; a saída anterior não é cortada.
+- A geração recebe `min(limite_preferido_do_papel, contexto_do_checkpoint - tokens_do_prompt)`. A soma do prompt completo e do máximo efetivo de geração nunca ultrapassa o contexto do modelo.
+- Reservas mínimas atuais: programação 48 tokens, arte SVG 48 e storyboard 40. Os limites preferidos continuam maiores (640/320/192), mas **não são enviados como `max_new_tokens` quando não cabem**. O trace registra limite solicitado, limite efetivo, tokens do prompt, tokens disponíveis e se qualquer corte aconteceu.
+- Não há geração em partes/continuação de código. Ela foi deliberadamente adiada: continuar um HTML/SVG/JSON entre blocos exige reintroduzir uma especificação concisa e manter a estrutura sintática; concatenar trechos por posição pode corromper o documento ou remover decisões já tomadas. Se a resposta não couber no espaço restante, o resultado pode ser incompleto e deve falhar na validação. Não aumentamos o contexto do fixture de teste.
+- O teste de integração usa contexto 512, mede os bytes emitidos pelo tokenizer de teste e agora faz o modelo falso respeitar `max_new_tokens`; não devolve mais um HTML/SVG/JSON inteiro quando a quota simulada teria truncado a saída. Isso prova o contrato de orçamento, não capacidade criativa do checkpoint.
+- O limite é conservador: durante a geração o modelo mantém o prompt completo na janela em todas as etapas, sem depender de janela deslizante que gradualmente expulse as instruções. Projetos grandes como um jogo 3D completo ainda podem precisar de decomposição explícita em partes, que não está implementada.
+
+A saída de artefatos no E2E usa fixtures curtas para verificar roteamento, validação, persistência e URLs. Esses arquivos de teste são exemplos fixos de harness, não resultados da Apollo treinada e não são contados como prova de criação.
