@@ -77,9 +77,8 @@ Para reproduzir em computador com Python 3.11, PyTorch e Pillow instalados, FFmp
 REVISION="$(git rev-parse HEAD)"
 python -m experimental.studio_training_run \\
   --revision "$REVISION" \\
-  --workspace training/runs/studio-flappy \\
-  --first-steps 1200 \\
-  --extra-steps 800
+  --workspace training/runs/studio-sft-v5 \\
+  --max-steps 120
 ```
 
 O runner atual usa o currículo prompt/resposta v5, com loss somente sobre tokens da resposta e EOS, checkpoints/validação a cada 10 passos e limite inicial de 120 passos. O primeiro piloto executa apenas a tarefa inédita simples Jardim Aurora depois de selecionar o checkpoint; Flappy fica adiado até revisarmos esse resultado. Para Flappy numa rodada posterior, não habilite `--include-flappy` antes dessa revisão.
