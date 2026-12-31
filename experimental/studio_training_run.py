@@ -24,13 +24,13 @@ from apollo.inference import ApolloInference
 from apollo.model import ApolloConfig, estimate_unique_parameter_count
 from evaluate import evaluate
 from evaluate_code_tasks import evaluate_tasks, load_tasks
-from prepare_studio_curriculum import prepare
+from prepare_studio_curriculum_v5 import prepare
 from train import train
 from experimental.ai_pipeline import ApolloStudioPipeline
 
 
 TRAINING_PLAN = {
-    "max_steps": 1600,
+    "max_steps": 120,
     "batch_size": 4,
     "context": 768,
     "width": 96,
@@ -40,10 +40,10 @@ TRAINING_PLAN = {
     "learning_rate": 0.00015,
     "dropout": 0.22,
     "weight_decay": 0.05,
-    "patience_steps": 400,
+    "patience_steps": 40,
     "min_delta": 0.0015,
-    "validation_interval": 100,
-    "checkpoint_interval": 100,
+    "validation_interval": 10,
+    "checkpoint_interval": 10,
     "seed": 20261230,
     "device": "auto",
     "selection": "full_deterministic_token_weighted_validation_loss",
@@ -98,6 +98,7 @@ def training_args(data_root: Path, output: Path, max_steps: int):
         gpu_index=0,
         resume_data_policy="strict",
         resume=False,
+        sft_format=True,
     )
 
 
@@ -235,7 +236,7 @@ def _project_assessment(task: dict, result: dict) -> dict:
     }
 
 
-def run(revision: str, workspace: Path, max_steps: int) -> dict:
+def run(revision: str, workspace: Path, max_steps: int, include_flappy: bool = False) -> dict:
     workspace = workspace.expanduser().resolve()
     workspace.mkdir(parents=True, exist_ok=True)
     if any(workspace.iterdir()):
@@ -243,7 +244,7 @@ def run(revision: str, workspace: Path, max_steps: int) -> dict:
 
     started = time.perf_counter()
     data_summary = prepare(revision)
-    data_root = TRAINING / "data"
+    data_root = TRAINING / "data_v5"
     training_root = workspace / "training"
     training_root.mkdir(parents=True, exist_ok=True)
     checkpoint_root = training_root / "apollo-studio-model"
@@ -286,8 +287,8 @@ def run(revision: str, workspace: Path, max_steps: int) -> dict:
     # The preparer reads final prompts before training only for textual leakage auditing.
     # No final prompt is sent to inference until this validation-only checkpoint selection is complete.
     simple_task = load_studio_tasks(TRAINING / "evaluation" / "fundamentals_tasks.jsonl")[0]
-    flappy_task = load_studio_tasks(TRAINING / "evaluation" / "studio_tasks.jsonl")[0]
-    code_tasks = load_tasks(TRAINING / "evaluation" / "code_tasks.jsonl")
+    flappy_task = load_studio_tasks(TRAINING / "evaluation" / "studio_tasks.jsonl")[0] if include_flappy else None
+    code_tasks = load_tasks(TRAINING / "evaluation" / "code_tasks.jsonl") if include_flappy else []
 
     attempt_root = workspace / "studio-attempts"
     attempt_root.mkdir(parents=True, exist_ok=True)
@@ -322,45 +323,48 @@ def run(revision: str, workspace: Path, max_steps: int) -> dict:
         },
     }
 
-    flappy_baseline = pipeline.run(flappy_task["prompt"], attempt_root)
-    attempts.append(_summarize_attempt(flappy_baseline, 3, "flappy_baseline"))
-    flappy_previous = _previous_outputs(flappy_baseline)
-    flappy_refinement = pipeline.run(
-        flappy_task["prompt"], attempt_root,
-        previous_outputs=flappy_previous,
-        source_run_id=flappy_baseline["run_id"],
-    )
-    attempts.append(_summarize_attempt(
-        flappy_refinement, 4, "flappy_refinement_with_actual_prior_outputs",
-        source_run_id=flappy_baseline["run_id"],
-    ))
-    project_assessments[flappy_task["task_id"]] = {
-        "baseline": _project_assessment(flappy_task, flappy_baseline),
-        "refinement": _project_assessment(flappy_task, flappy_refinement),
-        "refinement_input": {
-            "source_run_id": flappy_baseline["run_id"],
-            "agents_with_nonempty_previous_output": sorted(flappy_previous),
-            "sha256_by_agent": {
-                role: hashlib.sha256(value.encode("utf-8")).hexdigest()
-                for role, value in flappy_previous.items()
+    if include_flappy:
+        flappy_baseline = pipeline.run(flappy_task["prompt"], attempt_root)
+        attempts.append(_summarize_attempt(flappy_baseline, 3, "flappy_baseline"))
+        flappy_previous = _previous_outputs(flappy_baseline)
+        flappy_refinement = pipeline.run(
+            flappy_task["prompt"], attempt_root,
+            previous_outputs=flappy_previous,
+            source_run_id=flappy_baseline["run_id"],
+        )
+        attempts.append(_summarize_attempt(
+            flappy_refinement, 4, "flappy_refinement_with_actual_prior_outputs",
+            source_run_id=flappy_baseline["run_id"],
+        ))
+        project_assessments[flappy_task["task_id"]] = {
+            "baseline": _project_assessment(flappy_task, flappy_baseline),
+            "refinement": _project_assessment(flappy_task, flappy_refinement),
+            "refinement_input": {
+                "source_run_id": flappy_baseline["run_id"],
+                "agents_with_nonempty_previous_output": sorted(flappy_previous),
+                "sha256_by_agent": {
+                    role: hashlib.sha256(value.encode("utf-8")).hexdigest()
+                    for role, value in flappy_previous.items()
+                },
+                "passed_verbatim_to_same_agent": True,
+                "used_for_training_or_checkpoint_selection": False,
             },
-            "passed_verbatim_to_same_agent": True,
-            "used_for_training_or_checkpoint_selection": False,
-        },
-    }
+        }
 
-    # Separate code tasks are report-only and happen after checkpoint selection.
-    code_evaluation_path = workspace / "heldout-code-evaluation.json"
-    code_results = evaluate_tasks(inference, code_tasks, code_evaluation_path)
+    # Optional code/Flappy eval runs only after validation-only checkpoint selection.
+    code_results = []
+    if include_flappy:
+        code_evaluation_path = workspace / "heldout-code-evaluation.json"
+        code_results = evaluate_tasks(inference, code_tasks, code_evaluation_path)
 
     unique_parameters = inference.parameters
     tensor_value_sum = sum(int(value.numel()) for value in selected_state["model"].values())
     bundled_training_root = workspace / "training"
-    _copy_tree(TRAINING / "studio_curriculum", bundled_training_root / "studio_curriculum")
-    dataset_bundle = bundled_training_root / "data"
+    _copy_tree(TRAINING / "studio_curriculum_v5", bundled_training_root / "studio_curriculum_v5")
+    dataset_bundle = bundled_training_root / "data_v5"
     _copy_tree(data_root / "corpus", dataset_bundle / "corpus")
     _copy_tree(data_root / "validation", dataset_bundle / "validation")
-    shutil.copy2(data_root / "studio-curriculum-summary.json", dataset_bundle / "studio-curriculum-summary.json")
+    shutil.copy2(data_root / "studio-sft-curriculum-summary.json", dataset_bundle / "studio-sft-curriculum-summary.json")
     evaluation_bundle = bundled_training_root / "evaluation"
     evaluation_bundle.mkdir(parents=True, exist_ok=True)
     for filename in ("studio_tasks.jsonl", "fundamentals_tasks.jsonl", "code_tasks.jsonl"):
@@ -387,7 +391,7 @@ def run(revision: str, workspace: Path, max_steps: int) -> dict:
         "state_dict_tensor_value_sum_including_tied_aliases": tensor_value_sum,
         "expected_architecture_parameters": expected_params,
         "checkpoint_selection": {
-            "metric": "full deterministic token-weighted loss over every validation document",
+            "metric": training_summary.get("selection_metric", "full deterministic validation loss"),
             "selected": "best_checkpoint.pt",
             "best_step": int(selected_state["step"]),
             "latest_step": int(latest_state["step"]),
@@ -416,6 +420,8 @@ def run(revision: str, workspace: Path, max_steps: int) -> dict:
             "tasks_used_for_validation_or_early_stop": False,
             "tasks_used_to_tune_parameters": False,
             "baseline_and_refinement": True,
+            "flappy_tested": bool(include_flappy),
+            "flappy_deferred_until_simple_task_review": not include_flappy,
             "refinement_requires_actual_previous_raw_output": True,
             "refinement_rounds": 1,
             "projects": project_assessments,
@@ -455,7 +461,7 @@ def run(revision: str, workspace: Path, max_steps: int) -> dict:
     report_path = workspace / "report.json"
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    archive = workspace / "apollo-studio-experiment-v4.zip"
+    archive = workspace / "apollo-studio-sft-v5-small-experiment.zip"
     report["bundle"] = {
         "file_name": archive.name,
         "contains": [
@@ -482,11 +488,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--workspace", required=True)
-    parser.add_argument("--max-steps", type=int, default=1600)
+    parser.add_argument("--max-steps", type=int, default=120)
+    parser.add_argument("--include-flappy", action="store_true",
+                        help="Only use after the simple held-out project has been reviewed.")
     args = parser.parse_args()
-    if not 800 <= args.max_steps <= 3000:
-        raise SystemExit("--max-steps must be between 800 and 3000.")
-    result = run(args.revision, Path(args.workspace), args.max_steps)
+    if not 20 <= args.max_steps <= 300:
+        raise SystemExit("--max-steps must be between 20 and 300 for this SFT pilot.")
+    result = run(args.revision, Path(args.workspace), args.max_steps, include_flappy=args.include_flappy)
     return 0 if result["status"] == "completed_from_scratch_training_and_unseen_creative_evaluation" else 1
 
 
