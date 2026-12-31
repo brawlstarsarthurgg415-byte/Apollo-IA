@@ -94,17 +94,17 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
           python -m pip install pillow
-      - name: Preparar currículo verificado, treinar do zero e testar Flappy via Apollo
+      - name: Preparar currículo SFT v5, treinar do zero e testar Jardim Aurora
         run: |
           python -m experimental.studio_training_run \
             --revision "$GITHUB_SHA" \
             --workspace "$RUNNER_TEMP/apollo-studio-training" \
             --max-steps 120
-      - name: Publicar checkpoint, datasets, traces e artefatos criados
+      - name: Publicar checkpoint, tokenizer, datasets, traces e artefatos do piloto
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: apollo-studio-flappy-training
+          name: apollo-studio-sft-v5-small-pilot
           path: ${{ runner.temp }}/apollo-studio-training/
           if-no-files-found: warn
           retention-days: 14
@@ -148,7 +148,7 @@ jobs:
       - name: Download checkpoint from prior run without retraining
         uses: actions/download-artifact@v4
         with:
-          name: apollo-studio-flappy-training
+          name: apollo-studio-sft-v5-small-pilot
           run-id: ${{ inputs.source_run_id || '52881407224' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/apollo-v4-checkpoint
